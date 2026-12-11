@@ -1,0 +1,11 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "changelog": "ProTanki Mobile v1.0.0 Alpha — initial alpha release.",
+  "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.0-alpha/app-release.apk",
+  "ffmpegPlugin": {
+    "versionCode": 1,
+    "versionName": "1.0.0",
+    "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.0-alpha/ffmpeg-plugin-release.apk"
+  }
+}
