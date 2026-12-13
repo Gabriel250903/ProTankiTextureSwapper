@@ -1,8 +1,8 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "changelog": "ProTanki Mobile v1.0.0 Alpha — initial alpha release.",
-  "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.0-alpha/app-release.apk",
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "changelog": "ProTanki Mobile v1.0.1 Alpha — Floating PT Icon modes (Visible / Hidden Clickable / Hidden), 3-finger tap toggle, Camera-Relative Joystick fix, free LiveSwapEngine (premium skins still require a license), and PTPack menu header flicker fix + close button.",
+  "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.0.1-alpha/app-release.apk",
   "ffmpegPlugin": {
     "versionCode": 1,
     "versionName": "1.0.0",
