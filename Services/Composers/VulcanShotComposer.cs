@@ -31,7 +31,14 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (CachedTextureData? grayTemplate, _, _) = GetTemplates(component);
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, _) = GetTemplates(component);
+            (CachedTextureData? grayTemplate, _) = ResolveTemplates(
+                "Vulcan",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
+            );
             return grayTemplate == null
                 ? CreateDefaultEmptyBitmap(256, 256)
                 : ColorizeRgb(grayTemplate, options);
@@ -43,8 +50,13 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate, _) = GetTemplates(
-                component
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, _) = GetTemplates(component);
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Vulcan",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
             );
             return grayTemplate == null || alphaTemplate == null
                 ? CreateDefaultEmptyBitmap(256, 256)
@@ -58,7 +70,7 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (_, _, string alphaFileName) = GetTemplates(component);
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, string alphaFileName) = GetTemplates(component);
 
             string alphaPath = Path.Combine(GetTexturesDirectory(), alphaFileName);
             if (!File.Exists(alphaPath))
@@ -69,11 +81,19 @@ namespace TextureSwapper.Services.Composers
                 );
             }
 
-            BitmapSource colorBmp = ComposeColorBitmap(options, component);
-            byte[] colorJpegBytes = EncodeToJpeg(colorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Vulcan",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
+            );
+            if (grayTemplate == null)
+            {
+                return;
+            }
 
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayTemplate, alphaTemplate, alphaPath, options);
         }
 
         private static (
@@ -193,8 +213,8 @@ namespace TextureSwapper.Services.Composers
                     return alt;
                 }
 
-                string asmDir =
-                    Path.GetDirectoryName(typeof(VulcanShotComposer).Assembly.Location) ?? "";
+                string asmDir = Path.GetDirectoryName(typeof(VulcanShotComposer).Assembly.Location)
+                    ?? "";
                 string asmPath = Path.Combine(
                     asmDir,
                     "Textures",

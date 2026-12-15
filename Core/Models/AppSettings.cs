@@ -9,8 +9,6 @@ namespace TextureSwapper.Core.Models
         public int MaxBackupRetentionDays { get; set; } = 30;
         public string LastCheckedTime { get; set; } = "Never";
         public string LastUpdateStatus { get; set; } = "Idle";
-        public ClientType ActiveClient { get; set; } = ClientType.Flash;
-        public string? CustomCachePath { get; set; }
         public string? CustomHtml5CachePath { get; set; }
         public string? LastSelectedCategory { get; set; }
         public string? LastSelectedItemName { get; set; }
@@ -53,9 +51,18 @@ namespace TextureSwapper.Core.Models
         public bool DisableThematicGold { get; set; } = false;
         public bool EnablePackLogListener { get; set; } = false;
         public string PackIpcToken { get; set; } = string.Empty;
-        public bool HasSelectedClient { get; set; } = false;
         public string ShotDynamicLightingMode { get; set; } = "Matched";
+        public bool SwapPaintGaragePreview { get; set; } = true;
+        public bool HideOtherPlayersSkinsHtml5 { get; set; } = false;
+        public bool HideOtherPlayersShotEffectsHtml5 { get; set; } = false;
+        public bool MouseControlsWithoutFullscreenHtml5 { get; set; } = false;
         public Dictionary<string, Html5TurretLightOverride> ActiveHtml5ShotLighting { get; set; } =
             new(StringComparer.OrdinalIgnoreCase);
+
+        public bool LastKnownBanActive { get; set; }
+        public bool LastKnownBanIsTemporary { get; set; }
+        public string LastKnownBanReason { get; set; } = string.Empty;
+        public string LastKnownBanExpiresAtUtc { get; set; } = string.Empty;
+        public string LastKnownBanScope { get; set; } = string.Empty;
     }
 }

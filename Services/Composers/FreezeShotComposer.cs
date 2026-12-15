@@ -16,23 +16,19 @@ namespace TextureSwapper.Services.Composers
         {
             EnsureTemplatesLoaded();
 
-            CachedTextureData? grayData = isMain ? _mainGrayTemplateData : _endGrayTemplateData;
-            CachedTextureData? alphaData = isMain ? _mainAlphaTemplateData : _endAlphaTemplateData;
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Freeze",
+                isMain ? "Main" : "End",
+                isMain ? _mainGrayTemplateData : _endGrayTemplateData,
+                isMain ? _mainAlphaTemplateData : _endAlphaTemplateData,
+                options,
+                isMain ? 512 : 1024,
+                512
+            );
 
             return grayData == null || alphaData == null
                 ? CreateDefaultEmptyBitmap(256, 128)
                 : ColorizePreview(grayData, alphaData, options);
-        }
-
-        private BitmapSource ComposeBall(FreezeShotRenderOptions options, bool isMain)
-        {
-            EnsureTemplatesLoaded();
-
-            CachedTextureData? grayData = isMain ? _mainGrayTemplateData : _endGrayTemplateData;
-
-            return grayData == null
-                ? CreateDefaultEmptyBitmap(256, 128)
-                : ColorizeRgb(grayData, options);
         }
 
         public void SaveBallTara(FreezeShotRenderOptions options, string outputPath, bool isMain)
@@ -53,11 +49,22 @@ namespace TextureSwapper.Services.Composers
                 throw new FileNotFoundException("Freeze ball alpha mask not found.", alphaPath);
             }
 
-            BitmapSource ballColorBmp = ComposeBall(options, isMain);
-            byte[] colorJpegBytes = EncodeToJpeg(ballColorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Freeze",
+                isMain ? "Main" : "End",
+                isMain ? _mainGrayTemplateData : _endGrayTemplateData,
+                isMain ? _mainAlphaTemplateData : _endAlphaTemplateData,
+                options,
+                isMain ? 512 : 1024,
+                512
+            );
 
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            if (grayData == null)
+            {
+                return;
+            }
+
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayData, alphaData, alphaPath, options);
         }
 
         private static void EnsureTemplatesLoaded()

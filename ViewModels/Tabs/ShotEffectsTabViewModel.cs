@@ -92,11 +92,9 @@ namespace TextureSwapper.ViewModels.Tabs
         public bool IsCustomSmokySelected =>
             SelectedShotEffectTurret.Equals("Smoky", StringComparison.OrdinalIgnoreCase);
 
-        public bool IsPremiumUnlocked => _mainVM.Settings.IsPremiumUnlocked;
+        public bool IsPremiumUnlocked => _mainVM.PremiumService.IsPremiumUnlocked;
         public bool IsPremiumLocked => !IsPremiumUnlocked;
-        public bool IsPremiumLockedForCurrentTurret =>
-            !IsPremiumUnlocked
-            && !SelectedShotEffectTurret.Equals("Railgun", StringComparison.OrdinalIgnoreCase);
+        public bool IsPremiumLockedForCurrentTurret => false;
 
         public void NotifyPremiumChanged()
         {
@@ -110,6 +108,7 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public ICommand SwapShotEffectCommand { get; }
         public ICommand ToggleShotEffectSelectionCommand { get; }
+        public ICommand SelectTurretCommand { get; }
 
         public ShotEffectsTabViewModel(MainViewModel mainVM)
         {
@@ -122,7 +121,7 @@ namespace TextureSwapper.ViewModels.Tabs
                     _ = Process.Start(
                         new ProcessStartInfo
                         {
-                            FileName = "https://flytoxp.gumroad.com/l/sebwv",
+                            FileName = TextureSwapper.Core.Constants.PayhipBuyUrl,
                             UseShellExecute = true,
                         }
                     );
@@ -155,18 +154,28 @@ namespace TextureSwapper.ViewModels.Tabs
             ThunderShot = new ThunderShotViewModel(_mainVM.ThunderShotComposer, _mainVM);
             DustEffect = new DustEffectViewModel(_mainVM.DustEffectComposer, _mainVM);
             SmokyShot = new SmokyShotViewModel(_mainVM.SmokyShotComposer, _mainVM);
-            SwapShotEffectCommand = new AsyncRelayCommand(
-                ExecuteSwapShotEffect,
-                _ => !_mainVM.IsLoading && _allShotEffects.Any(e => e.IsSelected)
+            SwapShotEffectCommand = new AsyncRelayCommand(ExecuteSwapShotEffect, _ =>
+                !_mainVM.IsLoading && _allShotEffects.Any(e => e.IsSelected)
             );
             ToggleShotEffectSelectionCommand = new RelayCommand(ExecuteToggleShotEffectSelection);
+            SelectTurretCommand = new RelayCommand(t =>
+            {
+                if (t is string turret && !string.IsNullOrWhiteSpace(turret))
+                {
+                    SelectedShotEffectTurret = turret;
+                }
+            });
         }
 
         public async Task LoadShotEffectsAsync()
         {
+            bool manageLoading = !_mainVM.IsLoading;
             try
             {
-                _mainVM.IsLoading = true;
+                if (manageLoading)
+                {
+                    _mainVM.IsLoading = true;
+                }
                 List<ShotEffectModel> effects =
                     await _mainVM.SkinSyncService.SyncAndLoadShotEffectsAsync();
                 _allShotEffects = effects;
@@ -198,10 +207,9 @@ namespace TextureSwapper.ViewModels.Tabs
                         ShotEffectTurrets.Add(turret);
                     }
 
-                    SelectedShotEffectTurret =
-                        ShotEffectTurrets.FirstOrDefault(t =>
-                            t.Equals("Railgun", StringComparison.OrdinalIgnoreCase)
-                        )
+                    SelectedShotEffectTurret = ShotEffectTurrets.FirstOrDefault(t =>
+                        t.Equals("Railgun", StringComparison.OrdinalIgnoreCase)
+                    )
                         ?? ShotEffectTurrets.FirstOrDefault()
                         ?? string.Empty;
                     FilterShotEffects();
@@ -213,7 +221,10 @@ namespace TextureSwapper.ViewModels.Tabs
             }
             finally
             {
-                _mainVM.IsLoading = false;
+                if (manageLoading)
+                {
+                    _mainVM.IsLoading = false;
+                }
             }
         }
 
@@ -285,7 +296,7 @@ namespace TextureSwapper.ViewModels.Tabs
                 (
                     selectedEffect.IsPremium
                     || !selectedEffect.Turret.Equals("Railgun", StringComparison.OrdinalIgnoreCase)
-                ) && !_mainVM.Settings.IsPremiumUnlocked
+                ) && !_mainVM.PremiumService.IsPremiumUnlocked
             )
             {
                 await _mainVM.NotificationService.ShowAsync(
@@ -328,13 +339,6 @@ namespace TextureSwapper.ViewModels.Tabs
                     notificationTitle = _mainVM.LocalizationService.GetString("Loc_Msg_Warning");
                     notificationMessage =
                         $"The shot effect assets for {selectedEffect.Turret} are not cached by the loader yet. Please launch the game with this turret equipped first.";
-                    notificationAppearance = ControlAppearance.Caution;
-                }
-                else if (result == "CacheWithExtensions")
-                {
-                    notificationTitle = _mainVM.LocalizationService.GetString("Loc_Msg_Warning");
-                    notificationMessage =
-                        "The cache files seem to have extensions added to them (e.g. .png, .jpg). Please rename them back to plain files without extensions so the app can recognize and swap them.";
                     notificationAppearance = ControlAppearance.Caution;
                 }
                 else

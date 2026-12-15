@@ -6,7 +6,7 @@
   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
   xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
   xmlns:vm="clr-namespace:TextureSwapper.ViewModels"
-  Title="Settings"
+  Title="{DynamicResource Loc_Settings_Title}"
   Width="750"
   Height="650"
   d:DataContext="{d:DesignInstance vm:SettingsViewModel}"
@@ -29,7 +29,11 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <ui:TitleBar Title="SETTINGS" Grid.Row="0" FontFamily="{DynamicResource ActiveDisplayFont}">
+    <ui:TitleBar
+      Title="{DynamicResource Loc_Settings_TitleUpper}"
+      Grid.Row="0"
+      FontFamily="{DynamicResource ActiveDisplayFont}"
+    >
       <ui:TitleBar.Header>
         <TextBlock
           VerticalAlignment="Center"
@@ -37,7 +41,7 @@
           FontSize="16"
           FontWeight="Bold"
           Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-          Text="SETTINGS"
+          Text="{DynamicResource Loc_Settings_TitleUpper}"
         />
       </ui:TitleBar.Header>
       <ui:TitleBar.Icon>
@@ -56,7 +60,7 @@
           Margin="0,0,0,10"
           FontTypography="Caption"
           Opacity="0.7"
-          Text="Manage your license key, device hardware binding (HWID), and supporter tier."
+          Text="{DynamicResource Loc_Settings_PremiumLicenseDesc}"
         />
         <ui:Card Margin="0,0,0,20" Padding="15">
           <StackPanel>
@@ -96,7 +100,7 @@
                     VerticalAlignment="Center"
                     Opacity="0.75"
                     Orientation="Horizontal"
-                    ToolTip="Verified and synchronized with Gatekeeper server"
+                    ToolTip="{DynamicResource Loc_Settings_AutoSyncedTooltip}"
                   >
                     <ui:SymbolIcon
                       Margin="0,0,5,0"
@@ -108,7 +112,7 @@
                     <ui:TextBlock
                       VerticalAlignment="Center"
                       FontTypography="Caption"
-                      Text="Auto-synced"
+                      Text="{DynamicResource Loc_Settings_AutoSynced}"
                     />
                   </StackPanel>
 
@@ -118,7 +122,7 @@
                     Appearance="Secondary"
                     Command="{Binding SyncLicenseCommand}"
                     Icon="{ui:SymbolIcon ArrowSync24}"
-                    ToolTip="Sync license with server"
+                    ToolTip="{DynamicResource Loc_Settings_SyncLicenseTooltip}"
                   />
 
                   <ui:Button
@@ -148,7 +152,7 @@
                     Margin="0,0,0,4"
                     FontTypography="Caption"
                     Opacity="0.7"
-                    Text="License Key"
+                    Text="{DynamicResource Loc_Settings_LicenseKeyLabel}"
                   />
                   <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
@@ -178,7 +182,7 @@
                       Appearance="Secondary"
                       Command="{Binding ToggleKeyVisibilityCommand}"
                       Icon="{ui:SymbolIcon Eye24}"
-                      ToolTip="Reveal / Hide Key"
+                      ToolTip="{DynamicResource Loc_Settings_RevealHideKeyTooltip}"
                       Visibility="{Binding IsKeyRevealed, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
                     />
                     <ui:Button
@@ -188,7 +192,7 @@
                       Appearance="Secondary"
                       Command="{Binding ToggleKeyVisibilityCommand}"
                       Icon="{ui:SymbolIcon EyeOff24}"
-                      ToolTip="Reveal / Hide Key"
+                      ToolTip="{DynamicResource Loc_Settings_RevealHideKeyTooltip}"
                       Visibility="{Binding IsKeyRevealed, Converter={StaticResource BooleanToVisibilityConverter}}"
                     />
                     <ui:Button
@@ -198,7 +202,7 @@
                       Appearance="Secondary"
                       Command="{Binding CopyLicenseKeyCommand}"
                       Icon="{ui:SymbolIcon Copy24}"
-                      ToolTip="Copy License Key"
+                      ToolTip="{DynamicResource Loc_Settings_CopyLicenseKeyTooltip}"
                     />
                   </Grid>
 
@@ -206,7 +210,7 @@
                     Margin="0,0,0,4"
                     FontTypography="Caption"
                     Opacity="0.7"
-                    Text="Licensed User"
+                    Text="{DynamicResource Loc_Settings_LicensedUser}"
                   />
                   <Border
                     Padding="10,6"
@@ -228,7 +232,7 @@
                     Margin="0,0,0,4"
                     FontTypography="Caption"
                     Opacity="0.7"
-                    Text="Bound Device HWID"
+                    Text="{DynamicResource Loc_Settings_BoundDeviceHwid}"
                   />
                   <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
@@ -258,7 +262,7 @@
                       Appearance="Secondary"
                       Command="{Binding CopyHardwareIdCommand}"
                       Icon="{ui:SymbolIcon Copy24}"
-                      ToolTip="Copy Machine Hardware ID"
+                      ToolTip="{DynamicResource Loc_Settings_CopyHwidTooltip}"
                     />
                   </Grid>
 
@@ -266,7 +270,7 @@
                     Margin="0,0,0,4"
                     FontTypography="Caption"
                     Opacity="0.7"
-                    Text="Security &amp; Integrity"
+                    Text="{DynamicResource Loc_Settings_SecurityIntegrity}"
                   />
                   <Border
                     Padding="10,6"
@@ -287,7 +291,7 @@
                         VerticalAlignment="Center"
                         FontSize="12"
                         Opacity="0.85"
-                        Text="RSA-256 Verified • "
+                        Text="{DynamicResource Loc_Settings_RsaVerifiedPrefix}"
                       />
                       <ui:TextBlock
                         VerticalAlignment="Center"
@@ -354,7 +358,7 @@
                       VerticalAlignment="Center"
                       FontTypography="Caption"
                       Opacity="0.7"
-                      Text="Your Machine HWID: "
+                      Text="{DynamicResource Loc_Settings_YourMachineHwidPrefix}"
                     />
                     <ui:TextBlock
                       VerticalAlignment="Center"
@@ -370,7 +374,7 @@
                   Margin="8,0,0,0"
                   Appearance="Secondary"
                   Command="{Binding CopyHardwareIdCommand}"
-                  Content="Copy HWID"
+                  Content="{DynamicResource Loc_Settings_CopyHwid}"
                   Icon="{ui:SymbolIcon Copy24}"
                 />
               </Grid>
@@ -380,7 +384,7 @@
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <ui:TextBox
-                  PlaceholderText="Nickname"
+                  PlaceholderText="{DynamicResource Loc_Settings_NicknamePlaceholder}"
                   Text="{Binding UserNickname, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 />
                 <ui:Button
@@ -388,7 +392,7 @@
                   Margin="8,0,0,0"
                   Appearance="Secondary"
                   Command="{Binding UseWindowsUsernameCommand}"
-                  Content="Use PC Name"
+                  Content="{DynamicResource Loc_Settings_UsePcName}"
                 />
               </Grid>
 
@@ -406,7 +410,7 @@
                   Margin="8,0,0,0"
                   Appearance="Primary"
                   Command="{Binding ActivatePremiumCommand}"
-                  Content="Activate"
+                  Content="{DynamicResource Loc_Settings_Activate}"
                   Icon="{ui:SymbolIcon Key24}"
                 />
               </Grid>
@@ -422,42 +426,24 @@
           </StackPanel>
         </ui:Card>
 
-        <ui:TextBlock Margin="0,0,0,2" FontTypography="Subtitle" Text="Game Client &amp; Cache" />
+        <ui:TextBlock
+          Margin="0,0,0,2"
+          FontTypography="Subtitle"
+          Text="{DynamicResource Loc_Settings_GameClientCache}"
+        />
         <ui:TextBlock
           Margin="0,0,0,10"
           FontTypography="Caption"
           Opacity="0.7"
-          Text="Switch between the HTML5 and Flash clients and manage the active cache directory."
+          Text="{DynamicResource Loc_Settings_GameClientCacheDesc}"
         />
         <ui:Card Margin="0,0,0,20" Padding="15">
           <StackPanel>
-            <Grid Margin="0,0,0,14">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Active ProTanki Client" />
-                <ui:TextBlock
-                  FontTypography="Caption"
-                  Opacity="0.6"
-                  Text="Choose which client TextureSwapper targets for swaps and backups"
-                />
-              </StackPanel>
-              <ComboBox
-                Grid.Column="1"
-                MinWidth="200"
-                ItemsSource="{Binding AvailableClientModes}"
-                SelectedItem="{Binding SelectedClientMode, Mode=TwoWay}"
-              />
-            </Grid>
-
-            <Separator
-              Margin="0,0,0,12"
-              Background="{DynamicResource CardStrokeColorDefaultBrush}"
+            <ui:TextBlock
+              Margin="0,0,0,6"
+              FontWeight="SemiBold"
+              Text="{DynamicResource Loc_Settings_ActiveCacheDir}"
             />
-
-            <ui:TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="Active Cache Directory" />
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -486,7 +472,7 @@
                 Margin="8,0,0,0"
                 Appearance="Secondary"
                 Command="{Binding BrowseCachePathCommand}"
-                Content="Browse"
+                Content="{DynamicResource Loc_Settings_Browse}"
                 Icon="{ui:SymbolIcon FolderOpen24}"
               />
               <ui:Button
@@ -494,20 +480,24 @@
                 Margin="6,0,0,0"
                 Appearance="Secondary"
                 Command="{Binding ResetCachePathCommand}"
-                Content="Auto-Detect"
+                Content="{DynamicResource Loc_Settings_AutoDetect}"
                 Icon="{ui:SymbolIcon ArrowCounterclockwise24}"
-                ToolTip="Reset to default auto-detected cache path"
+                ToolTip="{DynamicResource Loc_Settings_AutoDetectTooltip}"
               />
             </Grid>
           </StackPanel>
         </ui:Card>
 
-        <ui:TextBlock Margin="0,0,0,2" FontTypography="Subtitle" Text="Backups" />
+        <ui:TextBlock
+          Margin="0,0,0,2"
+          FontTypography="Subtitle"
+          Text="{DynamicResource Loc_Settings_Backups}"
+        />
         <ui:TextBlock
           Margin="0,0,0,10"
           FontTypography="Caption"
           Opacity="0.7"
-          Text="Configure automated retention periods for texture rollbacks and file safeguards."
+          Text="{DynamicResource Loc_Settings_BackupsDesc}"
         />
         <ui:Card Margin="0,0,0,20">
           <StackPanel>
@@ -517,11 +507,14 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Max Backup Retention" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_MaxBackupRetention}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Automatically delete backups older than these days"
+                  Text="{DynamicResource Loc_Settings_MaxBackupRetentionDesc}"
                 />
               </StackPanel>
               <ui:NumberBox
@@ -543,12 +536,16 @@
           </StackPanel>
         </ui:Card>
 
-        <ui:TextBlock Margin="0,15,0,2" FontTypography="Subtitle" Text="Appearance &amp; Display" />
+        <ui:TextBlock
+          Margin="0,15,0,2"
+          FontTypography="Subtitle"
+          Text="{DynamicResource Loc_Settings_AppearanceDisplay}"
+        />
         <ui:TextBlock
           Margin="0,0,0,10"
           FontTypography="Caption"
           Opacity="0.7"
-          Text="Configure theme, window scaling, and desktop visual aesthetics."
+          Text="{DynamicResource Loc_Settings_AppearanceDisplayDesc}"
         />
         <ui:Card Margin="0,0,0,20" Padding="15">
           <StackPanel>
@@ -558,11 +555,39 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Application Theme" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_Language}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Select the application's theme"
+                  Text="{DynamicResource Loc_Settings_LanguageDesc}"
+                />
+              </StackPanel>
+              <ComboBox
+                Grid.Column="1"
+                MinWidth="150"
+                DisplayMemberPath="DisplayName"
+                ItemsSource="{Binding AvailableLanguages}"
+                SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
+              />
+            </Grid>
+
+            <Grid Margin="0,0,0,15">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_AppTheme}"
+                />
+                <ui:TextBlock
+                  FontTypography="Caption"
+                  Opacity="0.6"
+                  Text="{DynamicResource Loc_Settings_AppThemeDesc}"
                 />
               </StackPanel>
               <ComboBox
@@ -579,11 +604,14 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="UI Scaling / Zoom" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_UiScaling}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Adjust the size of application interface elements"
+                  Text="{DynamicResource Loc_Settings_UiScalingDesc}"
                 />
               </StackPanel>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
@@ -624,7 +652,7 @@
               Margin="0,0,0,10"
               FontWeight="Bold"
               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-              Text="VISUAL EFFECTS"
+              Text="{DynamicResource Loc_Settings_VisualEffectsHeader}"
             />
 
             <Border
@@ -648,11 +676,14 @@
                   Symbol="Info24"
                 />
                 <StackPanel Grid.Column="1">
-                  <ui:TextBlock FontWeight="SemiBold" Text="Resource Usage" />
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_ResourceUsage}"
+                  />
                   <ui:TextBlock
                     FontTypography="Caption"
                     Opacity="0.75"
-                    Text="The seasonal theme renders real-time visual effects. It actively uses your GPU and a bit more CPU and RAM to keep animations smooth!"
+                    Text="{DynamicResource Loc_Settings_ResourceUsageDesc}"
                     TextWrapping="Wrap"
                   />
                 </StackPanel>
@@ -665,11 +696,14 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Animated Atmosphere" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_AnimatedAtmosphere}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Live seasonal particle animations and visual ambience"
+                  Text="{DynamicResource Loc_Settings_AnimatedAtmosphereDesc}"
                 />
               </StackPanel>
               <ui:ToggleSwitch
@@ -685,11 +719,14 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Custom Display Font" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_CustomDisplayFont}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Use the seasonal font on headers and navigation tabs"
+                  Text="{DynamicResource Loc_Settings_CustomDisplayFontDesc}"
                 />
               </StackPanel>
               <ui:ToggleSwitch
@@ -705,11 +742,14 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Seasonal Title &amp; Icon" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_SeasonalTitleIcon}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Display seasonal title icon and branding in the title bar"
+                  Text="{DynamicResource Loc_Settings_SeasonalTitleIconDesc}"
                 />
               </StackPanel>
               <ui:ToggleSwitch
@@ -730,7 +770,7 @@
               Margin="0,0,0,10"
               FontWeight="Bold"
               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-              Text="AUDIO &amp; AMBIENCE"
+              Text="{DynamicResource Loc_Settings_AudioAmbienceHeader}"
             />
 
             <Grid Margin="0,5,0,12">
@@ -739,11 +779,14 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Master Seasonal Audio" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_MasterSeasonalAudio}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Enable seasonal audio cues, UI clicks, ambient sound, and surprise effects"
+                  Text="{DynamicResource Loc_Settings_MasterSeasonalAudioDesc}"
                 />
               </StackPanel>
               <ui:ToggleSwitch
@@ -759,11 +802,14 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Random Ambient Audio Cues" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_RandomAmbientAudio}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Occasional seasonal audio cues in the background"
+                  Text="{DynamicResource Loc_Settings_RandomAmbientAudioDesc}"
                 />
               </StackPanel>
               <ui:ToggleSwitch
@@ -775,27 +821,34 @@
           </StackPanel>
         </ui:Card>
 
-        <ui:TextBlock Margin="0,15,0,2" FontTypography="Subtitle" Text="ProTanki Modifications" />
+        <ui:TextBlock
+          Margin="0,15,0,2"
+          FontTypography="Subtitle"
+          Text="{DynamicResource Loc_Settings_ProTankiMods}"
+        />
         <ui:TextBlock
           Margin="0,0,0,10"
           FontTypography="Caption"
           Opacity="0.7"
-          Text="Customize in-game battle interfaces, supplies positions, and animate paints."
+          Text="{DynamicResource Loc_Settings_ProTankiModsDesc}"
         />
         <ui:Card Margin="0,0,0,20" Padding="15">
           <StackPanel>
-            <StackPanel IsEnabled="{Binding IsHtml5Client}">
+            <StackPanel>
               <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                  <ui:TextBlock FontWeight="SemiBold" Text="Enable ProTanki Pack (HTML5 only)" />
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_EnableProTankiPack}"
+                  />
                   <ui:TextBlock
                     FontTypography="Caption"
                     Opacity="0.6"
-                    Text="Inject WebGL2 shaders, weather, tank tracks, skyboxes, and 3D skin animations into the HTML5 client"
+                    Text="{DynamicResource Loc_Settings_EnableProTankiPackDesc}"
                   />
                 </StackPanel>
                 <ui:ToggleSwitch
@@ -811,11 +864,14 @@
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                  <ui:TextBlock FontWeight="SemiBold" Text="In-Game ProTanki Pack Menu Hotkey" />
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_PackHotkey}"
+                  />
                   <ui:TextBlock
                     FontTypography="Caption"
                     Opacity="0.6"
-                    Text="Key used in-game to show or hide the ProTanki Pack menu"
+                    Text="{DynamicResource Loc_Settings_PackHotkeyDesc}"
                   />
                 </StackPanel>
                 <ComboBox
@@ -838,11 +894,14 @@
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                  <ui:TextBlock FontWeight="SemiBold" Text="Enable ProTanki Pack Client Logger" />
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_EnablePackLogger}"
+                  />
                   <ui:TextBlock
                     FontTypography="Caption"
                     Opacity="0.6"
-                    Text="Forward in-game client and ProTanki Pack errors to TextureSwapper logs (port 47921)"
+                    Text="{DynamicResource Loc_Settings_EnablePackLoggerDesc}"
                   />
                 </StackPanel>
                 <ui:ToggleSwitch
@@ -851,16 +910,94 @@
                   IsChecked="{Binding EnablePackLogListener, Mode=TwoWay}"
                 />
               </Grid>
+
+              <Separator
+                Margin="0,12,0,12"
+                Background="{DynamicResource CardStrokeColorDefaultBrush}"
+              />
+
+              <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_HideOtherSkins}"
+                  />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_HideOtherSkinsDesc}"
+                  />
+                </StackPanel>
+                <ui:ToggleSwitch
+                  Grid.Column="1"
+                  VerticalAlignment="Center"
+                  IsChecked="{Binding HideOtherPlayersSkinsHtml5, Mode=TwoWay}"
+                />
+              </Grid>
+
+              <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_HideOtherShotEffects}"
+                  />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_HideOtherShotEffectsDesc}"
+                  />
+                </StackPanel>
+                <ui:ToggleSwitch
+                  Grid.Column="1"
+                  VerticalAlignment="Center"
+                  IsChecked="{Binding HideOtherPlayersShotEffectsHtml5, Mode=TwoWay}"
+                />
+              </Grid>
+
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_MouseNoFullscreen}"
+                  />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_MouseNoFullscreenDesc}"
+                  />
+                </StackPanel>
+                <ui:ToggleSwitch
+                  Grid.Column="1"
+                  VerticalAlignment="Center"
+                  IsChecked="{Binding MouseControlsWithoutFullscreenHtml5, Mode=TwoWay}"
+                />
+              </Grid>
             </StackPanel>
           </StackPanel>
         </ui:Card>
 
-        <ui:TextBlock Margin="0,15,0,2" FontTypography="Subtitle" Text="Updates" />
+        <ui:TextBlock
+          Margin="0,15,0,2"
+          FontTypography="Subtitle"
+          Text="{DynamicResource Loc_Settings_Updates}"
+        />
         <ui:TextBlock
           Margin="0,0,0,10"
           FontTypography="Caption"
           Opacity="0.7"
-          Text="Track currently installed application versions and check official releases."
+          Text="{DynamicResource Loc_Settings_UpdatesDesc}"
         />
         <ui:Card Margin="0,0,0,20" Padding="16">
           <StackPanel>
@@ -870,18 +1007,21 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Software Updates" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_SoftwareUpdates}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Automatic checking against the official GitHub releases repository"
+                  Text="{DynamicResource Loc_Settings_SoftwareUpdatesDesc}"
                 />
               </StackPanel>
               <ui:Button
                 Grid.Column="1"
                 Appearance="Primary"
                 Command="{Binding CheckForUpdatesCommand}"
-                Content="Check for Updates"
+                Content="{DynamicResource Loc_Settings_CheckForUpdates}"
                 Icon="{ui:SymbolIcon ArrowSync24}"
               />
             </Grid>
@@ -892,11 +1032,14 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
-                <ui:TextBlock FontWeight="SemiBold" Text="Textures Download Mirror" />
+                <ui:TextBlock
+                  FontWeight="SemiBold"
+                  Text="{DynamicResource Loc_Settings_TexturesMirror}"
+                />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Opacity="0.6"
-                  Text="Preferred download server for the textures pack"
+                  Text="{DynamicResource Loc_Settings_TexturesMirrorDesc}"
                 />
               </StackPanel>
               <ComboBox
@@ -926,7 +1069,11 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Margin="10,0">
-                  <ui:TextBlock FontTypography="Caption" Opacity="0.6" Text="INSTALLED VERSION" />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_InstalledVersion}"
+                  />
                   <ui:TextBlock
                     Margin="0,4,0,0"
                     FontWeight="SemiBold"
@@ -941,7 +1088,11 @@
                 />
 
                 <StackPanel Grid.Column="2" Margin="10,0">
-                  <ui:TextBlock FontTypography="Caption" Opacity="0.6" Text="LATEST ON GITHUB" />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_LatestOnGithub}"
+                  />
                   <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
                     <ui:TextBlock FontWeight="SemiBold" Text="{Binding LatestGitHubVersion}" />
                     <Border
@@ -969,7 +1120,11 @@
                 />
 
                 <StackPanel Grid.Column="4" Margin="10,0">
-                  <ui:TextBlock FontTypography="Caption" Opacity="0.6" Text="STATUS" />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_StatusHeader}"
+                  />
                   <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
                     <ui:TextBlock
                       FontWeight="SemiBold"
@@ -993,7 +1148,11 @@
                 />
 
                 <StackPanel Grid.Column="6" Margin="10,0">
-                  <ui:TextBlock FontTypography="Caption" Opacity="0.6" Text="LAST CHECKED" />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_LastChecked}"
+                  />
                   <ui:TextBlock Margin="0,4,0,0" Opacity="0.8" Text="{Binding LastCheckedTime}" />
                 </StackPanel>
               </Grid>
@@ -1001,12 +1160,16 @@
           </StackPanel>
         </ui:Card>
 
-        <ui:TextBlock Margin="0,15,0,2" FontTypography="Subtitle" Text="Application Logs" />
+        <ui:TextBlock
+          Margin="0,15,0,2"
+          FontTypography="Subtitle"
+          Text="{DynamicResource Loc_Settings_AppLogs}"
+        />
         <ui:TextBlock
           Margin="0,0,0,10"
           FontTypography="Caption"
           Opacity="0.7"
-          Text="Inspect diagnostic logs and engine telemetry for troubleshooting."
+          Text="{DynamicResource Loc_Settings_AppLogsDesc}"
         />
         <ui:Card Margin="0,0,0,20" Padding="15">
           <Grid>
@@ -1025,13 +1188,13 @@
                 Grid.Column="1"
                 Margin="0,0,10,0"
                 Command="{Binding OpenLogsFolderCommand}"
-                Content="Open Folder"
+                Content="{DynamicResource Loc_Settings_OpenFolder}"
                 Icon="{ui:SymbolIcon Folder24}"
               />
               <ui:Button
                 Grid.Column="2"
                 Command="{Binding RefreshLogsCommand}"
-                Content="Refresh"
+                Content="{DynamicResource Loc_Settings_Refresh}"
                 Icon="{ui:SymbolIcon ArrowSync24}"
               />
             </Grid>

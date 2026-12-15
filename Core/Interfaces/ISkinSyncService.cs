@@ -6,6 +6,7 @@ namespace TextureSwapper.Core.Interfaces
     {
         event Action<string> ProgressChanged;
         event Action<SkinModel>? SkinPreviewUpdated;
+        Task<List<SkinModel>> LoadLocalSkinsAsync(CancellationToken cancellationToken = default);
         Task<(
             List<SkinModel> Skins,
             List<InGamePaintModel>? RemoteInGamePaints

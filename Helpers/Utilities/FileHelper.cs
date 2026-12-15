@@ -37,29 +37,20 @@ namespace TextureSwapper.Helpers.Utilities
 
         public static bool IsGameRunning()
         {
-            string[] processNames =
-            [
-                Constants.GameProcessName,
-                "ProTanki Standalone",
-                "StandaloneLoader",
-            ];
-            foreach (string name in processNames)
+            Process[] processes = Process.GetProcessesByName(Constants.GameProcessName);
+            try
             {
-                Process[] processes = Process.GetProcessesByName(name);
-                try
+                if (processes.Length != 0)
                 {
-                    if (processes.Length != 0)
-                    {
-                        Log.Warning($"Detected running process: {name}");
-                        return true;
-                    }
+                    Log.Warning($"Detected running process: {Constants.GameProcessName}");
+                    return true;
                 }
-                finally
+            }
+            finally
+            {
+                foreach (Process p in processes)
                 {
-                    foreach (Process p in processes)
-                    {
-                        p.Dispose();
-                    }
+                    p.Dispose();
                 }
             }
             return false;
@@ -93,10 +84,7 @@ namespace TextureSwapper.Helpers.Utilities
             }
         }
 
-        public static bool IsCacheFileLocked(
-            string cachePath,
-            IEnumerable<string>? targetFiles = null
-        )
+        public static bool IsCacheFileLocked(string cachePath)
         {
             if (string.IsNullOrEmpty(cachePath) || !Directory.Exists(cachePath))
             {
@@ -134,24 +122,6 @@ namespace TextureSwapper.Helpers.Utilities
                     return true;
                 }
 
-                if (targetFiles != null && targetFiles.Any())
-                {
-                    foreach (string target in targetFiles)
-                    {
-                        if (string.IsNullOrWhiteSpace(target))
-                        {
-                            continue;
-                        }
-
-                        string targetPath = GetSafePath(cachePath, target);
-                        if (IsFileLocked(targetPath))
-                        {
-                            return true;
-                        }
-                    }
-                    return false;
-                }
-
                 if (IsGameRunning())
                 {
                     return true;
@@ -163,74 +133,6 @@ namespace TextureSwapper.Helpers.Utilities
             }
 
             return false;
-        }
-
-        public static bool HasFileWithExtension(string directory, string filenameWithoutExtension)
-        {
-            if (
-                string.IsNullOrEmpty(directory)
-                || string.IsNullOrEmpty(filenameWithoutExtension)
-                || !Directory.Exists(directory)
-            )
-            {
-                return false;
-            }
-
-            try
-            {
-                string[] files = Directory.GetFiles(directory, filenameWithoutExtension + ".*");
-                return files.Any(f =>
-                    !Path.GetFileName(f)
-                        .Equals(filenameWithoutExtension, StringComparison.OrdinalIgnoreCase)
-                );
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(
-                    ex,
-                    $"Failed to check for files with extension for target: {filenameWithoutExtension}"
-                );
-                return false;
-            }
-        }
-
-        public static async Task CopyWithRetryAsync(
-            string source,
-            string destination,
-            int maxRetries = 3,
-            int delayMs = 150,
-            CancellationToken ct = default
-        )
-        {
-            for (int i = 0; i < maxRetries; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                try
-                {
-                    await using FileStream inStream = new(
-                        source,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.Read,
-                        65536,
-                        true
-                    );
-                    await using FileStream outStream = new(
-                        destination,
-                        FileMode.Create,
-                        FileAccess.Write,
-                        FileShare.None,
-                        65536,
-                        true
-                    );
-                    await inStream.CopyToAsync(outStream, ct);
-                    return;
-                }
-                catch (IOException) when (i < maxRetries - 1)
-                {
-                    await Task.Delay(delayMs * (i + 1), ct);
-                }
-            }
         }
     }
 }

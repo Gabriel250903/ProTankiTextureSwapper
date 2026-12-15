@@ -27,6 +27,8 @@ namespace TextureSwapper.Core.Models
         public string BuildFingerprint { get; set; } = string.Empty;
         public string? Reason { get; set; }
         public List<string> MissingSignatures { get; set; } = [];
+        public List<string> MatchedHooks { get; set; } = [];
+        public Dictionary<string, string> ResolvedSymbols { get; set; } = [];
     }
 
     public sealed class PatchRunReport

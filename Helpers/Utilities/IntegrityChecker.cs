@@ -55,16 +55,7 @@ namespace TextureSwapper.Helpers.Utilities
 
                 try
                 {
-                    byte[] assemblyBytes = File.ReadAllBytes(assemblyPath);
-                    byte[] sigBytes = File.ReadAllBytes(sigPath);
-
-                    using ECDsa ecdsa = ECDsa.Create();
-                    ecdsa.ImportSubjectPublicKeyInfo(
-                        Convert.FromBase64String(Core.Constants.PublisherPublicKey),
-                        out _
-                    );
-
-                    if (!ecdsa.VerifyData(assemblyBytes, sigBytes, HashAlgorithmName.SHA256))
+                    if (!NativeSecurityInterop.VerifyAssemblySignature(assemblyPath, sigPath))
                     {
                         Log.Warning(
                             "Assembly cryptographic signature check FAILED! Binary has been tampered with."

@@ -631,7 +631,7 @@ namespace TextureSwapper.ViewModels.Editors
 
         #endregion
 
-        public bool IsPremiumLocked => !_mainVM.Settings.IsPremiumUnlocked;
+        public bool IsPremiumLocked => !_mainVM.PremiumService.IsPremiumUnlocked;
 
         public PropsEditorViewModel(
             MainViewModel mainVM,
@@ -715,16 +715,6 @@ namespace TextureSwapper.ViewModels.Editors
             );
             SelectLcCommand = SelectLcNormalCommand;
 
-            _mainVM.ActiveClientChanged += (_, _) =>
-            {
-                _currentTaraBase64Url = null;
-                _currentTaraEntries = null;
-                if (SelectedProp != null)
-                {
-                    _ = LoadSelectedPropAsync();
-                }
-            };
-
             LoadPropsCatalog();
         }
 
@@ -797,30 +787,20 @@ namespace TextureSwapper.ViewModels.Editors
 
         #region Prop Selection & Texture Loading
 
-        private bool IsHtml5Mode(string cachePath)
-        {
-            return _mainVM.SwapService.IsHtml5CachePath(cachePath) || _mainVM.IsHtml5Client;
-        }
-
         private bool IsLibraryCached(string cachePath, string libraryBase64Url)
         {
             return _mainVM.SwapService.IsTargetCached(cachePath, libraryBase64Url);
         }
 
-        private string GetLibraryBackupFilePath(string cachePath, string libraryBase64Url)
+        private string GetLibraryBackupFilePath(string libraryBase64Url)
         {
-            if (IsHtml5Mode(cachePath))
-            {
-                string dir = Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    Constants.BackupsDir,
-                    "Html5PropsOrig"
-                );
-                _ = Directory.CreateDirectory(dir);
-                return Path.Combine(dir, libraryBase64Url + ".bak");
-            }
-
-            return Path.Combine(cachePath, libraryBase64Url + ".bak");
+            string dir = Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory,
+                Constants.BackupsDir,
+                "Html5PropsOrig"
+            );
+            _ = Directory.CreateDirectory(dir);
+            return Path.Combine(dir, libraryBase64Url + ".bak");
         }
 
         private byte[]? TryExtractHtml5LibraryTaraBytes(string cachePath, string libraryBase64Url)
@@ -854,12 +834,6 @@ namespace TextureSwapper.ViewModels.Editors
 
         private List<TaraEntry> UnpackLibraryFromCache(string cachePath, string libraryBase64Url)
         {
-            if (!IsHtml5Mode(cachePath))
-            {
-                string cacheFile = Path.Combine(cachePath, libraryBase64Url);
-                return _taraService.Unpack(cacheFile);
-            }
-
             byte[]? taraBytes = TryExtractHtml5LibraryTaraBytes(cachePath, libraryBase64Url);
             if (taraBytes == null)
             {
@@ -887,20 +861,9 @@ namespace TextureSwapper.ViewModels.Editors
 
         private void EnsureLibraryBackup(string cachePath, string libraryBase64Url)
         {
-            string backupFile = GetLibraryBackupFilePath(cachePath, libraryBase64Url);
+            string backupFile = GetLibraryBackupFilePath(libraryBase64Url);
             if (File.Exists(backupFile))
             {
-                return;
-            }
-
-            if (!IsHtml5Mode(cachePath))
-            {
-                string cacheFile = Path.Combine(cachePath, libraryBase64Url);
-                if (File.Exists(cacheFile))
-                {
-                    File.Copy(cacheFile, backupFile);
-                    Log.Information("Created .tara backup: {Path}", backupFile);
-                }
                 return;
             }
 
@@ -980,13 +943,6 @@ namespace TextureSwapper.ViewModels.Editors
             List<TaraEntry> entries
         )
         {
-            if (!IsHtml5Mode(cachePath))
-            {
-                string cacheFile = Path.Combine(cachePath, libraryBase64Url);
-                _taraService.Pack(entries, cacheFile);
-                return;
-            }
-
             string tempFile = Path.Combine(Path.GetTempPath(), $"ts_prop_{Guid.NewGuid():N}.tara");
             try
             {
@@ -1070,10 +1026,7 @@ namespace TextureSwapper.ViewModels.Editors
                     return;
                 }
 
-                string backupFile = GetLibraryBackupFilePath(
-                    cachePath,
-                    SelectedProp.LibraryBase64Url
-                );
+                string backupFile = GetLibraryBackupFilePath(SelectedProp.LibraryBase64Url);
                 byte[]? backupTextureData = null;
                 byte[]? backupMeshData = null;
 
@@ -1668,8 +1621,10 @@ namespace TextureSwapper.ViewModels.Editors
                 return cached;
             }
 
-            List<PropModel> libProps =
-                _allProps?.Where(p => p.LibraryBase64Url == libraryBase64Url).ToList() ?? [];
+            List<PropModel> libProps = _allProps
+                ?.Where(p => p.LibraryBase64Url == libraryBase64Url)
+                .ToList()
+                ?? [];
             if (libProps.Count == 0)
             {
                 return null;
@@ -2115,8 +2070,7 @@ namespace TextureSwapper.ViewModels.Editors
                                 )
                             )
                             {
-                                XmlNode? spriteNode =
-                                    pNode.SelectSingleNode(".//sprite")
+                                XmlNode? spriteNode = pNode.SelectSingleNode(".//sprite")
                                     ?? pNode.SelectSingleNode("sprite");
                                 if (spriteNode != null)
                                 {
@@ -2124,8 +2078,7 @@ namespace TextureSwapper.ViewModels.Editors
                                     break;
                                 }
 
-                                XmlNode? meshNode =
-                                    pNode.SelectSingleNode(".//mesh")
+                                XmlNode? meshNode = pNode.SelectSingleNode(".//mesh")
                                     ?? pNode.SelectSingleNode("mesh");
                                 if (meshNode != null)
                                 {
@@ -2256,14 +2209,14 @@ namespace TextureSwapper.ViewModels.Editors
                 && !string.IsNullOrEmpty(AssociatedMeshName)
             )
             {
-                string meshBase =
-                    Path.GetFileNameWithoutExtension(AssociatedMeshName) ?? string.Empty;
+                string meshBase = Path.GetFileNameWithoutExtension(AssociatedMeshName)
+                    ?? string.Empty;
                 foreach (PropModel p in _allProps)
                 {
                     if (p.LibraryBase64Url == prop.LibraryBase64Url && p != prop)
                     {
-                        string pTexBase =
-                            Path.GetFileNameWithoutExtension(p.TextureFilename) ?? string.Empty;
+                        string pTexBase = Path.GetFileNameWithoutExtension(p.TextureFilename)
+                            ?? string.Empty;
                         if (
                             p.MeshFilename?.Equals(
                                 AssociatedMeshName,
@@ -2685,7 +2638,7 @@ namespace TextureSwapper.ViewModels.Editors
                 return;
             }
 
-            if (!_mainVM.Settings.IsPremiumUnlocked)
+            if (!_mainVM.PremiumService.IsPremiumUnlocked)
             {
                 await _mainVM.NotificationService.ShowAsync(
                     _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
@@ -2701,10 +2654,7 @@ namespace TextureSwapper.ViewModels.Editors
                 LoadingMessage = $"Applying modifications for {SelectedProp.Name}...";
 
                 string cachePath = _mainVM.CachePath;
-                string backupFile = GetLibraryBackupFilePath(
-                    cachePath,
-                    SelectedProp.LibraryBase64Url
-                );
+                string backupFile = GetLibraryBackupFilePath(SelectedProp.LibraryBase64Url);
 
                 await Task.Run(() => EnsureLibraryBackup(cachePath, SelectedProp.LibraryBase64Url));
 
@@ -3159,7 +3109,7 @@ namespace TextureSwapper.ViewModels.Editors
                 return;
             }
 
-            if (!_mainVM.Settings.IsPremiumUnlocked)
+            if (!_mainVM.PremiumService.IsPremiumUnlocked)
             {
                 await _mainVM.NotificationService.ShowAsync(
                     _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
@@ -3269,7 +3219,7 @@ namespace TextureSwapper.ViewModels.Editors
                 return;
             }
 
-            if (!_mainVM.Settings.IsPremiumUnlocked)
+            if (!_mainVM.PremiumService.IsPremiumUnlocked)
             {
                 await _mainVM.NotificationService.ShowAsync(
                     _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
@@ -3908,14 +3858,11 @@ namespace TextureSwapper.ViewModels.Editors
                     StringComparer.OrdinalIgnoreCase
                 );
 
-                bool html5Mode = IsHtml5Mode(cachePath);
-                string backupSearchDir = html5Mode
-                    ? Path.Combine(
-                        AppDomain.CurrentDomain.BaseDirectory,
-                        Constants.BackupsDir,
-                        "Html5PropsOrig"
-                    )
-                    : cachePath;
+                string backupSearchDir = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    Constants.BackupsDir,
+                    "Html5PropsOrig"
+                );
 
                 List<string> backupFilesToRestore = [];
                 if (Directory.Exists(backupSearchDir))
@@ -3952,24 +3899,15 @@ namespace TextureSwapper.ViewModels.Editors
 
                         try
                         {
-                            if (html5Mode)
-                            {
-                                byte[] originalTaraBytes = File.ReadAllBytes(backupFile);
-                                if (
-                                    WriteRawTaraBytesToHtml5Library(
-                                        cachePath,
-                                        baseName,
-                                        originalTaraBytes
-                                    )
+                            byte[] originalTaraBytes = File.ReadAllBytes(backupFile);
+                            if (
+                                WriteRawTaraBytesToHtml5Library(
+                                    cachePath,
+                                    baseName,
+                                    originalTaraBytes
                                 )
-                                {
-                                    restoredCount++;
-                                }
-                            }
-                            else
+                            )
                             {
-                                string cacheFile = backupFile[..^4];
-                                File.Copy(backupFile, cacheFile, overwrite: true);
                                 restoredCount++;
                             }
                         }

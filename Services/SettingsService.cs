@@ -18,40 +18,48 @@ namespace TextureSwapper.Services
 
         public AppSettings Load()
         {
-            if (_cachedSettings != null)
+            lock (_saveLock)
             {
+                if (_cachedSettings != null)
+                {
+                    return _cachedSettings;
+                }
+
+                try
+                {
+                    if (File.Exists(SettingsPath))
+                    {
+                        string json = File.ReadAllText(SettingsPath);
+                        AppSettings settings = JsonSerializer.Deserialize<AppSettings>(
+                            json,
+                            _jsonOptions
+                        ) ?? new AppSettings();
+                        if (string.IsNullOrWhiteSpace(settings.PackIpcToken))
+                        {
+                            settings.PackIpcToken = Guid.NewGuid().ToString("N");
+                            Save(settings);
+                        }
+                        _cachedSettings = settings;
+                        return settings;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Failed to load Settings.");
+                }
+
+                _cachedSettings = new AppSettings { PackIpcToken = Guid.NewGuid().ToString("N") };
                 return _cachedSettings;
             }
-
-            try
-            {
-                if (File.Exists(SettingsPath))
-                {
-                    string json = File.ReadAllText(SettingsPath);
-                    AppSettings settings =
-                        JsonSerializer.Deserialize<AppSettings>(json, _jsonOptions)
-                        ?? new AppSettings();
-                    if (string.IsNullOrWhiteSpace(settings.PackIpcToken))
-                    {
-                        settings.PackIpcToken = Guid.NewGuid().ToString("N");
-                        Save(settings);
-                    }
-                    _cachedSettings = settings;
-                    return settings;
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "Failed to load Settings.");
-            }
-
-            _cachedSettings = new AppSettings { PackIpcToken = Guid.NewGuid().ToString("N") };
-            return _cachedSettings;
         }
 
         public void Save(AppSettings settings)
         {
-            _cachedSettings = settings;
+            _ = TrySave(settings);
+        }
+
+        public bool TrySave(AppSettings settings)
+        {
             lock (_saveLock)
             {
                 string tempPath = SettingsPath + $".tmp_{Guid.NewGuid():N}";
@@ -97,19 +105,19 @@ namespace TextureSwapper.Services
 
                     if (!moved)
                     {
-                        using FileStream stream = new(
-                            SettingsPath,
-                            FileMode.Create,
-                            FileAccess.Write,
-                            FileShare.ReadWrite
+                        Log.Error(
+                            "Aborted Settings.json save because atomic replacement failed; preserving existing settings file."
                         );
-                        using StreamWriter writer = new(stream);
-                        writer.Write(json);
+                        return false;
                     }
+
+                    _cachedSettings = settings;
+                    return true;
                 }
                 catch (Exception ex)
                 {
                     Log.Error(ex, "Failed to save Settings.");
+                    return false;
                 }
                 finally
                 {

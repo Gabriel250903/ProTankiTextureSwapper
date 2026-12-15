@@ -90,6 +90,7 @@ namespace TextureSwapper.ViewModels.Tabs
                         OnPropertyChanged(nameof(SelectedComponentOption));
                     }
 
+                    OnPropertyChanged(nameof(ActiveColorEditor));
                     UpdatePreview();
                 }
             }
@@ -116,95 +117,10 @@ namespace TextureSwapper.ViewModels.Tabs
                     or IsidaShotComponent.DamageFlare;
         }
 
-        private double _damageHue;
-        public double DamageHue
-        {
-            get => _damageHue;
-            set
-            {
-                if (SetProperty(ref _damageHue, value))
-                {
-                    if (SyncHealWithDamage)
-                    {
-                        _healHue = value;
-                        OnPropertyChanged(nameof(HealHue));
-                    }
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _damageSaturation = 100.0;
-        public double DamageSaturation
-        {
-            get => _damageSaturation;
-            set
-            {
-                if (SetProperty(ref _damageSaturation, value))
-                {
-                    if (SyncHealWithDamage)
-                    {
-                        _healSaturation = value;
-                        OnPropertyChanged(nameof(HealSaturation));
-                    }
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _damageBrightness;
-        public double DamageBrightness
-        {
-            get => _damageBrightness;
-            set
-            {
-                if (SetProperty(ref _damageBrightness, value))
-                {
-                    if (SyncHealWithDamage)
-                    {
-                        _healBrightness = value;
-                        OnPropertyChanged(nameof(HealBrightness));
-                    }
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _damageContrast = 1.0;
-        public double DamageContrast
-        {
-            get => _damageContrast;
-            set
-            {
-                if (SetProperty(ref _damageContrast, value))
-                {
-                    if (SyncHealWithDamage)
-                    {
-                        _healContrast = value;
-                        OnPropertyChanged(nameof(HealContrast));
-                    }
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private bool _damageInvert;
-        public bool DamageInvert
-        {
-            get => _damageInvert;
-            set
-            {
-                if (SetProperty(ref _damageInvert, value))
-                {
-                    if (SyncHealWithDamage)
-                    {
-                        _healInvert = value;
-                        OnPropertyChanged(nameof(HealInvert));
-                    }
-                    UpdatePreview();
-                }
-            }
-        }
+        public IsidaChannelColorViewModel DamageColor { get; }
+        public IsidaChannelColorViewModel HealColor { get; }
+        public IsidaChannelColorViewModel ActiveColorEditor =>
+            SelectedTabIndex == 0 ? DamageColor : HealColor;
 
         private bool _syncHealWithDamage = true;
         public bool SyncHealWithDamage
@@ -214,19 +130,6 @@ namespace TextureSwapper.ViewModels.Tabs
             {
                 if (SetProperty(ref _syncHealWithDamage, value))
                 {
-                    if (value)
-                    {
-                        _healHue = _damageHue;
-                        _healSaturation = _damageSaturation;
-                        _healBrightness = _damageBrightness;
-                        _healContrast = _damageContrast;
-                        _healInvert = _damageInvert;
-                        OnPropertyChanged(nameof(HealHue));
-                        OnPropertyChanged(nameof(HealSaturation));
-                        OnPropertyChanged(nameof(HealBrightness));
-                        OnPropertyChanged(nameof(HealContrast));
-                        OnPropertyChanged(nameof(HealInvert));
-                    }
                     OnPropertyChanged(nameof(CanEditHeal));
                     UpdatePreview();
                 }
@@ -235,78 +138,6 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public bool CanEditHeal => !SyncHealWithDamage;
 
-        private double _healHue = 120.0;
-        public double HealHue
-        {
-            get => _healHue;
-            set
-            {
-                if (SetProperty(ref _healHue, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _healSaturation = 100.0;
-        public double HealSaturation
-        {
-            get => _healSaturation;
-            set
-            {
-                if (SetProperty(ref _healSaturation, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _healBrightness;
-        public double HealBrightness
-        {
-            get => _healBrightness;
-            set
-            {
-                if (SetProperty(ref _healBrightness, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _healContrast = 1.0;
-        public double HealContrast
-        {
-            get => _healContrast;
-            set
-            {
-                if (SetProperty(ref _healContrast, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private bool _healInvert;
-        public bool HealInvert
-        {
-            get => _healInvert;
-            set
-            {
-                if (SetProperty(ref _healInvert, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private BitmapSource? _previewImage;
-        public BitmapSource? PreviewImage
-        {
-            get => _previewImage;
-            set => SetProperty(ref _previewImage, value);
-        }
-
         public ICommand SaveCommand { get; }
         public ICommand ApplyClassicCommand { get; }
 
@@ -314,6 +145,9 @@ namespace TextureSwapper.ViewModels.Tabs
         {
             _composer = composer;
             _mainVM = mainVM;
+
+            DamageColor = new IsidaChannelColorViewModel(UpdatePreview);
+            HealColor = new IsidaChannelColorViewModel(UpdatePreview) { Hue = 120.0 };
 
             SaveCommand = new AsyncRelayCommand(
                 _ => SaveIsidaEffectAsync(),
@@ -331,6 +165,16 @@ namespace TextureSwapper.ViewModels.Tabs
         {
             if (!await _mainVM.EnsureSafeToOperate())
             {
+                return;
+            }
+
+            if (!_mainVM.PremiumService.IsPremiumUnlocked)
+            {
+                await _mainVM.NotificationService.ShowAsync(
+                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
+                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequiredDesc"),
+                    ControlAppearance.Danger
+                );
                 return;
             }
 
@@ -427,26 +271,14 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public IsidaShotRenderOptions ToDamageRenderOptions()
         {
-            return new IsidaShotRenderOptions
-            {
-                Hue = DamageHue,
-                Saturation = DamageSaturation,
-                Brightness = DamageBrightness,
-                Contrast = DamageContrast,
-                Invert = DamageInvert,
-            };
+            return DamageColor.ToRenderOptions();
         }
 
         public IsidaShotRenderOptions ToHealRenderOptions()
         {
-            return new IsidaShotRenderOptions
-            {
-                Hue = SyncHealWithDamage ? DamageHue : HealHue,
-                Saturation = SyncHealWithDamage ? DamageSaturation : HealSaturation,
-                Brightness = SyncHealWithDamage ? DamageBrightness : HealBrightness,
-                Contrast = SyncHealWithDamage ? DamageContrast : HealContrast,
-                Invert = SyncHealWithDamage ? DamageInvert : HealInvert,
-            };
+            return SyncHealWithDamage
+                ? DamageColor.ToRenderOptions()
+                : HealColor.ToRenderOptions();
         }
 
         private void UpdatePreview()
@@ -466,27 +298,37 @@ namespace TextureSwapper.ViewModels.Tabs
                     {
                         if (currentGen == _previewGeneration)
                         {
-                            PreviewImage = preview;
+                            DamageColor.PreviewImage = preview;
+                            HealColor.PreviewImage = preview;
                         }
                     });
                 }
             });
         }
 
+        public sealed class IsidaChannelColorViewModel(Action onChanged) : ShotEditorViewModelBase
+        {
+            private readonly Action _onChanged = onChanged;
+
+            protected override string TurretKey => "Isida";
+
+            protected override void OnColorOptionsChanged()
+            {
+                _onChanged?.Invoke();
+            }
+
+            public IsidaShotRenderOptions ToRenderOptions()
+            {
+                IsidaShotRenderOptions opts = new();
+                PopulateColorOptions(opts);
+                return opts;
+            }
+        }
+
         private async Task SaveIsidaEffectAsync()
         {
             if (!await _mainVM.EnsureSafeToOperate())
             {
-                return;
-            }
-
-            if (!_mainVM.Settings.IsPremiumUnlocked)
-            {
-                await _mainVM.NotificationService.ShowAsync(
-                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
-                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequiredDesc"),
-                    ControlAppearance.Danger
-                );
                 return;
             }
 

@@ -31,11 +31,7 @@
           BorderThickness="1.5"
           CornerRadius="36"
         >
-          <ui:SymbolIcon
-            FontSize="32"
-            Foreground="#FDE68A"
-            Symbol="LockClosed24"
-          />
+          <ui:SymbolIcon FontSize="32" Foreground="#FDE68A" Symbol="LockClosed24" />
         </Border>
 
         <TextBlock
@@ -45,7 +41,7 @@
           FontSize="26"
           FontWeight="Bold"
           Foreground="#FDE68A"
-          Text="???"
+          Text="Nordkapp"
         />
 
         <TextBlock
@@ -54,14 +50,14 @@
           FontSize="14"
           FontWeight="SemiBold"
           Foreground="#E2E8F0"
-          Text="Access Locked"
+          Text="{DynamicResource Loc_Chat_AccessLocked}"
         />
 
         <TextBlock
           HorizontalAlignment="Center"
           FontSize="13"
           Foreground="#94A3B8"
-          Text="Something special is being prepared. Check back later when the seal is lifted."
+          Text="{DynamicResource Loc_Chat_AccessLockedDesc}"
           TextAlignment="Center"
           TextWrapping="Wrap"
         />
@@ -78,361 +74,541 @@
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-    <!-- Festive Christmas Header -->
-    <Border
-      Grid.Row="0"
-      Margin="0,0,0,12"
-      Padding="18,14"
-      BorderBrush="#EAB308"
-      BorderThickness="1.5"
-      CornerRadius="12"
-    >
-      <Border.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-          <GradientStop Offset="0" Color="#0F3D3E" />
-          <GradientStop Offset="0.5" Color="#14532D" />
-          <GradientStop Offset="1" Color="#7F1D1D" />
-        </LinearGradientBrush>
-      </Border.Background>
-      <Grid>
+      <!-- Festive Christmas Header -->
+      <Border
+        Grid.Row="0"
+        Margin="0,0,0,12"
+        Padding="18,14"
+        BorderBrush="#EAB308"
+        BorderThickness="1.5"
+        CornerRadius="12"
+      >
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Offset="0" Color="#0F3D3E" />
+            <GradientStop Offset="0.5" Color="#14532D" />
+            <GradientStop Offset="1" Color="#7F1D1D" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" VerticalAlignment="Center">
+            <TextBlock
+              FontSize="19"
+              FontWeight="Bold"
+              Foreground="#FEF9C3"
+              Text="{DynamicResource Loc_Chat_HeaderTitle}"
+            />
+            <TextBlock
+              Margin="0,3,0,0"
+              FontSize="12"
+              Foreground="#BBF7D0"
+              Text="{Binding StatusText}"
+            />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+            <Border
+              Margin="0,0,8,0"
+              Padding="12,6"
+              Background="#166534"
+              BorderBrush="#4ADE80"
+              BorderThickness="1"
+              CornerRadius="16"
+            >
+              <TextBlock FontSize="13" FontWeight="Bold" Foreground="#FFFFFF">
+                <Run Text="❄️ " /><Run Text="{Binding Snowflakes, Mode=OneWay}" /><Run Text=" " /><Run Text="{DynamicResource Loc_Chat_Snowflakes}" />
+              </TextBlock>
+            </Border>
+            <Border
+              Margin="0,0,8,0"
+              Padding="12,6"
+              Background="#991B1B"
+              BorderBrush="#FACC15"
+              BorderThickness="1"
+              CornerRadius="16"
+            >
+              <TextBlock FontSize="13" FontWeight="Bold" Foreground="#FEF08A">
+                <Run Text="🔥 " /><Run Text="{Binding Streak, Mode=OneWay}" /><Run Text="{DynamicResource Loc_Chat_DaysStreakSuffix}" />
+              </TextBlock>
+            </Border>
+            <ui:Button
+              Margin="0,0,8,0"
+              Appearance="Secondary"
+              Command="{Binding ToggleAuroraThemeCommand}"
+              Content="{DynamicResource Loc_Chat_AuroraBtn}"
+              ToolTip="{DynamicResource Loc_Chat_AuroraTooltip}"
+              Visibility="{Binding IsSpecialThemeAllowed, Converter={StaticResource BooleanToVisibilityConverter}}"
+            />
+            <ui:Button
+              Appearance="Secondary"
+              Command="{Binding ReconnectCommand}"
+              Content="{DynamicResource Loc_Chat_Reconnect}"
+              Visibility="{Binding IsConnected, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+            />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Festive Slash Command Quick Bar + Badge Switcher -->
+      <Grid Grid.Row="1" Margin="0,0,0,10">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-          <TextBlock
-            FontSize="19"
-            FontWeight="Bold"
-            Foreground="#FEF9C3"
-            Text="🎄 North Pole Terminal — Christmas 2026"
-          />
-          <TextBlock
-            Margin="0,3,0,0"
-            FontSize="12"
-            Foreground="#BBF7D0"
-            Text="{Binding StatusText}"
-          />
-        </StackPanel>
-
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
-          <Border
-            Margin="0,0,8,0"
-            Padding="12,6"
-            Background="#166534"
-            BorderBrush="#4ADE80"
-            BorderThickness="1"
-            CornerRadius="16"
-          >
-            <TextBlock
-              FontSize="13"
-              FontWeight="Bold"
-              Foreground="#FFFFFF"
-              Text="{Binding Snowflakes, StringFormat='❄️ {0} Snowflakes'}"
-            />
-          </Border>
-          <Border
-            Margin="0,0,8,0"
-            Padding="12,6"
-            Background="#991B1B"
+        <WrapPanel Grid.Column="0">
+          <ui:Button
+            Margin="0,0,8,6"
+            Background="#B91C1C"
             BorderBrush="#FACC15"
-            BorderThickness="1"
-            CornerRadius="16"
-          >
-            <TextBlock
-              FontSize="13"
-              FontWeight="Bold"
-              Foreground="#FEF08A"
-              Text="{Binding Streak, StringFormat='🔥 {0}d Streak'}"
-            />
-          </Border>
-          <ui:Button
-            Margin="0,0,8,0"
-            Appearance="Secondary"
-            Command="{Binding ToggleAuroraThemeCommand}"
-            Content="🌌 Aurora"
-            ToolTip="Toggle Aurora North Pole Special Theme"
-            Visibility="{Binding IsSpecialThemeAllowed, Converter={StaticResource BooleanToVisibilityConverter}}"
+            Command="{Binding QuickCommand}"
+            CommandParameter="/checkin"
+            Content="🎁 /checkin"
+            Foreground="#FFFFFF"
           />
           <ui:Button
+            Margin="0,0,8,6"
+            Background="#15803D"
+            BorderBrush="#86EFAC"
+            Command="{Binding QuickCommand}"
+            CommandParameter="/unwrap"
+            Content="✨ /unwrap (25 ❄️)"
+            Foreground="#FFFFFF"
+          />
+          <ui:Button
+            Margin="0,0,8,6"
             Appearance="Secondary"
-            Command="{Binding ReconnectCommand}"
-            Content="Reconnect"
-            Visibility="{Binding IsConnected, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+            Command="{Binding QuickCommand}"
+            CommandParameter="/balance"
+            Content="❄️ /balance"
+          />
+          <ui:Button
+            Margin="0,0,8,6"
+            Appearance="Secondary"
+            Command="{Binding QuickCommand}"
+            CommandParameter="/top"
+            Content="🏆 /top"
+          />
+          <ui:Button
+            Margin="0,0,8,6"
+            Appearance="Secondary"
+            Command="{Binding QuickCommand}"
+            CommandParameter="/rewards"
+            Content="📊 /rewards (%)"
+          />
+          <ui:Button
+            Margin="0,0,8,6"
+            Appearance="Secondary"
+            Command="{Binding QuickCommand}"
+            CommandParameter="/help"
+            Content="❓ /help"
+          />
+        </WrapPanel>
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Top" Orientation="Horizontal">
+          <TextBlock
+            Margin="0,7,8,0"
+            FontSize="12"
+            FontWeight="SemiBold"
+            Foreground="#FDE68A"
+            Text="{DynamicResource Loc_Chat_BadgeLabel}"
+          />
+          <ComboBox
+            MinWidth="150"
+            ItemsSource="{Binding UnlockedBadges}"
+            SelectedItem="{Binding SelectedBadge, Mode=TwoWay}"
           />
         </StackPanel>
       </Grid>
-    </Border>
 
-    <!-- Festive Slash Command Quick Bar + Badge Switcher -->
-    <Grid Grid.Row="1" Margin="0,0,0,10">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
+      <!-- Received / Gifted Skins Strip -->
+      <Border
+        Grid.Row="2"
+        Margin="0,0,0,10"
+        Padding="12,8"
+        Background="#14332B"
+        BorderBrush="#4ADE80"
+        BorderThickness="1"
+        CornerRadius="10"
+        Visibility="{Binding HasGiftedSkins, Converter={StaticResource BooleanToVisibilityConverter}}"
+      >
+        <DockPanel>
+          <TextBlock
+            Margin="0,0,10,0"
+            VerticalAlignment="Center"
+            DockPanel.Dock="Left"
+            FontSize="12"
+            FontWeight="SemiBold"
+            Foreground="#BBF7D0"
+            Text="{DynamicResource Loc_Chat_GiftedSkins}"
+          />
+          <ItemsControl ItemsSource="{Binding GiftedSkinNames}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <ui:Button
+                  Margin="0,2,6,2"
+                  Padding="10,4"
+                  Background="#15803D"
+                  BorderBrush="#FACC15"
+                  Command="{Binding DataContext.NavigateToGiftedSkinCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                  CommandParameter="{Binding}"
+                  Content="{Binding}"
+                  FontSize="12"
+                  FontWeight="SemiBold"
+                  Foreground="#FFFFFF"
+                  ToolTip="{DynamicResource Loc_Chat_JumpToSkinTooltip}"
+                />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </DockPanel>
+      </Border>
 
-      <WrapPanel Grid.Column="0">
-        <ui:Button
-          Margin="0,0,8,6"
-          Background="#B91C1C"
-          BorderBrush="#FACC15"
-          Command="{Binding QuickCommand}"
-          CommandParameter="/checkin"
-          Content="🎁 /checkin"
-          Foreground="#FFFFFF"
-        />
-        <ui:Button
-          Margin="0,0,8,6"
-          Background="#15803D"
-          BorderBrush="#86EFAC"
-          Command="{Binding QuickCommand}"
-          CommandParameter="/unwrap"
-          Content="✨ /unwrap (25 ❄️)"
-          Foreground="#FFFFFF"
-        />
-        <ui:Button
-          Margin="0,0,8,6"
-          Appearance="Secondary"
-          Command="{Binding QuickCommand}"
-          CommandParameter="/balance"
-          Content="❄️ /balance"
-        />
-        <ui:Button
-          Margin="0,0,8,6"
-          Appearance="Secondary"
-          Command="{Binding QuickCommand}"
-          CommandParameter="/top"
-          Content="🏆 /top"
-        />
-        <ui:Button
-          Margin="0,0,8,6"
-          Appearance="Secondary"
-          Command="{Binding QuickCommand}"
-          CommandParameter="/rewards"
-          Content="📊 /rewards (%)"
-        />
-        <ui:Button
-          Margin="0,0,8,6"
-          Appearance="Secondary"
-          Command="{Binding QuickCommand}"
-          CommandParameter="/help"
-          Content="❓ /help"
-        />
-      </WrapPanel>
+      <!-- Winter Night / Aurora North Pole Message Feed -->
+      <Border
+        Grid.Row="3"
+        ClipToBounds="True"
+        BorderBrush="#2D6A4F"
+        BorderThickness="1.2"
+        CornerRadius="12"
+      >
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Offset="0" Color="#07131E" />
+            <GradientStop Offset="0.55" Color="#0B1520" />
+            <GradientStop Offset="1" Color="#101824" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid>
+          <!-- Server-Gated Aurora Borealis Glow -->
+          <Border
+            IsHitTestVisible="False"
+            Visibility="{Binding IsSpecialThemeActive, Converter={StaticResource BooleanToVisibilityConverter}}"
+          >
+            <Border.Background>
+              <RadialGradientBrush
+                Center="0.25,0.12"
+                GradientOrigin="0.25,0.12"
+                RadiusX="0.85"
+                RadiusY="0.65"
+              >
+                <GradientStop Offset="0" Color="#4410B981" />
+                <GradientStop Offset="0.45" Color="#2806B6D4" />
+                <GradientStop Offset="0.8" Color="#18A855F7" />
+                <GradientStop Offset="1" Color="#0007131E" />
+              </RadialGradientBrush>
+            </Border.Background>
+          </Border>
 
-      <StackPanel Grid.Column="1" VerticalAlignment="Top" Orientation="Horizontal">
-        <TextBlock
-          Margin="0,7,8,0"
-          FontSize="12"
-          FontWeight="SemiBold"
-          Foreground="#FDE68A"
-          Text="🏷️ Badge:"
-        />
-        <ComboBox
-          MinWidth="150"
-          ItemsSource="{Binding UnlockedBadges}"
-          SelectedItem="{Binding SelectedBadge, Mode=TwoWay}"
-        />
-      </StackPanel>
-    </Grid>
+          <!-- Server-Gated Drifting Snowfall Canvas -->
+          <Canvas
+            x:Name="SnowfallCanvas"
+            IsHitTestVisible="False"
+            Visibility="{Binding IsSpecialThemeActive, Converter={StaticResource BooleanToVisibilityConverter}}"
+          />
 
-    <!-- Received / Gifted Skins Strip -->
-    <Border
-      Grid.Row="2"
-      Margin="0,0,0,10"
-      Padding="12,8"
-      Background="#14332B"
-      BorderBrush="#4ADE80"
-      BorderThickness="1"
-      CornerRadius="10"
-      Visibility="{Binding HasGiftedSkins, Converter={StaticResource BooleanToVisibilityConverter}}"
-    >
-      <DockPanel>
-        <TextBlock
-          Margin="0,0,10,0"
-          VerticalAlignment="Center"
-          DockPanel.Dock="Left"
-          FontSize="12"
-          FontWeight="SemiBold"
-          Foreground="#BBF7D0"
-          Text="🎁 Your Gifted Skins:"
-        />
-        <ItemsControl ItemsSource="{Binding GiftedSkinNames}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel Orientation="Horizontal" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <ui:Button
-                Margin="0,2,6,2"
-                Padding="10,4"
-                Background="#15803D"
-                BorderBrush="#FACC15"
-                Command="{Binding DataContext.NavigateToGiftedSkinCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                CommandParameter="{Binding}"
-                Content="{Binding}"
-                FontSize="12"
-                FontWeight="SemiBold"
-                Foreground="#FFFFFF"
-                ToolTip="Click to jump to this skin"
-              />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </DockPanel>
-    </Border>
-
-    <!-- Winter Night / Aurora North Pole Message Feed -->
-    <Border
-      Grid.Row="3"
-      ClipToBounds="True"
-      BorderBrush="#2D6A4F"
-      BorderThickness="1.2"
-      CornerRadius="12"
-    >
-      <Border.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-          <GradientStop Offset="0" Color="#07131E" />
-          <GradientStop Offset="0.55" Color="#0B1520" />
-          <GradientStop Offset="1" Color="#101824" />
-        </LinearGradientBrush>
-      </Border.Background>
-      <Grid>
-        <!-- Server-Gated Aurora Borealis Glow -->
-        <Border
-          IsHitTestVisible="False"
-          Visibility="{Binding IsSpecialThemeActive, Converter={StaticResource BooleanToVisibilityConverter}}"
-        >
-          <Border.Background>
-            <RadialGradientBrush
-              Center="0.25,0.12"
-              GradientOrigin="0.25,0.12"
-              RadiusX="0.85"
-              RadiusY="0.65"
-            >
-              <GradientStop Offset="0" Color="#4410B981" />
-              <GradientStop Offset="0.45" Color="#2806B6D4" />
-              <GradientStop Offset="0.8" Color="#18A855F7" />
-              <GradientStop Offset="1" Color="#0007131E" />
-            </RadialGradientBrush>
-          </Border.Background>
-        </Border>
-
-        <!-- Server-Gated Drifting Snowfall Canvas -->
-        <Canvas
-          x:Name="SnowfallCanvas"
-          IsHitTestVisible="False"
-          Visibility="{Binding IsSpecialThemeActive, Converter={StaticResource BooleanToVisibilityConverter}}"
-        />
-
-        <ListBox
-          x:Name="MessagesListBox"
-          Margin="8"
-          Background="Transparent"
-          BorderThickness="0"
-          ItemsSource="{Binding Messages}"
-          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-        >
-          <ListBox.ItemContainerStyle>
-            <Style TargetType="ListBoxItem">
-              <Setter Property="Focusable" Value="False" />
-              <Setter Property="Padding" Value="3,4" />
-              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            </Style>
-          </ListBox.ItemContainerStyle>
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <Border Padding="12,8" CornerRadius="9">
-                <Border.Style>
-                  <Style TargetType="Border">
-                    <Setter Property="Background" Value="#CC151E2B" />
-                    <Setter Property="BorderBrush" Value="#334155" />
-                    <Setter Property="BorderThickness" Value="1" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding IsSystem}" Value="True">
-                        <Setter Property="Background" Value="#CC122B22" />
-                        <Setter Property="BorderBrush" Value="#D4AF37" />
-                        <Setter Property="BorderThickness" Value="1" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Border.Style>
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                  </Grid.RowDefinitions>
-                  <Grid Grid.Row="0" Margin="0,0,0,3">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+          <ListBox
+            x:Name="MessagesListBox"
+            Margin="8"
+            Background="Transparent"
+            BorderThickness="0"
+            ItemsSource="{Binding Messages}"
+            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+          >
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Padding" Value="3,4" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border Padding="12,8" CornerRadius="9">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="Background" Value="#CC151E2B" />
+                      <Setter Property="BorderBrush" Value="#334155" />
+                      <Setter Property="BorderThickness" Value="1" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSystem}" Value="True">
+                          <Setter Property="Background" Value="#CC122B22" />
+                          <Setter Property="BorderBrush" Value="#D4AF37" />
+                          <Setter Property="BorderThickness" Value="1" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,3">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock
+                        Grid.Column="0"
+                        FontSize="12"
+                        FontWeight="Bold"
+                        Text="{Binding DisplayAuthor}"
+                      >
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#FCA5A5" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsSystem}" Value="True">
+                                <Setter Property="Foreground" Value="#FDE047" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                      <TextBlock
+                        Grid.Column="1"
+                        Margin="10,0,0,0"
+                        FontSize="11"
+                        Foreground="#94A3B8"
+                        Text="{Binding TimeText}"
+                      />
+                    </Grid>
                     <TextBlock
-                      Grid.Column="0"
-                      FontSize="12"
-                      FontWeight="Bold"
-                      Text="{Binding DisplayAuthor}"
-                    >
-                      <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                          <Setter Property="Foreground" Value="#FCA5A5" />
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsSystem}" Value="True">
-                              <Setter Property="Foreground" Value="#FDE047" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock
-                      Grid.Column="1"
-                      Margin="10,0,0,0"
-                      FontSize="11"
-                      Foreground="#94A3B8"
-                      Text="{Binding TimeText}"
+                      Grid.Row="1"
+                      FontSize="13"
+                      Foreground="#F8FAFC"
+                      Text="{Binding Text}"
+                      TextWrapping="Wrap"
                     />
                   </Grid>
-                  <TextBlock
-                    Grid.Row="1"
-                    FontSize="13"
-                    Foreground="#F8FAFC"
-                    Text="{Binding Text}"
-                    TextWrapping="Wrap"
-                  />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+
+      <!-- Input Bar -->
+      <Grid Grid.Row="4" Margin="0,10,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <ui:TextBox
+          Grid.Column="0"
+          Margin="0,0,8,0"
+          KeyDown="OnInputKeyDown"
+          PlaceholderText="{DynamicResource Loc_Chat_InputPlaceholder}"
+          Text="{Binding InputText, UpdateSourceTrigger=PropertyChanged}"
+        />
+
+        <ui:Button
+          Grid.Column="1"
+          Background="#B91C1C"
+          BorderBrush="#FACC15"
+          Command="{Binding SendCommand}"
+          Content="{DynamicResource Loc_Chat_SendBtn}"
+          Foreground="#FFFFFF"
+        />
       </Grid>
-    </Border>
-
-    <!-- Input Bar -->
-    <Grid Grid.Row="4" Margin="0,10,0,0">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-
-      <ui:TextBox
-        Grid.Column="0"
-        Margin="0,0,8,0"
-        KeyDown="OnInputKeyDown"
-        PlaceholderText="Say something festive or type /help..."
-        Text="{Binding InputText, UpdateSourceTrigger=PropertyChanged}"
-      />
-
-      <ui:Button
-        Grid.Column="1"
-        Background="#B91C1C"
-        BorderBrush="#FACC15"
-        Command="{Binding SendCommand}"
-        Content="Send 🎄"
-        Foreground="#FFFFFF"
-      />
     </Grid>
+
+    <!-- Synchronized Live Raffle Roulette Overlay -->
+    <Grid
+      Panel.ZIndex="20"
+      Background="#C8040B14"
+      Visibility="{Binding IsRouletteVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+    >
+      <Border
+        MaxWidth="640"
+        Margin="24"
+        Padding="20"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Background="#0B1624"
+        BorderBrush="#FACC15"
+        BorderThickness="1.5"
+        CornerRadius="14"
+      >
+        <StackPanel>
+          <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+              Grid.Column="0"
+              Margin="0,0,12,0"
+              VerticalAlignment="Center"
+              FontFamily="{DynamicResource ActiveDisplayFont}"
+              FontSize="16"
+              FontWeight="Bold"
+              Foreground="#FDE047"
+              Text="{Binding RouletteHeaderText}"
+            />
+            <Border
+              Grid.Column="1"
+              Margin="0,0,10,0"
+              Padding="10,4"
+              VerticalAlignment="Center"
+              Background="#14332B"
+              BorderBrush="#4ADE80"
+              BorderThickness="1"
+              CornerRadius="12"
+            >
+              <TextBlock
+                FontSize="12"
+                FontWeight="SemiBold"
+                Foreground="#BBF7D0"
+                Text="{Binding RouletteTotalTicketsText}"
+              />
+            </Border>
+            <ui:Button
+              Grid.Column="2"
+              Padding="8,4"
+              Appearance="Secondary"
+              Command="{Binding DismissRouletteCommand}"
+              Content="✕"
+            />
+          </Grid>
+
+          <!-- Roulette Strip Viewport -->
+          <Border
+            x:Name="RouletteViewport"
+            Height="114"
+            Background="#07101B"
+            BorderBrush="#2D6A4F"
+            BorderThickness="1.2"
+            ClipToBounds="True"
+            CornerRadius="10"
+          >
+            <Grid>
+              <Canvas Height="114">
+                <ItemsControl
+                  x:Name="RouletteItemsControl"
+                  Canvas.Top="14"
+                  ItemsSource="{Binding RouletteSlots}"
+                >
+                  <ItemsControl.RenderTransform>
+                    <TranslateTransform x:Name="RouletteStripTransform" X="0" />
+                  </ItemsControl.RenderTransform>
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border
+                        Width="156"
+                        Height="86"
+                        Margin="0,0,8,0"
+                        Padding="10,8"
+                        CornerRadius="10"
+                      >
+                        <Border.Style>
+                          <Style TargetType="Border">
+                            <Setter Property="Background" Value="#122236" />
+                            <Setter Property="BorderBrush" Value="#334155" />
+                            <Setter Property="BorderThickness" Value="1.2" />
+                            <Style.Triggers>
+                              <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                  <Condition Binding="{Binding IsWinner}" Value="True" />
+                                  <Condition
+                                    Binding="{Binding DataContext.IsRouletteFinished, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Value="True"
+                                  />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Background" Value="#1F3B2B" />
+                                <Setter Property="BorderBrush" Value="#FACC15" />
+                                <Setter Property="BorderThickness" Value="2" />
+                              </MultiDataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Border.Style>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock
+                            HorizontalAlignment="Center"
+                            FontSize="13"
+                            FontWeight="Bold"
+                            Foreground="#F8FAFC"
+                            Text="{Binding DisplayLabel}"
+                            TextTrimming="CharacterEllipsis"
+                          />
+                          <TextBlock
+                            Margin="0,6,0,0"
+                            HorizontalAlignment="Center"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="#93C5FD"
+                            Text="{Binding TicketsLabel}"
+                          />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Canvas>
+
+              <!-- Center Golden Pointer -->
+              <Border
+                Width="3"
+                HorizontalAlignment="Center"
+                Background="#FACC15"
+                IsHitTestVisible="False"
+              />
+              <Polygon
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Fill="#FACC15"
+                IsHitTestVisible="False"
+                Points="0,0 14,0 7,10"
+              />
+              <Polygon
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Fill="#FACC15"
+                IsHitTestVisible="False"
+                Points="7,0 14,10 0,10"
+              />
+            </Grid>
+          </Border>
+
+          <!-- Winner Celebration Banner -->
+          <Border
+            Margin="0,12,0,0"
+            Padding="12,10"
+            Background="#1B3B2B"
+            BorderBrush="#FACC15"
+            BorderThickness="1.2"
+            CornerRadius="10"
+            Visibility="{Binding IsRouletteFinished, Converter={StaticResource BooleanToVisibilityConverter}}"
+          >
+            <TextBlock
+              HorizontalAlignment="Center"
+              FontSize="14"
+              FontWeight="Bold"
+              Foreground="#FDE047"
+              Text="{Binding RouletteWinnerBannerText}"
+              TextWrapping="Wrap"
+            />
+          </Border>
+        </StackPanel>
+      </Border>
     </Grid>
   </Grid>
 </UserControl>

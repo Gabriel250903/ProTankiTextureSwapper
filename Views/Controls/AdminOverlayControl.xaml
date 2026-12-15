@@ -222,7 +222,7 @@
                 Padding="8,4"
                 Command="{Binding AdminVM.CopyKeyCommand}"
                 CommandParameter="{Binding AdminVM.CurrentHardwareId}"
-                ToolTip="Copy Device HWID"
+                ToolTip="{DynamicResource Loc_Admin_CopyDeviceHwidTooltip}"
               >
                 <ui:SymbolIcon FontSize="14" Symbol="Copy24" />
               </ui:Button>
@@ -460,7 +460,7 @@
                 Appearance="Secondary"
                 Command="{Binding AdminVM.SelectTabCommand}"
                 CommandParameter="NorthPole"
-                Content="🎄 North Pole"
+                Content="{DynamicResource Loc_Admin_NavNorthPole}"
                 Icon="{ui:SymbolIcon Gift24}"
               >
                 <ui:Button.Style>
@@ -808,6 +808,13 @@
                         <ui:Button
                           Margin="0,0,8,0"
                           Appearance="Secondary"
+                          Command="{Binding AdminVM.OpenCustomKeyModalCommand}"
+                          Content="{DynamicResource Loc_Admin_CustomKey}"
+                          Icon="{ui:SymbolIcon Key24}"
+                        />
+                        <ui:Button
+                          Margin="0,0,8,0"
+                          Appearance="Secondary"
                           Command="{Binding AdminVM.ExportCsvCommand}"
                           Content="{DynamicResource Loc_Admin_ExportCsv}"
                           Icon="{ui:SymbolIcon DocumentArrowDown24}"
@@ -1003,22 +1010,29 @@
                                   <ColumnDefinition Width="*" />
                                   <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <ui:TextBlock
-                                  Grid.Column="0"
-                                  FontSize="13"
-                                  FontWeight="Bold"
-                                  Foreground="White"
-                                  Text="{Binding LicenseKey}"
-                                  TextTrimming="CharacterEllipsis"
-                                  ToolTip="{Binding LicenseKey}"
-                                />
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                  <ui:TextBlock
+                                    FontSize="13"
+                                    FontWeight="Bold"
+                                    Foreground="White"
+                                    Text="{Binding LicenseKey}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTip="{Binding LicenseKey}"
+                                  />
+                                  <ui:TextBlock
+                                    FontSize="10"
+                                    Foreground="#C084FC"
+                                    Text="{Binding SharedBadgeText}"
+                                    Visibility="{Binding HasSharedBadge, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                  />
+                                </StackPanel>
                                 <Button
                                   Grid.Column="1"
                                   Margin="4,0,0,0"
                                   Command="{Binding DataContext.AdminVM.CopyKeyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   CommandParameter="{Binding LicenseKey}"
                                   Style="{StaticResource RowIconButtonStyle}"
-                                  ToolTip="Copy License Key"
+                                  ToolTip="{DynamicResource Loc_Settings_CopyLicenseKeyTooltip}"
                                 >
                                   <ui:SymbolIcon Symbol="Copy16" />
                                 </Button>
@@ -1100,7 +1114,7 @@
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Click="OnActionsButtonClick"
-                                Content="Actions"
+                                Content="{DynamicResource Loc_Admin_Actions}"
                                 Style="{StaticResource ActionButtonStyle}"
                                 Tag="{Binding DataContext.AdminVM, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               >
@@ -1109,20 +1123,20 @@
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.OpenAssignKeyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
-                                      Header="Assign Key..."
+                                      Header="{DynamicResource Loc_Admin_AssignKey}"
                                       Icon="{ui:SymbolIcon PersonKey24}"
                                     />
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.OpenEditNicknameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
-                                      Header="Edit Nickname..."
+                                      Header="{DynamicResource Loc_Admin_EditNickname}"
                                       Icon="{ui:SymbolIcon Edit24}"
                                     />
                                     <Separator />
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.RevokeKeyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding LicenseKey}"
-                                      Header="Revoke Key"
+                                      Header="{DynamicResource Loc_Admin_RevokeKey}"
                                     >
                                       <MenuItem.Icon>
                                         <ui:SymbolIcon Foreground="#FF4D4D" Symbol="Dismiss16" />
@@ -1131,9 +1145,9 @@
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.UnbindHwidCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding LicenseKey}"
-                                      Header="Unbind HWID"
+                                      Header="{DynamicResource Loc_Admin_UnbindHwid}"
                                       IsEnabled="{Binding CanUnbind}"
-                                      ToolTip="Unbinds the hardware ID (HWID) bound to this license key, allowing the user to activate on a new device."
+                                      ToolTip="{DynamicResource Loc_Admin_UnbindHwidTooltip}"
                                     >
                                       <MenuItem.Icon>
                                         <ui:SymbolIcon Symbol="ArrowClockwise16" />
@@ -1144,8 +1158,8 @@
                                       Command="{Binding PlacementTarget.Tag.DeleteKeyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding LicenseKey}"
                                       Foreground="#FF4D4D"
-                                      Header="Delete Key"
-                                      ToolTip="Permanently deletes this license key from the server database."
+                                      Header="{DynamicResource Loc_Admin_DeleteKey}"
+                                      ToolTip="{DynamicResource Loc_Admin_DeleteKeyTooltip}"
                                     >
                                       <MenuItem.Icon>
                                         <ui:SymbolIcon Foreground="#FF4D4D" Symbol="Delete24" />
@@ -1184,12 +1198,12 @@
                         <ui:Button
                           Margin="0,0,8,0"
                           Command="{Binding AdminVM.PrevKeysPageCommand}"
-                          Content="Previous"
+                          Content="{DynamicResource Loc_Admin_Previous}"
                           Icon="{ui:SymbolIcon ChevronLeft24}"
                         />
                         <ui:Button
                           Command="{Binding AdminVM.NextKeysPageCommand}"
-                          Content="Next"
+                          Content="{DynamicResource Loc_Admin_Next}"
                           Icon="{ui:SymbolIcon ChevronRight24}"
                         />
                       </StackPanel>
@@ -1219,14 +1233,14 @@
                         FontSize="16"
                         FontWeight="Bold"
                         Foreground="White"
-                        Text="Device Ban &amp; HWID Gatekeeper"
+                        Text="{DynamicResource Loc_Admin_DeviceBanTitle}"
                       />
                     </StackPanel>
                     <ui:TextBlock
                       Margin="0,0,0,14"
                       FontTypography="Caption"
                       Opacity="0.7"
-                      Text="Manage all devices that have accessed TextureSwapper. Apply permanent or temporary bans directly via Cloudflare Edge."
+                      Text="{DynamicResource Loc_Admin_DeviceBanDesc}"
                     />
 
                     <Grid Margin="0,0,0,12">
@@ -1240,7 +1254,7 @@
                         Margin="0,0,12,0"
                         ClearButtonEnabled="True"
                         Icon="{ui:SymbolIcon Search24}"
-                        PlaceholderText="Filter by HWID, IP, reason, or status..."
+                        PlaceholderText="{DynamicResource Loc_Admin_FilterDevicesPlaceholder}"
                         Text="{Binding AdminVM.DeviceFilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                       />
 
@@ -1248,7 +1262,7 @@
                         Grid.Column="1"
                         Appearance="Primary"
                         Command="{Binding AdminVM.RefreshDevicesCommand}"
-                        Content="Refresh Devices"
+                        Content="{DynamicResource Loc_Admin_RefreshDevices}"
                         Icon="{ui:SymbolIcon ArrowSync24}"
                       />
                     </Grid>
@@ -1264,12 +1278,46 @@
                         VerticalAlignment="Center"
                         FontTypography="Caption"
                         FontWeight="SemiBold"
-                        Text="Reason for new bans:"
+                        Text="{DynamicResource Loc_Admin_BanReasonLabel}"
                       />
                       <ui:TextBox
                         Grid.Column="1"
-                        PlaceholderText="Enter reason (e.g. Violation of community terms)..."
+                        PlaceholderText="{DynamicResource Loc_Admin_BanReasonPlaceholder}"
                         Text="{Binding AdminVM.BanReasonInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      />
+                    </Grid>
+
+                    <Grid Margin="0,10,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <CheckBox
+                        Grid.Column="0"
+                        Margin="0,0,16,0"
+                        Content="Cascade to linked license"
+                        IsChecked="{Binding AdminVM.CascadeBanEnabled, Mode=TwoWay}"
+                      />
+                      <CheckBox
+                        Grid.Column="1"
+                        Margin="0,0,16,0"
+                        Content="Also ban/unban IP"
+                        IsChecked="{Binding AdminVM.BanIpEnabled, Mode=TwoWay}"
+                      />
+                      <ui:TextBox
+                        Grid.Column="2"
+                        Margin="0,0,8,0"
+                        PlaceholderText="Ban by License Key (e.g. TS-XXXX)..."
+                        Text="{Binding AdminVM.BanLicenseKeyInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      />
+                      <ui:Button
+                        Grid.Column="3"
+                        Appearance="Danger"
+                        Command="{Binding AdminVM.BanLicenseKeyCommand}"
+                        Content="Ban License"
+                        Icon="{ui:SymbolIcon ShieldDismiss24}"
                       />
                     </Grid>
                   </StackPanel>
@@ -1296,28 +1344,28 @@
                           FontTypography="Caption"
                           FontWeight="Bold"
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                          Text="STATUS"
+                          Text="{DynamicResource Loc_Admin_ColStatus}"
                         />
                         <ui:TextBlock
                           Grid.Column="1"
                           FontTypography="Caption"
                           FontWeight="Bold"
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                          Text="HARDWARE IDENTIFIER (HWID)"
+                          Text="{DynamicResource Loc_Admin_ColHwid}"
                         />
                         <ui:TextBlock
                           Grid.Column="2"
                           FontTypography="Caption"
                           FontWeight="Bold"
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                          Text="IP ADDRESS"
+                          Text="{DynamicResource Loc_Admin_ColIp}"
                         />
                         <ui:TextBlock
                           Grid.Column="3"
                           FontTypography="Caption"
                           FontWeight="Bold"
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                          Text="LAST SEEN"
+                          Text="{DynamicResource Loc_Admin_ColLastSeen}"
                         />
                         <ui:TextBlock
                           Grid.Column="4"
@@ -1325,7 +1373,7 @@
                           FontTypography="Caption"
                           FontWeight="Bold"
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                          Text="ACTIONS"
+                          Text="{DynamicResource Loc_Admin_ColActions}"
                         />
                       </Grid>
                     </Border>
@@ -1417,7 +1465,7 @@
                                     Command="{Binding DataContext.AdminVM.CopyHwidCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
                                     Style="{StaticResource RowIconButtonStyle}"
-                                    ToolTip="Copy Full HWID"
+                                    ToolTip="{DynamicResource Loc_Admin_CopyFullHwid}"
                                   >
                                     <ui:SymbolIcon FontSize="13" Symbol="Copy24" />
                                   </Button>
@@ -1455,7 +1503,7 @@
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Click="OnActionsButtonClick"
-                                Content="Actions"
+                                Content="{DynamicResource Loc_Admin_Actions}"
                                 Style="{StaticResource ActionButtonStyle}"
                                 Tag="{Binding DataContext.AdminVM, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               >
@@ -1464,26 +1512,26 @@
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.ViewDeviceProfileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
-                                      Header="View Profile"
+                                      Header="{DynamicResource Loc_Admin_ViewProfile}"
                                       Icon="{ui:SymbolIcon Person24}"
                                     />
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.OpenEditNicknameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
-                                      Header="Edit Nickname..."
+                                      Header="{DynamicResource Loc_Admin_EditNickname}"
                                       Icon="{ui:SymbolIcon Edit24}"
                                     />
                                     <Separator />
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.Ban1DayCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
-                                      Header="Ban for 24 Hours (Temporary)"
+                                      Header="{DynamicResource Loc_Admin_Ban24h}"
                                       Icon="{ui:SymbolIcon Clock24}"
                                     />
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.Ban7DaysCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
-                                      Header="Ban for 7 Days (Temporary)"
+                                      Header="{DynamicResource Loc_Admin_Ban7d}"
                                       Icon="{ui:SymbolIcon CalendarDay24}"
                                     />
                                     <MenuItem
@@ -1491,7 +1539,7 @@
                                       CommandParameter="{Binding}"
                                       FontWeight="SemiBold"
                                       Foreground="#FF453A"
-                                      Header="Permanent HWID Ban"
+                                      Header="{DynamicResource Loc_Admin_BanPerm}"
                                       Icon="{ui:SymbolIcon ShieldDismiss24}"
                                     />
                                     <Separator />
@@ -1500,7 +1548,7 @@
                                       CommandParameter="{Binding}"
                                       FontWeight="SemiBold"
                                       Foreground="#00FF7F"
-                                      Header="Lift Ban (Unban)"
+                                      Header="{DynamicResource Loc_Admin_Unban}"
                                       Icon="{ui:SymbolIcon CheckmarkCircle24}"
                                     />
                                     <Separator />
@@ -1508,31 +1556,31 @@
                                       Command="{Binding PlacementTarget.Tag.RevokeTrialCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
                                       Foreground="#FF453A"
-                                      Header="Revoke Free Trial"
+                                      Header="{DynamicResource Loc_Admin_RevokeTrial}"
                                       Icon="{ui:SymbolIcon Dismiss24}"
-                                      ToolTip="Immediately terminates the free trial for this hardware identifier."
+                                      ToolTip="{DynamicResource Loc_Admin_RevokeTrialTooltip}"
                                     />
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.ResetTrialCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
                                       Foreground="#38BDF8"
-                                      Header="Reset Trial Tombstone (Allow New Trial)"
+                                      Header="{DynamicResource Loc_Admin_ResetTrial}"
                                       Icon="{ui:SymbolIcon ArrowReset24}"
-                                      ToolTip="Clears the trial claimed tombstone, allowing this device to claim a 3-day trial again."
+                                      ToolTip="{DynamicResource Loc_Admin_ResetTrialTooltip}"
                                     />
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.ExtendTrialCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
                                       Foreground="#00FF7F"
-                                      Header="Grant / Extend Trial (+3 Days)"
+                                      Header="{DynamicResource Loc_Admin_ExtendTrial}"
                                       Icon="{ui:SymbolIcon Sparkle24}"
-                                      ToolTip="Activates or extends a 3-day free trial on this device immediately."
+                                      ToolTip="{DynamicResource Loc_Admin_ExtendTrialTooltip}"
                                     />
                                     <Separator />
                                     <MenuItem
                                       Command="{Binding PlacementTarget.Tag.CopyHwidCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       CommandParameter="{Binding}"
-                                      Header="Copy Full HWID"
+                                      Header="{DynamicResource Loc_Admin_CopyFullHwid}"
                                       Icon="{ui:SymbolIcon Copy24}"
                                     />
                                   </ContextMenu>
@@ -1554,7 +1602,7 @@
                           Margin="0,8,0,0"
                           FontSize="11"
                           Opacity="0.7"
-                          Text="Syncing with Cloudflare Gatekeeper..."
+                          Text="{DynamicResource Loc_Admin_SyncingGatekeeper}"
                         />
                       </StackPanel>
                     </Grid>
@@ -1587,22 +1635,22 @@
                         FontSize="16"
                         FontWeight="Bold"
                         Foreground="White"
-                        Text="Admin Development Settings"
+                        Text="{DynamicResource Loc_Admin_DevSettings}"
                       />
                     </StackPanel>
                     <ui:TextBlock
                       FontTypography="Caption"
                       Opacity="0.7"
-                      Text="Configure runtime synchronization and developer options."
+                      Text="{DynamicResource Loc_Admin_DevSettingsDesc}"
                     />
                   </StackPanel>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Vertical">
                     <CheckBox
-                      Content="Preserve Local Target URLs (Disable Remote Target Overwrite)"
+                      Content="{DynamicResource Loc_Admin_PreserveLocalTargets}"
                       FontSize="12"
                       FontWeight="SemiBold"
                       IsChecked="{Binding AdminVM.SkipRemoteTargetSync}"
-                      ToolTip="When enabled, app startup will NOT overwrite your local DetailsTarget or ShotEffect targets with GitHub remote values."
+                      ToolTip="{DynamicResource Loc_Admin_PreserveLocalTargetsTooltip}"
                     />
                     <StackPanel
                       Margin="0,10,0,0"
@@ -1610,21 +1658,21 @@
                       Orientation="Horizontal"
                     >
                       <CheckBox
-                        Content="Force Seasonal Theme (Preview Mode)"
+                        Content="{DynamicResource Loc_Admin_ForceSeasonal}"
                         FontSize="12"
                         FontWeight="SemiBold"
                         Foreground="#FFD42426"
                         IsChecked="{Binding AdminVM.ForceSeasonalPreview}"
-                        ToolTip="Forces the seasonal theme, accent colors, and atmospheric canvas regardless of remote switch."
+                        ToolTip="{DynamicResource Loc_Admin_ForceSeasonalTooltip}"
                       />
                       <CheckBox
                         Margin="16,0,0,0"
-                        Content="Play Seasonal Audio Effects"
+                        Content="{DynamicResource Loc_Admin_PlaySeasonalAudio}"
                         FontSize="12"
                         FontWeight="SemiBold"
                         Foreground="#FF2ECC71"
                         IsChecked="{Binding AdminVM.EnableSeasonalSound}"
-                        ToolTip="Enables procedural atmospheric chimes on startup, seasonal UI clicks, and background audio."
+                        ToolTip="{DynamicResource Loc_Admin_PlaySeasonalAudioTooltip}"
                       />
                       <ui:TextBlock
                         Margin="14,0,0,0"
@@ -1657,13 +1705,13 @@
                         FontSize="16"
                         FontWeight="Bold"
                         Foreground="White"
-                        Text="System &amp; Diagnostic Logs"
+                        Text="{DynamicResource Loc_Admin_SysLogs}"
                       />
                     </StackPanel>
                     <ui:TextBlock
                       FontTypography="Caption"
                       Opacity="0.7"
-                      Text="Admin view of application diagnostics, hardware fingerprinting, and Cloudflare Gatekeeper events."
+                      Text="{DynamicResource Loc_Admin_SysLogsDesc}"
                     />
                   </StackPanel>
 
@@ -1672,27 +1720,27 @@
                       Margin="0,0,8,0"
                       Appearance="Secondary"
                       Command="{Binding AdminVM.CopyAdminLogsCommand}"
-                      Content="Copy All"
+                      Content="{DynamicResource Loc_Admin_CopyAll}"
                       Icon="{ui:SymbolIcon Copy24}"
                     />
                     <ui:Button
                       Margin="0,0,8,0"
                       Appearance="Secondary"
                       Command="{Binding AdminVM.OpenAdminLogsFolderCommand}"
-                      Content="Open Folder"
+                      Content="{DynamicResource Loc_Settings_OpenFolder}"
                       Icon="{ui:SymbolIcon Folder24}"
                     />
                     <ui:Button
                       Margin="0,0,8,0"
                       Appearance="Secondary"
                       Command="{Binding AdminVM.ClearAdminLogsCommand}"
-                      Content="Clear View"
+                      Content="{DynamicResource Loc_Admin_ClearView}"
                       Icon="{ui:SymbolIcon Delete24}"
                     />
                     <ui:Button
                       Appearance="Primary"
                       Command="{Binding AdminVM.RefreshAdminLogsCommand}"
-                      Content="Refresh"
+                      Content="{DynamicResource Loc_Settings_Refresh}"
                       Icon="{ui:SymbolIcon ArrowSync24}"
                     />
                   </StackPanel>
@@ -1742,7 +1790,7 @@
                         FontSize="17"
                         FontWeight="Bold"
                         Foreground="#FEF9C3"
-                        Text="🎄 North Pole Event Manager"
+                        Text="{DynamicResource Loc_Admin_NorthPoleTitle}"
                       />
                     </StackPanel>
                     <ui:TextBlock
@@ -1757,19 +1805,25 @@
                       Margin="0,0,8,0"
                       Appearance="Secondary"
                       Command="{Binding AdminVM.RefreshChatStatsCommand}"
-                      Content="Refresh"
+                      Content="{DynamicResource Loc_Settings_Refresh}"
                       Icon="{ui:SymbolIcon ArrowSync24}"
+                    />
+                    <ui:Button
+                      Margin="0,0,8,0"
+                      Appearance="Secondary"
+                      Command="{Binding AdminVM.TestRouletteSpinCommand}"
+                      Content="Test Roulette"
                     />
                     <ui:Button
                       Margin="0,0,8,0"
                       Appearance="Primary"
                       Command="{Binding AdminVM.DrawChatRaffleWinnerCommand}"
-                      Content="🏆 Draw Winner"
+                      Content="{DynamicResource Loc_Admin_DrawWinner}"
                     />
                     <ui:Button
                       Appearance="Danger"
                       Command="{Binding AdminVM.ResetChatEventCommand}"
-                      Content="Reset Test Data"
+                      Content="{DynamicResource Loc_Admin_ResetTestData}"
                     />
                   </StackPanel>
                 </Grid>
@@ -1787,14 +1841,14 @@
                   <ui:TextBox
                     Grid.Column="0"
                     Margin="0,0,10,0"
-                    PlaceholderText="Target 64-char HWID (click a row below or paste HWID)..."
+                    PlaceholderText="{DynamicResource Loc_Admin_TargetHwidPlaceholder}"
                     Text="{Binding AdminVM.TargetSnowflakeHwid, UpdateSourceTrigger=PropertyChanged}"
                   />
 
                   <ui:TextBox
                     Grid.Column="1"
                     Margin="0,0,10,0"
-                    PlaceholderText="Amount"
+                    PlaceholderText="{DynamicResource Loc_Admin_AmountPlaceholder}"
                     Text="{Binding AdminVM.SnowflakeDeltaAmount, UpdateSourceTrigger=PropertyChanged}"
                   />
 
@@ -1803,18 +1857,18 @@
                       Margin="0,0,8,0"
                       Appearance="Primary"
                       Command="{Binding AdminVM.AddSnowflakesCommand}"
-                      Content="+ Add ❄️"
+                      Content="{DynamicResource Loc_Admin_AddSnowflakes}"
                     />
                     <ui:Button
                       Margin="0,0,8,0"
                       Appearance="Danger"
                       Command="{Binding AdminVM.RemoveSnowflakesCommand}"
-                      Content="- Remove ❄️"
+                      Content="{DynamicResource Loc_Admin_RemoveSnowflakes}"
                     />
                     <ui:Button
                       Appearance="Secondary"
                       Command="{Binding AdminVM.CopyParticipantHwidCommand}"
-                      Content="Copy HWID"
+                      Content="{DynamicResource Loc_Settings_CopyHwid}"
                     />
                   </StackPanel>
                 </Grid>
@@ -1833,7 +1887,7 @@
                     FontSize="13"
                     FontWeight="SemiBold"
                     Foreground="#FDE68A"
-                    Text="🎁 Grant Premium Skin &amp; North Pole Rewards (Targets HWID Above)"
+                    Text="{DynamicResource Loc_Admin_GrantRewardsTitle}"
                   />
 
                   <WrapPanel Grid.Row="1" VerticalAlignment="Center">
@@ -1843,20 +1897,20 @@
                       IsEditable="True"
                       ItemsSource="{Binding AdminVM.AvailablePremiumSkins}"
                       Text="{Binding AdminVM.SelectedGrantSkinName, UpdateSourceTrigger=PropertyChanged}"
-                      ToolTip="Select or type a Premium Skin name to unlock for this HWID"
+                      ToolTip="{DynamicResource Loc_Admin_GrantSkinComboTooltip}"
                     />
                     <ui:Button
                       Margin="0,0,8,6"
                       Appearance="Primary"
                       Command="{Binding AdminVM.GrantPremiumSkinCommand}"
-                      Content="🎁 Grant Skin"
+                      Content="{DynamicResource Loc_Admin_GrantSkinBtn}"
                     />
                     <ui:Button
                       Margin="0,0,16,6"
                       Appearance="Secondary"
                       Command="{Binding AdminVM.GrantSkinVoucherCommand}"
-                      Content="🎫 Grant 1-Skin Voucher"
-                      ToolTip="Gives the user an unclaimed 1-Skin Premium Voucher so they can pick any 1 Premium skin themselves"
+                      Content="{DynamicResource Loc_Admin_GrantVoucherBtn}"
+                      ToolTip="{DynamicResource Loc_Admin_GrantVoucherTooltip}"
                     />
 
                     <ComboBox
@@ -1869,14 +1923,14 @@
                       Margin="0,0,16,6"
                       Appearance="Secondary"
                       Command="{Binding AdminVM.GrantNorthPoleBadgeCommand}"
-                      Content="🏷️ Grant Badge"
+                      Content="{DynamicResource Loc_Admin_GrantBadgeBtn}"
                     />
 
                     <ui:Button
                       Margin="0,0,0,6"
                       Appearance="Secondary"
                       Command="{Binding AdminVM.GrantSevenDayTrialCommand}"
-                      Content="⏳ Grant 7-Day Trial"
+                      Content="{DynamicResource Loc_Admin_Grant7DayTrialBtn}"
                     />
                   </WrapPanel>
                 </Grid>
@@ -1909,31 +1963,31 @@
                         Grid.Column="0"
                         FontSize="12"
                         FontWeight="SemiBold"
-                        Text="Nickname &amp; Badge"
+                        Text="{DynamicResource Loc_Admin_ColNicknameBadge}"
                       />
                       <ui:TextBlock
                         Grid.Column="1"
                         FontSize="12"
                         FontWeight="SemiBold"
-                        Text="Snowflakes ❄️"
+                        Text="{DynamicResource Loc_Admin_ColSnowflakes}"
                       />
                       <ui:TextBlock
                         Grid.Column="2"
                         FontSize="12"
                         FontWeight="SemiBold"
-                        Text="Streak"
+                        Text="{DynamicResource Loc_Admin_ColStreak}"
                       />
                       <ui:TextBlock
                         Grid.Column="3"
                         FontSize="12"
                         FontWeight="SemiBold"
-                        Text="Tier"
+                        Text="{DynamicResource Loc_Admin_ColTier}"
                       />
                       <ui:TextBlock
                         Grid.Column="4"
                         FontSize="12"
                         FontWeight="SemiBold"
-                        Text="HWID (Admin Only)"
+                        Text="{DynamicResource Loc_Admin_ColHwidAdmin}"
                       />
                     </Grid>
                   </Border>
@@ -2035,12 +2089,12 @@
                   FontSize="18"
                   FontWeight="Bold"
                   Foreground="White"
-                  Text="User &amp; Device Profile"
+                  Text="{DynamicResource Loc_Admin_UserDeviceProfile}"
                 />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                  Text="Detailed hardware and licensing information"
+                  Text="{DynamicResource Loc_Admin_UserDeviceProfileDesc}"
                 />
               </StackPanel>
             </StackPanel>
@@ -2074,7 +2128,7 @@
                     <ui:TextBlock
                       FontTypography="Caption"
                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                      Text="DEVICE ACCESS STATUS"
+                      Text="{DynamicResource Loc_Admin_DeviceAccessStatus}"
                     />
                     <ui:TextBlock
                       Margin="0,4,0,0"
@@ -2148,7 +2202,7 @@
                     FontTypography="Caption"
                     FontWeight="Bold"
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    Text="HARDWARE IDENTIFIER &amp; NETWORK"
+                    Text="{DynamicResource Loc_Admin_HwidNetworkHeader}"
                   />
 
                   <Grid Margin="0,0,0,8">
@@ -2162,7 +2216,7 @@
                       VerticalAlignment="Center"
                       FontTypography="Caption"
                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                      Text="Full HWID:"
+                      Text="{DynamicResource Loc_Admin_FullHwidLabel}"
                     />
                     <ui:TextBox
                       Grid.Column="1"
@@ -2177,7 +2231,7 @@
                       Command="{Binding AdminVM.CopyKeyCommand}"
                       CommandParameter="{Binding AdminVM.SelectedProfileDevice.Hwid}"
                       Style="{StaticResource RowIconButtonStyle}"
-                      ToolTip="Copy Full HWID"
+                      ToolTip="{DynamicResource Loc_Admin_CopyFullHwid}"
                     >
                       <ui:SymbolIcon FontSize="15" Symbol="Copy24" />
                     </Button>
@@ -2194,7 +2248,7 @@
                       VerticalAlignment="Center"
                       FontTypography="Caption"
                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                      Text="User / Tier:"
+                      Text="{DynamicResource Loc_Admin_UserTierLabel}"
                     />
                     <ui:TextBox
                       Grid.Column="1"
@@ -2208,7 +2262,7 @@
                       Command="{Binding AdminVM.OpenEditNicknameCommand}"
                       CommandParameter="{Binding AdminVM.SelectedProfileDevice}"
                       Style="{StaticResource RowIconButtonStyle}"
-                      ToolTip="Edit User Nickname"
+                      ToolTip="{DynamicResource Loc_Admin_EditUserNickname}"
                     >
                       <ui:SymbolIcon FontSize="15" Symbol="Edit24" />
                     </Button>
@@ -2225,7 +2279,7 @@
                       VerticalAlignment="Center"
                       FontTypography="Caption"
                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                      Text="IP Address:"
+                      Text="{DynamicResource Loc_Admin_IpAddressLabel}"
                     />
                     <ui:TextBox
                       Grid.Column="1"
@@ -2240,7 +2294,7 @@
                       Command="{Binding AdminVM.CopyKeyCommand}"
                       CommandParameter="{Binding AdminVM.SelectedProfileDevice.DisplayIpAddress}"
                       Style="{StaticResource RowIconButtonStyle}"
-                      ToolTip="Copy IP"
+                      ToolTip="{DynamicResource Loc_Admin_CopyIp}"
                     >
                       <ui:SymbolIcon FontSize="15" Symbol="Copy24" />
                     </Button>
@@ -2255,7 +2309,7 @@
                       <ui:TextBlock
                         FontTypography="Caption"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="First Connection:"
+                        Text="{DynamicResource Loc_Admin_FirstConnectionLabel}"
                       />
                       <ui:TextBlock
                         Margin="0,2,0,0"
@@ -2267,7 +2321,7 @@
                       <ui:TextBlock
                         FontTypography="Caption"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="Last Seen:"
+                        Text="{DynamicResource Loc_Admin_LastSeenLabel}"
                       />
                       <ui:TextBlock
                         Margin="0,2,0,0"
@@ -2286,7 +2340,7 @@
                     FontTypography="Caption"
                     FontWeight="Bold"
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    Text="PREMIUM LICENSE ASSOCIATION"
+                    Text="{DynamicResource Loc_Admin_PremiumLicenseAssoc}"
                   />
 
                   <StackPanel Visibility="{Binding AdminVM.HasProfileKey, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -2301,7 +2355,7 @@
                         VerticalAlignment="Center"
                         FontTypography="Caption"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="License Key:"
+                        Text="{DynamicResource Loc_Admin_LicenseKeyLabel}"
                       />
                       <ui:TextBox
                         Grid.Column="1"
@@ -2317,7 +2371,7 @@
                         Command="{Binding AdminVM.CopyKeyCommand}"
                         CommandParameter="{Binding AdminVM.SelectedProfileKey.LicenseKey}"
                         Style="{StaticResource RowIconButtonStyle}"
-                        ToolTip="Copy Key"
+                        ToolTip="{DynamicResource Loc_Admin_CopyKeyTooltip}"
                       >
                         <ui:SymbolIcon FontSize="15" Symbol="Copy24" />
                       </Button>
@@ -2332,7 +2386,7 @@
                         <ui:TextBlock
                           FontTypography="Caption"
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                          Text="Linked Nickname:"
+                          Text="{DynamicResource Loc_Admin_LinkedNicknameLabel}"
                         />
                         <ui:TextBlock
                           Margin="0,2,0,0"
@@ -2345,7 +2399,7 @@
                         <ui:TextBlock
                           FontTypography="Caption"
                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                          Text="License Status:"
+                          Text="{DynamicResource Loc_Admin_LicenseStatusLabel}"
                         />
                         <ui:TextBlock
                           Margin="0,2,0,0"
@@ -2388,14 +2442,14 @@
                       Margin="0,0,0,8"
                       FontSize="12"
                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                      Text="No active premium license is currently bound to this device."
+                      Text="{DynamicResource Loc_Admin_NoActiveLicense}"
                     />
 
                     <ui:Button
                       HorizontalAlignment="Left"
                       Appearance="Primary"
                       Command="{Binding AdminVM.ProfileAssignKeyCommand}"
-                      Content="Assign a Key to this Device"
+                      Content="{DynamicResource Loc_Admin_AssignKeyToDevice}"
                       Icon="{ui:SymbolIcon Key24}"
                     />
                   </StackPanel>
@@ -2410,7 +2464,7 @@
                     FontTypography="Caption"
                     FontWeight="Bold"
                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    Text="FREE TRIAL CONTROLS"
+                    Text="{DynamicResource Loc_Admin_FreeTrialControls}"
                   />
                   <StackPanel Orientation="Horizontal">
                     <ui:Button
@@ -2418,7 +2472,7 @@
                       Appearance="Success"
                       Command="{Binding AdminVM.ExtendTrialCommand}"
                       CommandParameter="{Binding AdminVM.SelectedProfileDevice}"
-                      Content="Grant / Extend Trial (+3 Days)"
+                      Content="{DynamicResource Loc_Admin_ExtendTrial}"
                       Icon="{ui:SymbolIcon Sparkle24}"
                     />
                     <ui:Button
@@ -2426,14 +2480,14 @@
                       Appearance="Secondary"
                       Command="{Binding AdminVM.ResetTrialCommand}"
                       CommandParameter="{Binding AdminVM.SelectedProfileDevice}"
-                      Content="Reset Trial Tombstone"
+                      Content="{DynamicResource Loc_Admin_ResetTrialShort}"
                       Icon="{ui:SymbolIcon ArrowReset24}"
                     />
                     <ui:Button
                       Appearance="Danger"
                       Command="{Binding AdminVM.RevokeTrialCommand}"
                       CommandParameter="{Binding AdminVM.SelectedProfileDevice}"
-                      Content="Revoke Trial"
+                      Content="{DynamicResource Loc_Admin_RevokeTrialShort}"
                       Icon="{ui:SymbolIcon Dismiss24}"
                     />
                   </StackPanel>
@@ -2522,7 +2576,7 @@
                   Appearance="Secondary"
                   Command="{Binding AdminVM.Ban1DayCommand}"
                   CommandParameter="{Binding AdminVM.SelectedProfileDevice}"
-                  Content="Ban 24h"
+                  Content="{DynamicResource Loc_Admin_Ban24hShort}"
                 >
                   <ui:Button.Style>
                     <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
@@ -2544,7 +2598,7 @@
                   Appearance="Secondary"
                   Command="{Binding AdminVM.Ban7DaysCommand}"
                   CommandParameter="{Binding AdminVM.SelectedProfileDevice}"
-                  Content="Ban 7d"
+                  Content="{DynamicResource Loc_Admin_Ban7dShort}"
                 >
                   <ui:Button.Style>
                     <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
@@ -2968,6 +3022,132 @@
     </Grid>
 
     <Grid
+      x:Name="CreateCustomKeyModalOverlay"
+      Panel.ZIndex="3550"
+      Background="#B3000000"
+      Visibility="{Binding AdminVM.IsCustomKeyModalVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+    >
+      <Border
+        Width="480"
+        Padding="24"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1"
+        CornerRadius="14"
+      >
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="40" Opacity="0.5" ShadowDepth="0" Color="Black" />
+        </Border.Effect>
+        <StackPanel>
+          <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
+              <ui:SymbolIcon
+                Margin="0,0,10,0"
+                Filled="True"
+                FontSize="24"
+                Foreground="{DynamicResource SystemAccentColorBrush}"
+                Symbol="Key24"
+              />
+              <StackPanel>
+                <ui:TextBlock
+                  FontSize="18"
+                  FontWeight="Bold"
+                  Foreground="White"
+                  Text="Create Custom License Key"
+                />
+                <ui:TextBlock
+                  FontTypography="Caption"
+                  Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                  Text="Create a custom key (e.g. shared Alpha key for Mobile testers)."
+                />
+              </StackPanel>
+            </StackPanel>
+            <ui:Button
+              Grid.Column="1"
+              Padding="8,6"
+              Appearance="Secondary"
+              Command="{Binding AdminVM.CloseCustomKeyModalCommand}"
+              Icon="{ui:SymbolIcon Dismiss24}"
+            />
+          </Grid>
+
+          <ui:TextBlock
+            Margin="0,0,0,6"
+            FontTypography="Caption"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="License Key"
+          />
+          <ui:TextBox
+            Margin="0,0,0,12"
+            PlaceholderText="e.g. ALPHA-MOBILE-2026"
+            Text="{Binding AdminVM.CustomKeyInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+          />
+
+          <CheckBox
+            Margin="0,0,0,8"
+            Content="Shared / Multi-User (Alpha — unlimited devices)"
+            IsChecked="{Binding AdminVM.CustomKeyIsShared, Mode=TwoWay}"
+          />
+          <CheckBox
+            Margin="0,0,0,12"
+            Content="Mobile Only (block Desktop &amp; Extension)"
+            IsChecked="{Binding AdminVM.CustomKeyMobileOnly, Mode=TwoWay}"
+          />
+
+          <ui:TextBlock
+            Margin="0,0,0,6"
+            FontTypography="Caption"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="Optional Expiry (Days, leave blank for manual revoke / lifetime)"
+          />
+          <ui:TextBox
+            Margin="0,0,0,18"
+            PlaceholderText="e.g. 30 (optional)"
+            Text="{Binding AdminVM.CustomKeyExpiryDays, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+          />
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:Button
+              Grid.Column="0"
+              HorizontalAlignment="Left"
+              Appearance="Secondary"
+              Command="{Binding AdminVM.CloseCustomKeyModalCommand}"
+              Content="{DynamicResource Loc_Admin_Cancel}"
+            />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+              <ui:ProgressRing
+                Width="20"
+                Height="20"
+                Margin="0,0,10,0"
+                VerticalAlignment="Center"
+                IsIndeterminate="True"
+                Visibility="{Binding AdminVM.IsCreatingCustomKey, Converter={StaticResource BooleanToVisibilityConverter}}"
+              />
+              <ui:Button
+                Appearance="Primary"
+                Command="{Binding AdminVM.ConfirmCreateCustomKeyCommand}"
+                Content="Create Key"
+                FontWeight="Bold"
+                Icon="{ui:SymbolIcon CheckmarkCircle24}"
+                IsEnabled="{Binding AdminVM.CanConfirmCreateCustomKey}"
+              />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Grid
       x:Name="EditNicknameModalOverlay"
       Panel.ZIndex="3600"
       Background="#B3000000"
@@ -3012,12 +3192,12 @@
                   FontSize="18"
                   FontWeight="Bold"
                   Foreground="White"
-                  Text="Edit User Nickname"
+                  Text="{DynamicResource Loc_Admin_EditUserNickname}"
                 />
                 <ui:TextBlock
                   FontTypography="Caption"
                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                  Text="Update the user's nickname across licenses and records."
+                  Text="{DynamicResource Loc_Admin_EditUserNicknameDesc}"
                 />
               </StackPanel>
             </StackPanel>
@@ -3044,7 +3224,7 @@
                 <ui:TextBlock
                   FontTypography="Caption"
                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                  Text="TARGET IDENTIFIER"
+                  Text="{DynamicResource Loc_Admin_TargetIdentifier}"
                 />
                 <ui:TextBlock
                   Margin="0,3,0,0"
@@ -3062,7 +3242,7 @@
               FontTypography="Caption"
               FontWeight="Bold"
               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-              Text="NEW NICKNAME"
+              Text="{DynamicResource Loc_Admin_NewNickname}"
             />
 
             <Grid Margin="0,0,0,6">
@@ -3074,7 +3254,7 @@
               <ui:TextBox
                 Grid.Column="0"
                 FontSize="13"
-                PlaceholderText="e.g. daan"
+                PlaceholderText="{DynamicResource Loc_Admin_NicknameExample}"
                 Text="{Binding AdminVM.EditNicknameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
               />
 
@@ -3083,16 +3263,16 @@
                 Margin="8,0,0,0"
                 Appearance="Secondary"
                 Command="{Binding AdminVM.EditNicknameUseWindowsUsernameCommand}"
-                Content="PC User"
+                Content="{DynamicResource Loc_Admin_PcUser}"
                 Icon="{ui:SymbolIcon Person24}"
-                ToolTip="Fill with current Windows username"
+                ToolTip="{DynamicResource Loc_Admin_PcUserTooltip}"
               />
             </Grid>
 
             <ui:TextBlock
               FontTypography="Caption"
               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-              Text="This nickname is displayed across the app, admin panel, and Discord logs."
+              Text="{DynamicResource Loc_Admin_NicknameFooterDesc}"
             />
           </StackPanel>
 
@@ -3107,7 +3287,7 @@
               HorizontalAlignment="Left"
               Appearance="Secondary"
               Command="{Binding AdminVM.CloseEditNicknameModalCommand}"
-              Content="Cancel"
+              Content="{DynamicResource Loc_Common_Cancel}"
             />
 
             <StackPanel Grid.Column="1" Orientation="Horizontal">
@@ -3122,7 +3302,7 @@
               <ui:Button
                 Appearance="Primary"
                 Command="{Binding AdminVM.ConfirmEditNicknameCommand}"
-                Content="Save Nickname"
+                Content="{DynamicResource Loc_Admin_SaveNickname}"
                 FontWeight="Bold"
                 Icon="{ui:SymbolIcon CheckmarkCircle24}"
               />

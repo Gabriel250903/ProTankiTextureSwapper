@@ -580,7 +580,7 @@
     "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC83LzE0LzMyMDIzNTEwNDE0Mjc1L2RldGFpbHNfYWxwaGEuanBn",
     "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC83LzE0LzMyMDIzNTEwNDE0Mjc1L29iamVjdC4zZHM=",
     "IsExperimental": true,
-    "IsPremium": true
+    "IsPremium": false
   },
   {
     "Category": "Hulls",
@@ -625,14 +625,14 @@
     "Category": "Hulls",
     "ItemName": "Viking",
     "Name": "Viking DK",
-    "SourceFolder": "Textures/Encrypted/Hulls/Viking/DK/M3",
-    "PreviewImage": "Textures/Encrypted/Hulls/Viking/DK/M3/preview.png",
+    "SourceFolder": "Textures/Hulls/Viking/DK/M3",
+    "PreviewImage": "Textures/Hulls/Viking/DK/M3/preview.png",
     "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC80LzMyMDIzNTEwNDIxNDEyL2RldGFpbHMuanBn",
     "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC80LzMyMDIzNTEwNDIxNDEyL2xpZ2h0bWFwLmpwZw==",
     "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC80LzMyMDIzNTEwNDIxNDEyL2RldGFpbHNfYWxwaGEuanBn",
     "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC80LzMyMDIzNTEwNDIxNDEyL29iamVjdC4zZHM=",
-    "IsPremium": true,
-    "IsExperimental": true
+    "IsExperimental": true,
+    "IsPremium": false
   },
   {
     "Category": "Hulls",
@@ -749,19 +749,6 @@
     "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC80LzMyMDIzNTEwNDIxNDEyL2RldGFpbHNfYWxwaGEuanBn",
     "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC80LzMyMDIzNTEwNDIxNDEyL29iamVjdC4zZHM=",
     "IsPremium": true,
-    "IsExperimental": true
-  },
-  {
-    "Category": "Hulls",
-    "ItemName": "Hornet",
-    "Name": "???",
-    "SourceFolder": "Textures/Hulls/Hornet/Glitch/M3",
-    "PreviewImage": "Textures/Hulls/Hornet/Glitch/M3/preview.png",
-    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC83LzE0LzMyMDIzNTEwNDE0Mjc1L2RldGFpbHMuanBn",
-    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC83LzE0LzMyMDIzNTEwNDE0Mjc1L2xpZ2h0bWFwLmpwZw==",
-    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC83LzE0LzMyMDIzNTEwNDE0Mjc1L2RldGFpbHNfYWxwaGEuanBn",
-    "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC83LzE0LzMyMDIzNTEwNDE0Mjc1L29iamVjdC4zZHM=",
-    "IsPremium": false,
     "IsExperimental": true
   }
 ]

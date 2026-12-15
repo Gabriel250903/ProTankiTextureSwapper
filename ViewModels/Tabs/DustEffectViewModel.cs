@@ -12,7 +12,7 @@ using Wpf.Ui.Controls;
 
 namespace TextureSwapper.ViewModels.Tabs
 {
-    public class DustEffectViewModel : ViewModelBase
+    public class DustEffectViewModel : ShotEditorViewModelBase
     {
         private readonly IDustEffectComposer _composer;
         private readonly MainViewModel _mainVM;
@@ -42,84 +42,11 @@ namespace TextureSwapper.ViewModels.Tabs
                 _ => DustEffectComponent.Mound,
             };
 
-        private double _hue;
-        public double Hue
-        {
-            get => _hue;
-            set
-            {
-                if (SetProperty(ref _hue, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _saturation = 100.0;
-        public double Saturation
-        {
-            get => _saturation;
-            set
-            {
-                if (SetProperty(ref _saturation, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _brightness = 0.0;
-        public double Brightness
-        {
-            get => _brightness;
-            set
-            {
-                if (SetProperty(ref _brightness, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _contrast = 1.0;
-        public double Contrast
-        {
-            get => _contrast;
-            set
-            {
-                if (SetProperty(ref _contrast, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private bool _invert;
-        public bool Invert
-        {
-            get => _invert;
-            set
-            {
-                if (SetProperty(ref _invert, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private BitmapSource? _previewImage;
-        public BitmapSource? PreviewImage
-        {
-            get => _previewImage;
-            private set => SetProperty(ref _previewImage, value);
-        }
-
         public ICommand SwapEffectCommand { get; }
         public ICommand RestoreOriginalsCommand { get; }
         public ICommand SaveCommand => SwapEffectCommand;
         public ICommand RestoreCommand => RestoreOriginalsCommand;
-        public ICommand ApplyPresetCommand { get; }
-        public ICommand ResetSettingsCommand { get; }
+        public ICommand ResetSettingsCommand => ResetBschCommand;
 
         public DustEffectViewModel(IDustEffectComposer composer, MainViewModel mainVM)
         {
@@ -134,39 +61,18 @@ namespace TextureSwapper.ViewModels.Tabs
                 _ => RestoreOriginalsAsync(),
                 _ => !_mainVM.IsLoading
             );
-            ApplyPresetCommand = new RelayCommand(ExecuteApplyPreset);
-            ResetSettingsCommand = new RelayCommand(_ => ResetSettings());
 
             UpdatePreview();
         }
 
-        private void ResetSettings()
-        {
-            _hue = 0.0;
-            _saturation = 100.0;
-            _brightness = 0.0;
-            _contrast = 1.0;
-            _invert = false;
-
-            OnPropertyChanged(nameof(Hue));
-            OnPropertyChanged(nameof(Saturation));
-            OnPropertyChanged(nameof(Brightness));
-            OnPropertyChanged(nameof(Contrast));
-            OnPropertyChanged(nameof(Invert));
-
-            UpdatePreview();
-        }
+        protected override string TurretKey => "Dust";
+        protected override void OnColorOptionsChanged() => UpdatePreview();
 
         public DustEffectRenderOptions ToRenderOptions()
         {
-            return new DustEffectRenderOptions
-            {
-                Hue = _hue,
-                Saturation = _saturation,
-                Brightness = _brightness,
-                Contrast = _contrast,
-                Invert = _invert,
-            };
+            DustEffectRenderOptions opts = new();
+            PopulateColorOptions(opts);
+            return opts;
         }
 
         public void UpdatePreview()
@@ -266,16 +172,6 @@ namespace TextureSwapper.ViewModels.Tabs
 
         private async Task ExecuteSwapEffectAsync()
         {
-            if (!_mainVM.Settings.IsPremiumUnlocked)
-            {
-                await _mainVM.NotificationService.ShowAsync(
-                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
-                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequiredDesc"),
-                    ControlAppearance.Danger
-                );
-                return;
-            }
-
             if (!await _mainVM.EnsureSafeToOperate())
             {
                 return;

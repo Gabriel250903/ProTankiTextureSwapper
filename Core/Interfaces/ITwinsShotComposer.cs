@@ -7,5 +7,6 @@ namespace TextureSwapper.Core.Interfaces
     {
         BitmapSource ComposeBallPreview(TwinsShotRenderOptions options, bool isMain);
         void SaveBallTara(TwinsShotRenderOptions options, string outputPath, bool isMain);
+        void SaveMuzzleFlash(TwinsShotRenderOptions options, string imagePath, string alphaPath);
     }
 }

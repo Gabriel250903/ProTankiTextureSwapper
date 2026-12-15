@@ -12,7 +12,7 @@ using Wpf.Ui.Controls;
 
 namespace TextureSwapper.ViewModels.Tabs
 {
-    public class SmokyShotViewModel : ViewModelBase
+    public class SmokyShotViewModel : ShotEditorViewModelBase
     {
         private readonly ISmokyShotComposer _composer;
         private readonly MainViewModel _mainVM;
@@ -52,77 +52,6 @@ namespace TextureSwapper.ViewModels.Tabs
             };
 
         private int _previewGeneration;
-        private double _hue;
-        public double Hue
-        {
-            get => _hue;
-            set
-            {
-                if (SetProperty(ref _hue, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _saturation = 100.0;
-        public double Saturation
-        {
-            get => _saturation;
-            set
-            {
-                if (SetProperty(ref _saturation, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _brightness = 0.0;
-        public double Brightness
-        {
-            get => _brightness;
-            set
-            {
-                if (SetProperty(ref _brightness, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _contrast = 1.0;
-        public double Contrast
-        {
-            get => _contrast;
-            set
-            {
-                if (SetProperty(ref _contrast, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private bool _invert;
-        public bool Invert
-        {
-            get => _invert;
-            set
-            {
-                if (SetProperty(ref _invert, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private BitmapSource? _previewImage;
-        public BitmapSource? PreviewImage
-        {
-            get => _previewImage;
-            set => SetProperty(ref _previewImage, value);
-        }
 
         public ICommand SaveCommand { get; }
         public ICommand RestoreCommand { get; }
@@ -144,16 +73,14 @@ namespace TextureSwapper.ViewModels.Tabs
             UpdatePreview();
         }
 
+        protected override string TurretKey => "Smoky";
+        protected override void OnColorOptionsChanged() => UpdatePreview();
+
         public SmokyShotRenderOptions ToRenderOptions()
         {
-            return new SmokyShotRenderOptions
-            {
-                Hue = Hue,
-                Saturation = Saturation,
-                Brightness = Brightness,
-                Contrast = Contrast,
-                Invert = Invert,
-            };
+            SmokyShotRenderOptions opts = new();
+            PopulateColorOptions(opts);
+            return opts;
         }
 
         private void UpdatePreview()
@@ -182,16 +109,6 @@ namespace TextureSwapper.ViewModels.Tabs
         {
             if (!await _mainVM.EnsureSafeToOperate())
             {
-                return;
-            }
-
-            if (!_mainVM.Settings.IsPremiumUnlocked)
-            {
-                await _mainVM.NotificationService.ShowAsync(
-                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
-                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequiredDesc"),
-                    ControlAppearance.Danger
-                );
                 return;
             }
 
@@ -274,36 +191,6 @@ namespace TextureSwapper.ViewModels.Tabs
                         Path.Combine(customDir, Constants.SmokyCriticalHit3Target),
                         SmokyShotComponent.CriticalHit3
                     );
-
-                    _composer.SaveImage(
-                        options,
-                        Path.Combine(customDir, Constants.SmokyBulletImageTarget),
-                        SmokyShotComponent.Bullet
-                    );
-                    string bulletAlphaSource = Path.Combine(templateDir, "smoky_bullet_alpha.jpg");
-                    if (File.Exists(bulletAlphaSource))
-                    {
-                        File.Copy(
-                            bulletAlphaSource,
-                            Path.Combine(customDir, Constants.SmokyBulletAlphaTarget),
-                            true
-                        );
-                    }
-
-                    _composer.SaveImage(
-                        options,
-                        Path.Combine(customDir, Constants.SmokyGlowImageTarget),
-                        SmokyShotComponent.Glow
-                    );
-                    string glowAlphaSource = Path.Combine(templateDir, "smoky_glow_alpha.jpg");
-                    if (File.Exists(glowAlphaSource))
-                    {
-                        File.Copy(
-                            glowAlphaSource,
-                            Path.Combine(customDir, Constants.SmokyGlowAlphaTarget),
-                            true
-                        );
-                    }
                 });
 
                 List<string> potentialTargets =
@@ -312,10 +199,6 @@ namespace TextureSwapper.ViewModels.Tabs
                     Constants.SmokyCriticalHit1Target,
                     Constants.SmokyCriticalHit2Target,
                     Constants.SmokyCriticalHit3Target,
-                    Constants.SmokyBulletImageTarget,
-                    Constants.SmokyBulletAlphaTarget,
-                    Constants.SmokyGlowImageTarget,
-                    Constants.SmokyGlowAlphaTarget,
                 ];
 
                 List<string> activeTargets = [];

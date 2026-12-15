@@ -15,7 +15,7 @@ namespace TextureSwapper.Services
         private const string FavPaintsGarageHookEnd = "/*__TS_FP_GRG_E__*/";
 
         [GeneratedRegex(
-            @"\['(?<sortProp>\$p\d+)'\]=(?<compFn>[A-Za-z0-9_$]+)\(\(\)=>(?<expr>\[\.\.\.this\['items'\]\(\)\]\['sort'\]\((?<cmp>[A-Za-z0-9_$]+)\))\);"
+            @"\['(?<sortProp>\$p\d+)'\]=(?<compFn>[A-Za-z0-9_$]+)\(\(\)=>(?<expr>\[\.\.\.this\['items'\]\(\)\]\['sort'\]\((?<cmp>this\['compare'\]\(\)|[A-Za-z0-9_$]+)\))\);"
         )]
         private static partial Regex FavPaintsSortRegex();
 
@@ -65,6 +65,10 @@ namespace TextureSwapper.Services
                         originalExpr = span[(sepIdx + 2)..^1];
                     }
                 }
+                if (string.IsNullOrEmpty(originalExpr))
+                {
+                    break;
+                }
                 result = string.Concat(
                     result.AsSpan(0, startIdx),
                     originalExpr,
@@ -79,58 +83,73 @@ namespace TextureSwapper.Services
             string cleanJs,
             out string patchedJs,
             out string? error,
-            List<string>? missingSignatures = null
+            List<string>? missingSignatures = null,
+            List<string>? matchedHooks = null,
+            Dictionary<string, string>? resolvedSymbols = null
         )
         {
             patchedJs = cleanJs;
             error = null;
+            string candidateJs = cleanJs;
 
-            Match sortMatch = FavPaintsSortRegex().Match(patchedJs);
+            Match sortMatch = FavPaintsSortRegex().Match(candidateJs);
             if (!sortMatch.Success)
             {
                 missingSignatures?.Add("FavPaintsSort");
                 error = "Could not locate app-garage-items-list sort expression in Garage bundle.";
                 return false;
             }
+            matchedHooks?.Add("FavPaintsSort");
+            if (resolvedSymbols != null)
+            {
+                resolvedSymbols["favSortProp"] = sortMatch.Groups["sortProp"].Value;
+            }
 
             Group exprGroup = sortMatch.Groups["expr"];
             string cmpVar = sortMatch.Groups["cmp"].Value;
             string wrappedSort =
                 $"{FavPaintsSortHookStart}(window.__tsFavPaints?window.__tsFavPaints.sort([...this['items']()],{cmpVar}):{FavPaintsOrigMarker}{exprGroup.Value}){FavPaintsSortHookEnd}";
-            patchedJs = string.Concat(
-                patchedJs.AsSpan(0, exprGroup.Index),
+            candidateJs = string.Concat(
+                candidateJs.AsSpan(0, exprGroup.Index),
                 wrappedSort,
-                patchedJs.AsSpan(exprGroup.Index + exprGroup.Length)
+                candidateJs.AsSpan(exprGroup.Index + exprGroup.Length)
             );
 
-            Match rndMatch = FavPaintsRenderRegex().Match(patchedJs);
+            Match rndMatch = FavPaintsRenderRegex().Match(candidateJs);
             if (!rndMatch.Success)
             {
                 missingSignatures?.Add("FavPaintsRender");
                 error = "Could not locate app-garage-items-list card sync handler.";
                 return false;
             }
+            matchedHooks?.Add("FavPaintsRender");
 
             string elVar = rndMatch.Groups["el"].Value;
             int rndInsertIdx = rndMatch.Index + rndMatch.Length;
             string rndHook =
                 $"{FavPaintsRenderHookStart}window.__tsFavPaints&&window.__tsFavPaints.syncCards({elVar},this['items']());{FavPaintsRenderHookEnd}";
-            patchedJs = patchedJs.Insert(rndInsertIdx, rndHook);
+            candidateJs = candidateJs.Insert(rndInsertIdx, rndHook);
 
-            Match grgMatch = FavPaintsGarageRefreshRegex().Match(patchedJs);
+            Match grgMatch = FavPaintsGarageRefreshRegex().Match(candidateJs);
             if (!grgMatch.Success)
             {
                 missingSignatures?.Add("FavPaintsGarageRefresh");
                 error = "Could not locate app-garage refresh method.";
                 return false;
             }
+            matchedHooks?.Add("FavPaintsGarageRefresh");
 
             string refreshFn = grgMatch.Groups["refreshFn"].Value;
-            int grgBraceIdx = patchedJs.IndexOf('{', grgMatch.Index);
+            if (resolvedSymbols != null)
+            {
+                resolvedSymbols["favRefreshFn"] = refreshFn;
+            }
+            int grgBraceIdx = candidateJs.IndexOf('{', grgMatch.Index);
             string grgHook =
                 $"{FavPaintsGarageHookStart}window.__tsFavGarage=this;this.__tsFavRefreshFn='{refreshFn}';{FavPaintsGarageHookEnd}";
-            patchedJs = patchedJs.Insert(grgBraceIdx + 1, grgHook);
+            candidateJs = candidateJs.Insert(grgBraceIdx + 1, grgHook);
 
+            patchedJs = candidateJs;
             return true;
         }
     }

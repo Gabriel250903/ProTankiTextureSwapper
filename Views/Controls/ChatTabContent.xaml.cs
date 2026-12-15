@@ -3,8 +3,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using TextureSwapper.Core.Models;
 using TextureSwapper.ViewModels.Tabs;
 
 namespace TextureSwapper.Views.Controls
@@ -21,6 +23,8 @@ namespace TextureSwapper.Views.Controls
         )> _flakes = [];
         private readonly Random _rng = new();
         private double _tick;
+        private ChatTabViewModel? _observedVm;
+        private DispatcherTimer? _rouletteAutoCloseTimer;
 
         public ChatTabContent()
         {
@@ -120,13 +124,75 @@ namespace TextureSwapper.Views.Controls
             {
                 _observedCollection.CollectionChanged -= OnMessagesCollectionChanged;
             }
+            if (_observedVm != null)
+            {
+                _observedVm.RouletteAnimationRequested -= OnRouletteAnimationRequested;
+            }
 
             if (e.NewValue is ChatTabViewModel vm)
             {
+                _observedVm = vm;
+                _observedVm.RouletteAnimationRequested += OnRouletteAnimationRequested;
                 _observedCollection = vm.Messages;
                 _observedCollection.CollectionChanged += OnMessagesCollectionChanged;
                 ScrollToBottom();
             }
+            else
+            {
+                _observedVm = null;
+                _observedCollection = null;
+            }
+        }
+
+        private void OnRouletteAnimationRequested(object? sender, RaffleRouletteEventArgs e)
+        {
+            _rouletteAutoCloseTimer?.Stop();
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                double viewportWidth = RouletteViewport.ActualWidth > 0 ? RouletteViewport.ActualWidth : 560.0;
+                const double cardWidth = 156.0;
+                const double cardPitch = 164.0;
+                double jitter = (_rng.NextDouble() - 0.5) * 44.0;
+                double targetX = -(
+                    (e.WinnerIndex * cardPitch) + (cardWidth / 2.0) - (viewportWidth / 2.0) + jitter
+                );
+
+                RouletteStripTransform.BeginAnimation(TranslateTransform.XProperty, null);
+                RouletteStripTransform.X = 0;
+
+                DoubleAnimation anim = new()
+                {
+                    From = 0,
+                    To = targetX,
+                    Duration = TimeSpan.FromMilliseconds(Math.Max(2000, e.DurationMs)),
+                    EasingFunction = new PowerEase
+                    {
+                        EasingMode = EasingMode.EaseOut,
+                        Power = 4.2,
+                    },
+                };
+                anim.Completed += (_, _) =>
+                {
+                    if (DataContext is ChatTabViewModel vm && vm.CompleteRouletteSpin(e))
+                    {
+                        _rouletteAutoCloseTimer?.Stop();
+                        _rouletteAutoCloseTimer = new DispatcherTimer
+                        {
+                            Interval = TimeSpan.FromSeconds(5.5),
+                        };
+                        _rouletteAutoCloseTimer.Tick += (_, _) =>
+                        {
+                            _rouletteAutoCloseTimer.Stop();
+                            if (vm.DismissRouletteCommand.CanExecute(null))
+                            {
+                                vm.DismissRouletteCommand.Execute(null);
+                            }
+                        };
+                        _rouletteAutoCloseTimer.Start();
+                    }
+                };
+                RouletteStripTransform.BeginAnimation(TranslateTransform.XProperty, anim);
+            });
         }
 
         private void OnMessagesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -136,28 +202,25 @@ namespace TextureSwapper.Views.Controls
 
         private void ScrollToBottom()
         {
-            _ = Dispatcher.BeginInvoke(
-                DispatcherPriority.Background,
-                () =>
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (MessagesListBox.Items.Count == 0)
                 {
-                    if (MessagesListBox.Items.Count == 0)
-                    {
-                        return;
-                    }
-
-                    ScrollViewer? scrollViewer = FindVisualChild<ScrollViewer>(MessagesListBox);
-                    if (scrollViewer != null)
-                    {
-                        scrollViewer.ScrollToBottom();
-                    }
-                    else
-                    {
-                        MessagesListBox.ScrollIntoView(
-                            MessagesListBox.Items[MessagesListBox.Items.Count - 1]
-                        );
-                    }
+                    return;
                 }
-            );
+
+                ScrollViewer? scrollViewer = FindVisualChild<ScrollViewer>(MessagesListBox);
+                if (scrollViewer != null)
+                {
+                    scrollViewer.ScrollToBottom();
+                }
+                else
+                {
+                    MessagesListBox.ScrollIntoView(
+                        MessagesListBox.Items[^1]
+                    );
+                }
+            });
         }
 
         private static T? FindVisualChild<T>(DependencyObject parent)

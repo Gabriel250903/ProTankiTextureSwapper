@@ -18,23 +18,19 @@ namespace TextureSwapper.Services.Composers
         {
             EnsureTemplatesLoaded();
 
-            CachedTextureData? grayData = isMain ? _mainGrayTemplateData : _endGrayTemplateData;
-            CachedTextureData? alphaData = isMain ? _mainAlphaTemplateData : _endAlphaTemplateData;
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Firebird",
+                isMain ? "Main" : "End",
+                isMain ? _mainGrayTemplateData : _endGrayTemplateData,
+                isMain ? _mainAlphaTemplateData : _endAlphaTemplateData,
+                options,
+                1024,
+                1024
+            );
 
             return grayData == null || alphaData == null
                 ? CreateDefaultEmptyBitmap(256, 128)
                 : ColorizePreview(grayData, alphaData, options);
-        }
-
-        private BitmapSource ComposeBall(FirebirdShotRenderOptions options, bool isMain)
-        {
-            EnsureTemplatesLoaded();
-
-            CachedTextureData? grayData = isMain ? _mainGrayTemplateData : _endGrayTemplateData;
-
-            return grayData == null
-                ? CreateDefaultEmptyBitmap(256, 128)
-                : ColorizeRgb(grayData, options);
         }
 
         public void SaveBallTara(FirebirdShotRenderOptions options, string outputPath, bool isMain)
@@ -55,11 +51,22 @@ namespace TextureSwapper.Services.Composers
                 throw new FileNotFoundException("Firebird ball alpha mask not found.", alphaPath);
             }
 
-            BitmapSource ballColorBmp = ComposeBall(options, isMain);
-            byte[] colorJpegBytes = EncodeToJpeg(ballColorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Firebird",
+                isMain ? "Main" : "End",
+                isMain ? _mainGrayTemplateData : _endGrayTemplateData,
+                isMain ? _mainAlphaTemplateData : _endAlphaTemplateData,
+                options,
+                1024,
+                1024
+            );
 
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            if (grayData == null)
+            {
+                return;
+            }
+
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayData, alphaData, alphaPath, options);
         }
 
         public void SaveMuzzleTara(FirebirdShotRenderOptions options, string outputPath)
@@ -74,16 +81,22 @@ namespace TextureSwapper.Services.Composers
                 "firebird_muzzle_alpha.jpg"
             );
 
-            if (!File.Exists(alphaPath) || _muzzleGrayTemplateData == null)
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Firebird",
+                "Muzzle",
+                _muzzleGrayTemplateData,
+                _muzzleAlphaTemplateData,
+                options,
+                640,
+                128
+            );
+
+            if (!File.Exists(alphaPath) || grayData == null)
             {
                 return;
             }
 
-            BitmapSource muzzleColorBmp = ColorizeRgb(_muzzleGrayTemplateData, options);
-            byte[] colorJpegBytes = EncodeToJpeg(muzzleColorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
-
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayData, alphaData, alphaPath, options);
         }
 
         private static void EnsureTemplatesLoaded()

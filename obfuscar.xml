@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Obfuscator>
-  <Var name="InPath" value=".\bin\Release\net8.0-windows" />
-  <Var name="OutPath" value=".\bin\Release\net8.0-windows\Obfuscated" />
+  <Var name="InPath" value=".\bin\Release\net10.0-windows" />
+  <Var name="OutPath" value=".\bin\Release\net10.0-windows\Obfuscated" />
   <Var name="KeepPublicApi" value="false" />
   <Var name="HidePrivateApi" value="true" />
   <Var name="HideStrings" value="true" />
@@ -30,13 +30,6 @@
     />
     <SkipType
       name="TextureSwapper.Core.Models.*"
-      skipMethods="true"
-      skipProperties="true"
-      skipFields="true"
-      skipEvents="true"
-    />
-    <SkipType
-      name="TextureSwapper.Services.NotificationService"
       skipMethods="true"
       skipProperties="true"
       skipFields="true"

@@ -9,7 +9,12 @@ namespace TextureSwapper.Core.Interfaces
         Task<PremiumActivationResult> ActivatePremiumKeyAsync(string licenseKey, string nickname);
         Task<bool> RevokeLicenseKeyAsync(string licenseKey);
         Task<bool> UnbindHwidAsync(string licenseKey);
-        Task<bool> CreateLicenseKeyAsync(string licenseKey);
+        Task<bool> CreateLicenseKeyAsync(
+            string licenseKey,
+            bool isShared = false,
+            IEnumerable<string>? allowedPlatforms = null,
+            string? expiresAt = null
+        );
         Task<bool> DeleteLicenseKeyAsync(string licenseKey);
         Task<PremiumActivationResult> AssignKeyToDeviceAsync(
             string licenseKey,
@@ -29,6 +34,7 @@ namespace TextureSwapper.Core.Interfaces
         bool IsPremiumUnlocked { get; }
         bool IsTrialActive { get; }
         TimeSpan? TrialTimeRemaining { get; }
+        void NotifyAdminStatusChanged();
         void ClearPremiumState(AppSettings? settings = null);
         Task<PremiumActivationResult> StartFreeTrialAsync(string nickname);
         Task<(bool Success, string Message)> ResetDeviceTrialAsync(string hwid);

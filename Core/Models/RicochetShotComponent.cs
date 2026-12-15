@@ -5,5 +5,7 @@ namespace TextureSwapper.Core.Models
         Main,
         Bounce,
         Sparks,
+        MuzzleFlash,
+        TailTrail,
     }
 }

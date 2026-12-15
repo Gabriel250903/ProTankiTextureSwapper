@@ -17,6 +17,8 @@ namespace TextureSwapper.Services.Composers
         private static CachedTextureData? _chargeSphereTemplate;
         private static CachedTextureData? _beamCoreTemplate;
         private static CachedTextureData? _beamSpiralTemplate;
+        private static CachedTextureData? _powGrayTemplate;
+        private static CachedTextureData? _powAlphaTemplate;
         private static readonly object _lock = new();
 
         public BitmapSource ComposePreview(RailgunShotRenderOptions options)
@@ -30,23 +32,31 @@ namespace TextureSwapper.Services.Composers
 
             try
             {
-                for (int i = 0; i < previewWidth * previewHeight; i++)
-                {
-                    int offset = i * 4;
-                    previewPixels[offset] = 26;
-                    previewPixels[offset + 1] = 21;
-                    previewPixels[offset + 2] = 19;
-                    previewPixels[offset + 3] = 255;
-                }
+                bool isDark = ShotLightingColorHelper.ComputeFromOptions(options).IsDark;
+                Array.Clear(previewPixels, 0, previewHeight * stride);
 
-                ColorHelper.HslToRgb(
-                    options.Hue / 360.0,
-                    options.Saturation / 100.0,
-                    0.5,
-                    out byte pureR,
-                    out byte pureG,
-                    out byte pureB
+                BaseShotEffectComposer.ComputeTintColor(
+                    options.Hue,
+                    options.Saturation,
+                    out double tintR,
+                    out double tintG,
+                    out double tintB
                 );
+                byte pureR = (byte)Math.Clamp(tintR * 255.0, 0, 255);
+                byte pureG = (byte)Math.Clamp(tintG * 255.0, 0, 255);
+                byte pureB = (byte)Math.Clamp(tintB * 255.0, 0, 255);
+
+                double auraLum = Math.Clamp(
+                    (
+                        ((options.Invert ? 0.30 : 0.50) + (options.Brightness / 100.0) - 0.5)
+                        * options.Contrast
+                    ) + 0.5,
+                    0.0,
+                    1.0
+                );
+                double darkTintR = pureR * auraLum;
+                double darkTintG = pureG * auraLum;
+                double darkTintB = pureB * auraLum;
 
                 int centerY = previewHeight / 2;
                 int startX = 65;
@@ -80,22 +90,48 @@ namespace TextureSwapper.Services.Composers
                         double intensity = Math.Pow(1.0 - d, 2.2) * 0.40 * fade;
 
                         int dstOffset = ((y * previewWidth) + x) * 4;
-                        previewPixels[dstOffset] = (byte)
-                            Math.Min(255, previewPixels[dstOffset] + (pureB * intensity));
-                        previewPixels[dstOffset + 1] = (byte)
-                            Math.Min(255, previewPixels[dstOffset + 1] + (pureG * intensity));
-                        previewPixels[dstOffset + 2] = (byte)
-                            Math.Min(255, previewPixels[dstOffset + 2] + (pureR * intensity));
+                        if (isDark)
+                        {
+                            BlendOver(
+                                previewPixels,
+                                dstOffset,
+                                darkTintR,
+                                darkTintG,
+                                darkTintB,
+                                intensity
+                            );
+                        }
+                        else
+                        {
+                            previewPixels[dstOffset] = (byte)
+                                Math.Min(255, previewPixels[dstOffset] + (pureB * intensity));
+                            previewPixels[dstOffset + 1] = (byte)
+                                Math.Min(255, previewPixels[dstOffset + 1] + (pureG * intensity));
+                            previewPixels[dstOffset + 2] = (byte)
+                                Math.Min(255, previewPixels[dstOffset + 2] + (pureR * intensity));
+                            previewPixels[dstOffset + 3] = (byte)
+                                Math.Min(255, previewPixels[dstOffset + 3] + (255 * intensity));
+                        }
                     }
                 }
 
-                if (_beamSpiralTemplate != null)
+                (CachedTextureData? spiralTemplate, _) = ResolveTemplates(
+                    "Railgun",
+                    "BeamSpiral",
+                    _beamSpiralTemplate,
+                    null,
+                    options,
+                    128,
+                    512
+                );
+                if (spiralTemplate != null)
                 {
-                    byte[] recoloredSpiral = RecolorPixels(_beamSpiralTemplate, options);
+                    byte[] recoloredSpiral = RecolorPixels(spiralTemplate, options);
+                    byte[] origSpiral = spiralTemplate.Pixels;
                     try
                     {
-                        int spiralW = _beamSpiralTemplate.Width;
-                        int spiralH = _beamSpiralTemplate.Height;
+                        int spiralW = spiralTemplate.Width;
+                        int spiralH = spiralTemplate.Height;
                         int spiralRadius = 26;
 
                         for (int x = startX; x <= endX; x++)
@@ -125,26 +161,52 @@ namespace TextureSwapper.Services.Composers
                                 byte spG = recoloredSpiral[srcOffset + 1];
                                 byte spR = recoloredSpiral[srcOffset + 2];
 
-                                double lum =
-                                    ((0.299 * spR) + (0.587 * spG) + (0.114 * spB)) / 255.0;
+                                double lum = isDark
+                                    ? Math.Max(
+                                        origSpiral[srcOffset],
+                                        Math.Max(
+                                            origSpiral[srcOffset + 1],
+                                            origSpiral[srcOffset + 2]
+                                        )
+                                    ) / 255.0
+                                    : ((0.299 * spR) + (0.587 * spG) + (0.114 * spB)) / 255.0;
                                 if (lum > 0.03)
                                 {
                                     double vFalloff = Math.Sin(v * Math.PI);
-                                    double factor = lum * 1.1 * fade * vFalloff;
+                                    double factor = Math.Clamp(
+                                        lum * 1.1 * fade * vFalloff,
+                                        0.0,
+                                        1.0
+                                    );
 
                                     int dstOffset = ((y * previewWidth) + x) * 4;
-                                    previewPixels[dstOffset] = (byte)
-                                        Math.Min(255, previewPixels[dstOffset] + (pureB * factor));
-                                    previewPixels[dstOffset + 1] = (byte)
-                                        Math.Min(
-                                            255,
-                                            previewPixels[dstOffset + 1] + (pureG * factor)
-                                        );
-                                    previewPixels[dstOffset + 2] = (byte)
-                                        Math.Min(
-                                            255,
-                                            previewPixels[dstOffset + 2] + (pureR * factor)
-                                        );
+                                    if (isDark)
+                                    {
+                                        BlendOver(previewPixels, dstOffset, spR, spG, spB, factor);
+                                    }
+                                    else
+                                    {
+                                        previewPixels[dstOffset] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset] + (pureB * factor)
+                                            );
+                                        previewPixels[dstOffset + 1] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 1] + (pureG * factor)
+                                            );
+                                        previewPixels[dstOffset + 2] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 2] + (pureR * factor)
+                                            );
+                                        previewPixels[dstOffset + 3] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 3] + (255 * factor)
+                                            );
+                                    }
                                 }
                             }
                         }
@@ -155,13 +217,23 @@ namespace TextureSwapper.Services.Composers
                     }
                 }
 
-                if (_beamCoreTemplate != null)
+                (CachedTextureData? coreTemplate, _) = ResolveTemplates(
+                    "Railgun",
+                    "BeamCore",
+                    _beamCoreTemplate,
+                    null,
+                    options,
+                    128,
+                    512
+                );
+                if (coreTemplate != null)
                 {
-                    byte[] recoloredCore = RecolorPixels(_beamCoreTemplate, options);
+                    byte[] recoloredCore = RecolorPixels(coreTemplate, options);
+                    byte[] origCore = coreTemplate.Pixels;
                     try
                     {
-                        int coreW = _beamCoreTemplate.Width;
-                        int coreH = _beamCoreTemplate.Height;
+                        int coreW = coreTemplate.Width;
+                        int coreH = coreTemplate.Height;
                         int coreRadius = 8;
 
                         for (int x = startX; x <= endX; x++)
@@ -191,44 +263,62 @@ namespace TextureSwapper.Services.Composers
                                 byte cG = recoloredCore[srcOffset + 1];
                                 byte cR = recoloredCore[srcOffset + 2];
 
-                                double lum = ((0.299 * cR) + (0.587 * cG) + (0.114 * cB)) / 255.0;
+                                double lum = isDark
+                                    ? Math.Max(
+                                        origCore[srcOffset],
+                                        Math.Max(origCore[srcOffset + 1], origCore[srcOffset + 2])
+                                    ) / 255.0
+                                    : ((0.299 * cR) + (0.587 * cG) + (0.114 * cB)) / 255.0;
                                 if (lum > 0.02)
                                 {
-                                    double factor = lum * fade;
-                                    double coreWhite =
-                                        Math.Pow(
-                                            Math.Max(
-                                                0.0,
-                                                1.0 - (Math.Abs(dy) / (double)coreRadius)
-                                            ),
-                                            2.0
-                                        )
-                                        * lum
-                                        * fade
-                                        * 0.90;
-
+                                    double factor = Math.Clamp(lum * fade, 0.0, 1.0);
                                     int dstOffset = ((y * previewWidth) + x) * 4;
-                                    previewPixels[dstOffset] = (byte)
-                                        Math.Min(
-                                            255,
-                                            previewPixels[dstOffset]
-                                                + (pureB * factor)
-                                                + (255 * coreWhite)
-                                        );
-                                    previewPixels[dstOffset + 1] = (byte)
-                                        Math.Min(
-                                            255,
-                                            previewPixels[dstOffset + 1]
-                                                + (pureG * factor)
-                                                + (255 * coreWhite)
-                                        );
-                                    previewPixels[dstOffset + 2] = (byte)
-                                        Math.Min(
-                                            255,
-                                            previewPixels[dstOffset + 2]
-                                                + (pureR * factor)
-                                                + (255 * coreWhite)
-                                        );
+                                    if (isDark)
+                                    {
+                                        BlendOver(previewPixels, dstOffset, cR, cG, cB, factor);
+                                    }
+                                    else
+                                    {
+                                        double coreWhite =
+                                            Math.Pow(
+                                                Math.Max(
+                                                    0.0,
+                                                    1.0 - (Math.Abs(dy) / (double)coreRadius)
+                                                ),
+                                                2.0
+                                            )
+                                            * lum
+                                            * fade
+                                            * 0.90;
+
+                                        previewPixels[dstOffset] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset]
+                                                    + (pureB * factor)
+                                                    + (255 * coreWhite)
+                                            );
+                                        previewPixels[dstOffset + 1] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 1]
+                                                    + (pureG * factor)
+                                                    + (255 * coreWhite)
+                                            );
+                                        previewPixels[dstOffset + 2] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 2]
+                                                    + (pureR * factor)
+                                                    + (255 * coreWhite)
+                                            );
+                                        previewPixels[dstOffset + 3] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 3]
+                                                    + (255 * Math.Max(factor, coreWhite))
+                                            );
+                                    }
                                 }
                             }
                         }
@@ -239,10 +329,19 @@ namespace TextureSwapper.Services.Composers
                     }
                 }
 
-                CachedTextureData? flareTemplate = _charge1Template ?? _chargeSphereTemplate;
+                (CachedTextureData? flareTemplate, _) = ResolveTemplates(
+                    "Railgun",
+                    "Charge1",
+                    _charge1Template ?? _chargeSphereTemplate,
+                    null,
+                    options,
+                    256,
+                    256
+                );
                 if (flareTemplate != null)
                 {
                     byte[] recoloredFlare = RecolorPixels(flareTemplate, options);
+                    byte[] origFlare = flareTemplate.Pixels;
                     try
                     {
                         int flareW = flareTemplate.Width;
@@ -276,28 +375,50 @@ namespace TextureSwapper.Services.Composers
                                 byte flG = recoloredFlare[srcOffset + 1];
                                 byte flR = recoloredFlare[srcOffset + 2];
 
-                                double lum =
-                                    ((0.299 * flR) + (0.587 * flG) + (0.114 * flB)) / 255.0;
+                                double lum = isDark
+                                    ? Math.Max(
+                                        origFlare[srcOffset],
+                                        Math.Max(origFlare[srcOffset + 1], origFlare[srcOffset + 2])
+                                    ) / 255.0
+                                    : ((0.299 * flR) + (0.587 * flG) + (0.114 * flB)) / 255.0;
                                 if (lum > 0.03)
                                 {
-                                    double coreWhite = Math.Pow(lum, 3.0) * 0.75;
-
                                     int dstOffset = ((y * previewWidth) + x) * 4;
-                                    previewPixels[dstOffset] = (byte)
-                                        Math.Min(
-                                            255,
-                                            previewPixels[dstOffset] + flB + (255 * coreWhite)
-                                        );
-                                    previewPixels[dstOffset + 1] = (byte)
-                                        Math.Min(
-                                            255,
-                                            previewPixels[dstOffset + 1] + flG + (255 * coreWhite)
-                                        );
-                                    previewPixels[dstOffset + 2] = (byte)
-                                        Math.Min(
-                                            255,
-                                            previewPixels[dstOffset + 2] + flR + (255 * coreWhite)
-                                        );
+                                    if (isDark)
+                                    {
+                                        double factor = Math.Clamp(lum, 0.0, 1.0);
+                                        BlendOver(previewPixels, dstOffset, flR, flG, flB, factor);
+                                    }
+                                    else
+                                    {
+                                        double coreWhite = Math.Pow(lum, 3.0) * 0.75;
+
+                                        previewPixels[dstOffset] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset] + flB + (255 * coreWhite)
+                                            );
+                                        previewPixels[dstOffset + 1] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 1]
+                                                    + flG
+                                                    + (255 * coreWhite)
+                                            );
+                                        previewPixels[dstOffset + 2] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 2]
+                                                    + flR
+                                                    + (255 * coreWhite)
+                                            );
+                                        previewPixels[dstOffset + 3] = (byte)
+                                            Math.Min(
+                                                255,
+                                                previewPixels[dstOffset + 3]
+                                                    + (255 * Math.Max(lum, coreWhite))
+                                            );
+                                    }
                                 }
                             }
                         }
@@ -313,7 +434,7 @@ namespace TextureSwapper.Services.Composers
                     previewHeight,
                     96,
                     96,
-                    PixelFormats.Bgra32,
+                    isDark ? PixelFormats.Bgra32 : PixelFormats.Pbgra32,
                     null,
                     previewPixels,
                     stride
@@ -384,7 +505,7 @@ namespace TextureSwapper.Services.Composers
             int savedCount = 0;
             foreach (
                 (
-                    CachedTextureData? template,
+                    CachedTextureData? stockTemplate,
                     string primaryTarget,
                     string alphaTarget,
                     string legacyTarget,
@@ -392,6 +513,16 @@ namespace TextureSwapper.Services.Composers
                 ) in texturesToRecolor
             )
             {
+                (CachedTextureData? template, _) = ResolveTemplates(
+                    "Railgun",
+                    primaryTarget.Contains("BeamCore") ? "BeamCore"
+                        : primaryTarget.Contains("BeamSpiral") ? "BeamSpiral"
+                        : primaryTarget.Contains("Sphere") ? "ChargeSphere"
+                        : "Charge1",
+                    stockTemplate,
+                    null,
+                    options
+                );
                 if (template == null)
                 {
                     continue;
@@ -402,8 +533,15 @@ namespace TextureSwapper.Services.Composers
                         ? ScaleCentered(template, options.ChargeSize)
                         : template;
 
-                byte[] recoloredPixels = RecolorPixels(sourceTemplate, options, isGameTexture: true);
-                byte[] alphaPixels = BuildAlphaPixels(recoloredPixels, sourceTemplate.Width * sourceTemplate.Height);
+                byte[] recoloredPixels = RecolorPixels(
+                    sourceTemplate,
+                    options,
+                    isGameTexture: true
+                );
+                byte[] alphaPixels = BuildAlphaPixels(
+                    sourceTemplate.Pixels,
+                    sourceTemplate.Width * sourceTemplate.Height
+                );
                 try
                 {
                     BitmapSource bmp = BitmapSource.Create(
@@ -443,6 +581,36 @@ namespace TextureSwapper.Services.Composers
                 }
             }
 
+            string powAlphaFile = Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory,
+                "Textures",
+                "ShotEffects",
+                "Turrets",
+                "Railgun",
+                "Templates",
+                "railgun_pow_alpha.jpg"
+            );
+            (CachedTextureData? powGray, CachedTextureData? powAlpha) = ResolveTemplates(
+                "Railgun",
+                "Pow",
+                _powGrayTemplate,
+                _powAlphaTemplate,
+                options,
+                1408,
+                128
+            );
+            if (powGray != null && (powAlpha != null || File.Exists(powAlphaFile)))
+            {
+                SaveTaraWithOptionalCustomAlpha(
+                    Path.Combine(outputDirectory, Constants.RailgunPowTarget),
+                    powGray,
+                    powAlpha,
+                    powAlphaFile,
+                    options
+                );
+                savedCount++;
+            }
+
             if (savedCount == 0)
             {
                 Log.Error("Failed to save custom Railgun textures: no templates could be loaded.");
@@ -462,92 +630,50 @@ namespace TextureSwapper.Services.Composers
             bool isGameTexture = false
         )
         {
-            int totalPixels = template.Width * template.Height;
-            int stride = template.Width * 4;
-            byte[] output = ArrayPool<byte>.Shared.Rent(template.Height * stride);
-            byte[] input = template.Pixels;
-
-            double hue = options.Hue;
-            double saturation = options.Saturation;
-            double brightnessOffset = options.Brightness / 100.0;
-            double contrast = options.Contrast;
-            bool invert = options.Invert;
-
-            ColorHelper.HslToRgb(
-                hue / 360.0,
-                saturation / 100.0,
-                0.5,
-                out byte pureR,
-                out byte pureG,
-                out byte pureB
-            );
-
-            for (int i = 0; i < totalPixels; i++)
-            {
-                int offset = i * 4;
-                byte b = input[offset];
-                byte g = input[offset + 1];
-                byte r = input[offset + 2];
-
-                if (r == 0 && g == 0 && b == 0)
-                {
-                    output[offset] = 0;
-                    output[offset + 1] = 0;
-                    output[offset + 2] = 0;
-                    output[offset + 3] = 255;
-                    continue;
-                }
-
-                double luminance = Math.Max(r, Math.Max(g, b)) / 255.0;
-                if (luminance < 0.005)
-                {
-                    output[offset] = 0;
-                    output[offset + 1] = 0;
-                    output[offset + 2] = 0;
-                    output[offset + 3] = 255;
-                    continue;
-                }
-
-                if (invert)
-                {
-                    luminance = 1.0 - luminance;
-                }
-
-                double lum = luminance + brightnessOffset;
-                lum = ((lum - 0.5) * contrast) + 0.5;
-                lum = Math.Clamp(lum, 0.0, 1.0);
-
-                double outR = pureR / 255.0 * lum;
-                double outG = pureG / 255.0 * lum;
-                double outB = pureB / 255.0 * lum;
-
-                if (lum > 0.85)
-                {
-                    double core = (lum - 0.85) / 0.15;
-                    core = core * core * 0.5;
-                    outR += (1.0 - outR) * core;
-                    outG += (1.0 - outG) * core;
-                    outB += (1.0 - outB) * core;
-                }
-
-                output[offset] = (byte)Math.Clamp(outB * 255.0, 0, 255);
-                output[offset + 1] = (byte)Math.Clamp(outG * 255.0, 0, 255);
-                output[offset + 2] = (byte)Math.Clamp(outR * 255.0, 0, 255);
-                output[offset + 3] = 255;
-            }
-
-            return output;
+            return RecolorTemplatePixels(template, options);
         }
 
-        private static byte[] BuildAlphaPixels(byte[] recoloredBgr32, int totalPixels)
+        private static void BlendOver(
+            byte[] dst,
+            int offset,
+            double srcR,
+            double srcG,
+            double srcB,
+            double srcAlpha
+        )
+        {
+            double sa = Math.Clamp(srcAlpha, 0.0, 1.0);
+            if (sa <= 0.0)
+            {
+                return;
+            }
+
+            double da = dst[offset + 3] / 255.0;
+            double outA = sa + (da * (1.0 - sa));
+            if (outA <= 0.0)
+            {
+                return;
+            }
+
+            double invSa = 1.0 - sa;
+            dst[offset] = (byte)
+                Math.Clamp(((srcB * sa) + (dst[offset] * da * invSa)) / outA, 0, 255);
+            dst[offset + 1] = (byte)
+                Math.Clamp(((srcG * sa) + (dst[offset + 1] * da * invSa)) / outA, 0, 255);
+            dst[offset + 2] = (byte)
+                Math.Clamp(((srcR * sa) + (dst[offset + 2] * da * invSa)) / outA, 0, 255);
+            dst[offset + 3] = (byte)Math.Clamp(outA * 255.0, 0, 255);
+        }
+
+        private static byte[] BuildAlphaPixels(byte[] templateBgra32, int totalPixels)
         {
             byte[] alpha = ArrayPool<byte>.Shared.Rent(totalPixels * 4);
             for (int i = 0; i < totalPixels; i++)
             {
                 int offset = i * 4;
                 byte peak = Math.Max(
-                    recoloredBgr32[offset],
-                    Math.Max(recoloredBgr32[offset + 1], recoloredBgr32[offset + 2])
+                    templateBgra32[offset],
+                    Math.Max(templateBgra32[offset + 1], templateBgra32[offset + 2])
                 );
                 byte a = peak < 4 ? (byte)0 : peak;
                 alpha[offset] = a;
@@ -640,6 +766,8 @@ namespace TextureSwapper.Services.Composers
                 && _chargeSphereTemplate != null
                 && _beamCoreTemplate != null
                 && _beamSpiralTemplate != null
+                && _powGrayTemplate != null
+                && _powAlphaTemplate != null
             )
             {
                 return;
@@ -653,6 +781,8 @@ namespace TextureSwapper.Services.Composers
                     && _chargeSphereTemplate != null
                     && _beamCoreTemplate != null
                     && _beamSpiralTemplate != null
+                    && _powGrayTemplate != null
+                    && _powAlphaTemplate != null
                 )
                 {
                     return;
@@ -698,6 +828,17 @@ namespace TextureSwapper.Services.Composers
                 _beamSpiralTemplate = LoadTextureData(
                     Path.Combine(baseDir, Constants.RailgunBeamSpiralTarget)
                 );
+                string powGrayPath = Path.Combine(baseDir, "railgun_pow_gray.png");
+                if (File.Exists(powGrayPath))
+                {
+                    _powGrayTemplate = LoadTextureData(powGrayPath);
+                }
+
+                string powAlphaPath = Path.Combine(baseDir, "railgun_pow_alpha.jpg");
+                if (File.Exists(powAlphaPath))
+                {
+                    _powAlphaTemplate = LoadTextureData(powAlphaPath);
+                }
             }
         }
     }

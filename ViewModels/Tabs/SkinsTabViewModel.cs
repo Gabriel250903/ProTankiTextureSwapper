@@ -167,20 +167,15 @@ namespace TextureSwapper.ViewModels.Tabs
         public bool IsM2TierSelected => SelectedGarageTier == "M2";
         public bool IsM1TierSelected => SelectedGarageTier == "M1";
 
-        public bool IsM2TierEnabled => _mainVM.IsHtml5Client;
         public bool IsM1TierEnabled =>
-            _mainVM.IsHtml5Client && _mainVM.EquipmentTargetService.HasAnyMappedTargets("M1");
+            _mainVM.EquipmentTargetService.HasAnyMappedTargets("M1");
 
-        public string M2TierToolTip =>
-            _mainVM.IsHtml5Client
-                ? "Target M2 turrets & hulls in your garage (HTML5)"
-                : "M2 tier is available for HTML5 Client only";
+        public string M2TierToolTip => "Target M2 turrets & hulls in your garage";
 
         public string M1TierToolTip =>
-            !_mainVM.IsHtml5Client ? "M1 tier is available for HTML5 Client only"
-            : _mainVM.EquipmentTargetService.HasAnyMappedTargets("M1")
-                ? "Target M1 turrets & hulls in your garage (HTML5)"
-            : "M1 support coming soon";
+            _mainVM.EquipmentTargetService.HasAnyMappedTargets("M1")
+                ? "Target M1 turrets & hulls in your garage"
+                : "M1 support coming soon";
 
         public bool ShowNonM3Banner => IsGarageTierSelectorVisible && SelectedGarageTier != "M3";
 
@@ -335,20 +330,16 @@ namespace TextureSwapper.ViewModels.Tabs
 
             string savedTier = _mainVM.Settings.LastSelectedGarageTier ?? "M3";
             _selectedGarageTier =
-                _mainVM.IsHtml5Client
-                && (
-                    savedTier.Equals("M2", StringComparison.OrdinalIgnoreCase)
-                    || (
-                        savedTier.Equals("M1", StringComparison.OrdinalIgnoreCase)
-                        && _mainVM.EquipmentTargetService.HasAnyMappedTargets("M1")
-                    )
+                savedTier.Equals("M2", StringComparison.OrdinalIgnoreCase)
+                || (
+                    savedTier.Equals("M1", StringComparison.OrdinalIgnoreCase)
+                    && _mainVM.EquipmentTargetService.HasAnyMappedTargets("M1")
                 )
                     ? savedTier.ToUpperInvariant()
                     : "M3";
 
-            SwapCommand = new AsyncRelayCommand(
-                ExecuteSwap,
-                _ => !_mainVM.IsLoading && _queuedSwaps.Count > 0
+            SwapCommand = new AsyncRelayCommand(ExecuteSwap, _ =>
+                !_mainVM.IsLoading && _queuedSwaps.Count > 0
             );
             SelectAllAvailableCommand = new RelayCommand(ExecuteSelectAllAvailable);
             ToggleSkinSelectionCommand = new RelayCommand(ExecuteToggleSkinSelection);
@@ -364,10 +355,6 @@ namespace TextureSwapper.ViewModels.Tabs
                 if (param is string tier && !string.IsNullOrWhiteSpace(tier))
                 {
                     string normalized = tier.Trim().ToUpperInvariant();
-                    if (normalized == "M2" && !IsM2TierEnabled)
-                    {
-                        return;
-                    }
                     if (normalized == "M1" && !IsM1TierEnabled)
                     {
                         return;
@@ -378,43 +365,6 @@ namespace TextureSwapper.ViewModels.Tabs
                     }
                 }
             });
-
-            _mainVM.ActiveClientChanged += (_, newClient) =>
-            {
-                if (newClient != ClientType.Html5)
-                {
-                    List<string> toRemove =
-                    [
-                        .. _queuedSwaps
-                            .Where(kvp =>
-                                !kvp.Value.TargetTier.Equals(
-                                    "M3",
-                                    StringComparison.OrdinalIgnoreCase
-                                )
-                            )
-                            .Select(kvp => kvp.Key),
-                    ];
-                    foreach (string key in toRemove)
-                    {
-                        _ = _queuedSwaps.Remove(key);
-                    }
-
-                    if (_selectedGarageTier != "M3")
-                    {
-                        SelectedGarageTier = "M3";
-                    }
-                    else
-                    {
-                        RefreshTierStates();
-                    }
-                }
-
-                NotifyTierPropertiesChanged();
-                OnPropertyChanged(nameof(SelectedQueueSummary));
-                OnPropertyChanged(nameof(SelectAllText));
-                OnPropertyChanged(nameof(SelectAllIcon));
-                CommandManager.InvalidateRequerySuggested();
-            };
         }
 
         public void OnSkinsLoaded()
@@ -439,7 +389,6 @@ namespace TextureSwapper.ViewModels.Tabs
             OnPropertyChanged(nameof(IsM3TierSelected));
             OnPropertyChanged(nameof(IsM2TierSelected));
             OnPropertyChanged(nameof(IsM1TierSelected));
-            OnPropertyChanged(nameof(IsM2TierEnabled));
             OnPropertyChanged(nameof(IsM1TierEnabled));
             OnPropertyChanged(nameof(M2TierToolTip));
             OnPropertyChanged(nameof(M1TierToolTip));
@@ -855,8 +804,16 @@ namespace TextureSwapper.ViewModels.Tabs
                 if (!res.IsAvailable || res.ResolvedSkin == null)
                 {
                     _ = _mainVM.NotificationService.ShowAsync(
-                        $"Unavailable for {tier}",
-                        res.UnavailableReason ?? $"'{skin.Name}' is not available for {tier}.",
+                        LocalizationService.Instance.GetString(
+                            "Loc_Skins_UnavailableForTitle",
+                            tier
+                        ),
+                        res.UnavailableReason
+                            ?? LocalizationService.Instance.GetString(
+                                "Loc_Skins_UnavailableForDesc",
+                                skin.Name,
+                                tier
+                            ),
                         ControlAppearance.Caution
                     );
                     return;
@@ -934,8 +891,8 @@ namespace TextureSwapper.ViewModels.Tabs
                     }
                 }
                 _ = _mainVM.NotificationService.ShowAsync(
-                    "Deselected All",
-                    "All textures have been deselected.",
+                    LocalizationService.Instance.GetString("Loc_Skins_DeselectedAllTitle"),
+                    LocalizationService.Instance.GetString("Loc_Skins_DeselectedAllDesc"),
                     ControlAppearance.Info
                 );
             }
@@ -944,8 +901,11 @@ namespace TextureSwapper.ViewModels.Tabs
                 if (mode == "LC on XT" && SelectedGarageTier != "M3")
                 {
                     _ = _mainVM.NotificationService.ShowAsync(
-                        "Unavailable for " + SelectedGarageTier,
-                        "LC on XT targets are only available in M3 mode.",
+                        LocalizationService.Instance.GetString(
+                            "Loc_Skins_UnavailableForTitle",
+                            SelectedGarageTier
+                        ),
+                        LocalizationService.Instance.GetString("Loc_Skins_LcOnXtM3Only"),
                         ControlAppearance.Info
                     );
                     return;
@@ -1065,8 +1025,13 @@ namespace TextureSwapper.ViewModels.Tabs
                 }
 
                 _ = _mainVM.NotificationService.ShowAsync(
-                    "Selected All",
-                    $"Selected {selectedCount} textures ({mode}, {SelectedGarageTier}) for batch application.",
+                    LocalizationService.Instance.GetString("Loc_Skins_SelectedAllTitle"),
+                    LocalizationService.Instance.GetString(
+                        "Loc_Skins_SelectedAllDesc",
+                        selectedCount,
+                        mode,
+                        SelectedGarageTier
+                    ),
                     ControlAppearance.Info
                 );
             }
@@ -1097,9 +1062,16 @@ namespace TextureSwapper.ViewModels.Tabs
                 if (!res.IsAvailable || res.ResolvedSkin == null)
                 {
                     await _mainVM.NotificationService.ShowAsync(
-                        $"Unavailable for {tier}",
+                        LocalizationService.Instance.GetString(
+                            "Loc_Skins_UnavailableForTitle",
+                            tier
+                        ),
                         res.UnavailableReason
-                            ?? $"'{SelectedSkin.Name}' is not available for {tier}.",
+                            ?? LocalizationService.Instance.GetString(
+                                "Loc_Skins_UnavailableForDesc",
+                                SelectedSkin.Name,
+                                tier
+                            ),
                         ControlAppearance.Caution
                     );
                     return;
@@ -1226,8 +1198,11 @@ namespace TextureSwapper.ViewModels.Tabs
                     {
                         _mainVM.IsLoading = false;
                         await _mainVM.NotificationService.ShowAsync(
-                            "Voucher Claim Failed",
-                            claimErr ?? "Could not claim your 1-Skin Voucher.",
+                            LocalizationService.Instance.GetString("Loc_Skins_VoucherFailedTitle"),
+                            claimErr
+                                ?? LocalizationService.Instance.GetString(
+                                    "Loc_Skins_VoucherFailedDesc"
+                                ),
                             ControlAppearance.Danger
                         );
                         return;
@@ -1239,8 +1214,11 @@ namespace TextureSwapper.ViewModels.Tabs
                     _mainVM.IsLoading = false;
                     IEnumerable<string> premiumSkinNames = blockedPremiumSkins.Select(s => s.Name);
                     await _mainVM.NotificationService.ShowAsync(
-                        "Premium Required",
-                        $"The following skin(s) require an active Premium license:\n- {string.Join("\n- ", premiumSkinNames)}\n\nPlease activate Premium in Settings to use them.",
+                        LocalizationService.Instance.GetString("Loc_Skins_PremiumRequiredTitle"),
+                        LocalizationService.Instance.GetString(
+                            "Loc_Skins_PremiumRequiredDesc",
+                            string.Join("\n- ", premiumSkinNames)
+                        ),
                         ControlAppearance.Caution
                     );
                     return;

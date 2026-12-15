@@ -18,5 +18,11 @@ namespace TextureSwapper.Core.Interfaces
             string outputPath,
             RicochetShotComponent component = RicochetShotComponent.Main
         );
+        void SaveImageAndAlpha(
+            RicochetShotRenderOptions options,
+            string imagePath,
+            string alphaPath,
+            RicochetShotComponent component
+        );
     }
 }

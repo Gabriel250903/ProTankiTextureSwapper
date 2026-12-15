@@ -98,6 +98,64 @@ namespace TextureSwapper.Core.Models
             }
         }
 
+        private string _banScope = string.Empty;
+
+        [JsonPropertyName("ban_scope")]
+        public string BanScope
+        {
+            get => _banScope;
+            set
+            {
+                if (_banScope != value)
+                {
+                    _banScope = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(BanScopeDisplay));
+                }
+            }
+        }
+
+        private string _licenseKeyShort = string.Empty;
+
+        [JsonPropertyName("license_key_short")]
+        public string LicenseKeyShort
+        {
+            get => _licenseKeyShort;
+            set
+            {
+                if (_licenseKeyShort != value)
+                {
+                    _licenseKeyShort = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        private bool _isIpBanned;
+
+        [JsonPropertyName("is_ip_banned")]
+        public bool IsIpBanned
+        {
+            get => _isIpBanned;
+            set
+            {
+                if (_isIpBanned != value)
+                {
+                    _isIpBanned = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public string BanScopeDisplay =>
+            BanScope switch
+            {
+                "license" => "License",
+                "ip" => "IP",
+                "device" => "Device",
+                _ => string.Empty,
+            };
+
         private string _banReason = string.Empty;
 
         [JsonPropertyName("ban_reason")]

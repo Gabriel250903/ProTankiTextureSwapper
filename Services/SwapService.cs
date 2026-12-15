@@ -11,6 +11,7 @@ using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Utilities;
+using TextureSwapper.Services.Composers;
 
 namespace TextureSwapper.Services
 {
@@ -22,14 +23,15 @@ namespace TextureSwapper.Services
     ) : ISwapService
     {
         private readonly IPremiumService? _premiumService = premiumService;
-        private readonly IBntArchiveService _bntArchiveService =
-            bntArchiveService ?? new BntArchiveService();
-        private readonly IHtml5CacheService _html5CacheService =
-            html5CacheService
-            ?? new Html5CacheService(bntArchiveService ?? new BntArchiveService());
+        private readonly IBntArchiveService _bntArchiveService = bntArchiveService
+            ?? new BntArchiveService();
+        private readonly IHtml5CacheService _html5CacheService = html5CacheService
+            ?? new Html5CacheService(
+                bntArchiveService ?? new BntArchiveService(),
+                settingsService: settingsService,
+                premiumService: premiumService
+            );
         private readonly ISettingsService? _settingsService = settingsService;
-        private ClientType? _cachedActiveClient;
-        private DateTime _cachedClientCheckedUtc;
         private static readonly HttpClient _assetDownloadHttpClient = new(
             new SocketsHttpHandler
             {
@@ -48,57 +50,10 @@ namespace TextureSwapper.Services
 
         public string DetectCachePath()
         {
-            ClientType clientType = _settingsService?.Load().ActiveClient ?? ClientType.Flash;
-            return DetectCachePath(clientType);
-        }
-
-        public string DetectCachePath(ClientType clientType)
-        {
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            if (clientType == ClientType.Html5)
-            {
-                string html5Path = Path.Combine(appData, Constants.Html5AppDataDir);
-                Log.Debug($"Detecting HTML5 cache path. Suggested: {html5Path}");
-                return Directory.Exists(html5Path) ? html5Path : string.Empty;
-            }
-
-            string fullPath = Path.Combine(
-                appData,
-                Constants.StandaloneLoaderDir,
-                Constants.LocalStoreDir,
-                Constants.CacheDirName
-            );
-
-            Log.Debug($"Detecting Flash cache path. Suggested: {fullPath}");
-            return Directory.Exists(fullPath) ? fullPath : string.Empty;
-        }
-
-        public bool IsHtml5CachePath(string cachePath)
-        {
-            if (_html5CacheService.TryResolveHtml5Paths(cachePath, out _, out _))
-            {
-                return true;
-            }
-
-            if (_settingsService != null)
-            {
-                DateTime now = DateTime.UtcNow;
-                if (
-                    !_cachedActiveClient.HasValue
-                    || (now - _cachedClientCheckedUtc).TotalSeconds > 2
-                )
-                {
-                    _cachedActiveClient = _settingsService.Load().ActiveClient;
-                    _cachedClientCheckedUtc = now;
-                }
-
-                if (_cachedActiveClient == ClientType.Html5)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            string html5Path = Path.Combine(appData, Constants.Html5AppDataDir);
+            Log.Debug($"Detecting HTML5 cache path. Suggested: {html5Path}");
+            return Directory.Exists(html5Path) ? html5Path : string.Empty;
         }
 
         public bool IsTargetCached(string cachePath, string target)
@@ -108,21 +63,15 @@ namespace TextureSwapper.Services
                 return false;
             }
 
-            if (IsHtml5CachePath(cachePath))
-            {
-                return Html5ResourceMapper.TryDecodeBase64Target(
-                        target,
-                        out Html5ResourceTarget? decoded
-                    )
-                    && decoded != null
-                    && _html5CacheService.ResourceExists(cachePath, decoded.ResourceId);
-            }
-
-            string path = FileHelper.GetSafePath(cachePath, target);
-            return File.Exists(path);
+            return Html5ResourceMapper.TryDecodeBase64Target(
+                    target,
+                    out Html5ResourceTarget? decoded
+                )
+                && decoded != null
+                && _html5CacheService.ResourceExists(cachePath, decoded.ResourceId);
         }
 
-        private static bool TryDownloadMissingAsset(string filePath)
+        internal static bool TryDownloadMissingAsset(string filePath)
         {
             try
             {
@@ -186,7 +135,7 @@ namespace TextureSwapper.Services
             }
         }
 
-        private static (string? Path, bool IsEncrypted) ResolveAssetSource(string src)
+        internal static (string? Path, bool IsEncrypted) ResolveAssetSource(string src)
         {
             if (src.EndsWith(".enc", StringComparison.OrdinalIgnoreCase) && File.Exists(src))
             {
@@ -323,7 +272,7 @@ namespace TextureSwapper.Services
             return (null, false);
         }
 
-        private static string ResolveTexturesDirectory(string relativeFolder)
+        internal static string ResolveTexturesDirectory(string relativeFolder)
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string primary = FileHelper.GetSafePath(baseDir, relativeFolder);
@@ -337,7 +286,7 @@ namespace TextureSwapper.Services
             return Directory.Exists(devCandidate) ? devCandidate : primary;
         }
 
-        private static string ResolveFallbackAssetPath(string relativePath)
+        internal static string ResolveFallbackAssetPath(string relativePath)
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string primary = FileHelper.GetSafePath(baseDir, relativePath);
@@ -353,7 +302,7 @@ namespace TextureSwapper.Services
                 : primary;
         }
 
-        private static async Task<byte[]> DecryptAssetToBytesAsync(
+        internal static async Task<byte[]> DecryptAssetToBytesAsync(
             string encryptedFilePath,
             byte[] key,
             CancellationToken ct
@@ -385,153 +334,325 @@ namespace TextureSwapper.Services
             return plaintext;
         }
 
-        private static async Task DecryptAssetAsync(
-            string encryptedFilePath,
-            string destTempPath,
-            byte[] key,
+        internal static long? ResolvePaintPreviewResourceId(SkinModel skin)
+        {
+            if (
+                !skin.SwapPaintGaragePreview
+                || !skin.Category.Equals("Paints", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return null;
+            }
+
+            if (skin.PreviewResourceId is > 0)
+            {
+                return skin.PreviewResourceId;
+            }
+
+            if (
+                !string.IsNullOrEmpty(skin.PreviewTargetUrl)
+                && Html5ResourceMapper.TryDecodeBase64Target(
+                    skin.PreviewTargetUrl,
+                    out Html5ResourceTarget? previewDecoded
+                )
+                && previewDecoded != null
+                && previewDecoded.ResourceId > 0
+            )
+            {
+                return previewDecoded.ResourceId;
+            }
+
+            if (
+                Html5ResourceMapper.TryDecodeBase64Target(
+                    skin.DetailsTarget,
+                    out Html5ResourceTarget? decoded
+                )
+                && decoded != null
+                && decoded.ResourceId > 0
+            )
+            {
+                return decoded.ResourceId + 1;
+            }
+
+            return null;
+        }
+
+        private string[] GetBackupTargets(string cachePath, SkinModel skin)
+        {
+            List<string> targets =
+            [
+                skin.DetailsTarget,
+                skin.LightmapTarget,
+                skin.AlphaTarget,
+                skin.ModelTarget,
+                skin.TracksTarget,
+                skin.ImagesXmlTarget,
+                skin.SecondaryDetailsTarget,
+                skin.SecondaryModelTarget,
+            ];
+
+            long? previewResourceId = ResolvePaintPreviewResourceId(skin);
+            if (!previewResourceId.HasValue)
+            {
+                return [.. targets];
+            }
+
+            if (_html5CacheService.ResourceExists(cachePath, previewResourceId.Value))
+            {
+                targets.Add(
+                    Html5ResourceMapper.EncodeHtml5Target(previewResourceId.Value, "image.jpg")
+                );
+            }
+
+            return [.. targets];
+        }
+
+        private static IEnumerable<string> GetPreviewSourceCandidates(
+            SkinModel skin,
+            string texturesDir
+        )
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            List<string> candidates = [];
+
+            void AddCandidate(string candidatePath)
+            {
+                if (
+                    !string.IsNullOrWhiteSpace(candidatePath)
+                    && !candidates.Contains(candidatePath, StringComparer.OrdinalIgnoreCase)
+                )
+                {
+                    candidates.Add(candidatePath);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(skin.PreviewImage))
+            {
+                string trimmedPreview = skin.PreviewImage.Trim();
+                AddCandidate(FileHelper.GetSafePath(baseDir, trimmedPreview));
+
+                if (
+                    trimmedPreview.StartsWith("Textures/", StringComparison.OrdinalIgnoreCase)
+                    || trimmedPreview.StartsWith("Textures\\", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    string encRelative = Path.Combine(
+                        "Textures",
+                        "Encrypted",
+                        trimmedPreview["Textures/".Length..]
+                    );
+                    AddCandidate(FileHelper.GetSafePath(baseDir, encRelative));
+                }
+
+                string previewFileName = Path.GetFileName(trimmedPreview);
+                if (!string.IsNullOrEmpty(previewFileName))
+                {
+                    AddCandidate(FileHelper.GetSafePath(texturesDir, previewFileName));
+                }
+            }
+
+            AddCandidate(FileHelper.GetSafePath(texturesDir, $"{skin.Name}_preview.png"));
+            AddCandidate(FileHelper.GetSafePath(texturesDir, $"{skin.Name}_preview.jpg"));
+            AddCandidate(FileHelper.GetSafePath(texturesDir, $"{skin.Name}.png"));
+            AddCandidate(FileHelper.GetSafePath(texturesDir, $"{skin.Name}.jpg"));
+
+            return candidates;
+        }
+
+        private async Task<PaintPreviewPair?> TryBuildPaintPreviewPairAsync(
+            SkinModel skin,
+            string texturesDir,
+            byte[]? targetAlphaJpgBytes,
+            byte[]? assetDecryptionKey,
             CancellationToken ct
         )
         {
-            byte[] plaintext = await DecryptAssetToBytesAsync(encryptedFilePath, key, ct);
-
-            string? dir = Path.GetDirectoryName(destTempPath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                _ = Directory.CreateDirectory(dir);
-            }
-
-            await File.WriteAllBytesAsync(destTempPath, plaintext, ct);
-        }
-
-        private static bool IsFileIdenticalToModSource(
-            string cacheFile,
-            string texturesDir,
-            SkinModel skin
-        )
-        {
             try
             {
-                FileInfo cfi = new(cacheFile);
-                if (!cfi.Exists)
+                string? resolvedPath = null;
+                bool isEncrypted = false;
+
+                foreach (string candidate in GetPreviewSourceCandidates(skin, texturesDir))
                 {
-                    return false;
+                    (string? foundPath, bool enc) = ResolveAssetSource(candidate);
+                    if (!string.IsNullOrEmpty(foundPath))
+                    {
+                        resolvedPath = foundPath;
+                        isEncrypted = enc;
+                        break;
+                    }
                 }
 
-                string[] candidates = skin.Category.Equals(
-                    "Paints",
-                    StringComparison.OrdinalIgnoreCase
-                )
-                    ? [$"{skin.Name}.png", $"{skin.Name}.jpg", $"{skin.Name}.jpeg"]
-                    :
-                    [
-                        "details.jpg",
-                        "details.png",
-                        "details.jpeg",
-                        "lightmap.jpg",
-                        "lightmap.png",
-                        "alpha.jpg",
-                        "alpha.png",
-                        "para.jpg",
-                        "para.png",
-                        "tracks.jpg",
-                        "tracks.png",
-                        "object.3ds",
-                    ];
-
-                if (
-                    Directory.Exists(texturesDir)
-                    && DirectoryContainsMatch(
-                        cfi,
-                        texturesDir,
-                        candidates,
-                        SearchOption.TopDirectoryOnly
-                    )
-                )
+                if (string.IsNullOrEmpty(resolvedPath))
                 {
-                    return true;
+                    Log.Warning(
+                        "Skipping Garage preview swap for {SkinName}: no local preview image or texture found.",
+                        skin.Name
+                    );
+                    return null;
                 }
 
-                string? parentDir = Directory.GetParent(texturesDir)?.FullName;
-                if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir))
+                byte[] sourceBytes;
+                if (isEncrypted)
                 {
+                    byte[]? key = assetDecryptionKey;
                     if (
-                        DirectoryContainsMatch(
-                            cfi,
-                            parentDir,
-                            candidates,
-                            SearchOption.AllDirectories
-                        )
+                        key == null
+                        && IntegrityChecker.ValidateAssemblyIntegrity()
+                        && _premiumService != null
                     )
                     {
-                        return true;
+                        key = await _premiumService.GetAssetDecryptionKeyAsync();
                     }
 
-                    string? grandParentDir = Directory.GetParent(parentDir)?.FullName;
-                    if (
-                        !string.IsNullOrEmpty(grandParentDir)
-                        && Directory.Exists(grandParentDir)
-                        && grandParentDir.Contains("Textures", StringComparison.OrdinalIgnoreCase)
-                    )
+                    if (key == null || key.Length != 32)
                     {
-                        if (
-                            DirectoryContainsMatch(
-                                cfi,
-                                grandParentDir,
-                                candidates,
-                                SearchOption.AllDirectories
-                            )
-                        )
-                        {
-                            return true;
-                        }
+                        Log.Warning(
+                            "Skipping Garage preview swap for {SkinName}: decryption key unavailable for encrypted preview asset.",
+                            skin.Name
+                        );
+                        return null;
                     }
+
+                    sourceBytes = await DecryptAssetToBytesAsync(resolvedPath, key, ct);
                 }
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Error checking file hash for original backup safety.");
-            }
-            return false;
-        }
-
-        private static bool DirectoryContainsMatch(
-            FileInfo cfi,
-            string searchDir,
-            string[] candidateNames,
-            SearchOption searchOption
-        )
-        {
-            try
-            {
-                byte[]? cacheHash = null;
-                foreach (string candidate in candidateNames)
+                else
                 {
-                    foreach (
-                        string file in Directory.EnumerateFiles(searchDir, candidate, searchOption)
-                    )
-                    {
-                        FileInfo mfi = new(file);
-                        if (cfi.Length == mfi.Length)
-                        {
-                            cacheHash ??= SHA256.HashData(File.ReadAllBytes(cfi.FullName));
-                            byte[] modHash = SHA256.HashData(File.ReadAllBytes(file));
-                            if (cacheHash.AsSpan().SequenceEqual(modHash))
-                            {
-                                return true;
-                            }
-                        }
-                    }
+                    sourceBytes = await File.ReadAllBytesAsync(resolvedPath, ct);
                 }
+
+                return PaintPreviewComposer.BuildStaticPreviewPair(
+                    sourceBytes,
+                    targetAlphaJpgBytes
+                );
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
                 Log.Warning(
                     ex,
-                    "Error scanning directory {Dir} for matching mod files.",
-                    searchDir
+                    "Non-fatal error composing Garage preview for {SkinName}; 3D paint swap will continue.",
+                    skin.Name
+                );
+                return null;
+            }
+        }
+
+        private async Task TryApplyHtml5PaintPreviewAsync(
+            string cachePath,
+            SkinModel skin,
+            string texturesDir,
+            long previewResourceId,
+            byte[]? assetDecryptionKey,
+            CancellationToken ct
+        )
+        {
+            if (!_html5CacheService.ResourceExists(cachePath, previewResourceId))
+            {
+                Log.Information(
+                    "HTML5 Garage preview resource {PreviewResourceId} for {SkinName} is not cached yet; skipping preview swap.",
+                    previewResourceId,
+                    skin.Name
+                );
+                return;
+            }
+
+            try
+            {
+                string originalsDir = FileHelper.GetSafePath(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    Path.Combine(Constants.BackupsDir, "Html5", Constants.OriginalsDir)
+                );
+                string origBntPath = Path.Combine(originalsDir, $"{previewResourceId}.bnt");
+                byte[]? baseBnt = File.Exists(origBntPath)
+                    ? await File.ReadAllBytesAsync(origBntPath, ct)
+                    : _html5CacheService.ReadRawBntBytes(cachePath, previewResourceId);
+
+                if (baseBnt == null || baseBnt.Length == 0)
+                {
+                    Log.Warning(
+                        "Failed to read HTML5 Garage preview 1BNT resource {PreviewResourceId} for {SkinName}; skipping preview swap.",
+                        previewResourceId,
+                        skin.Name
+                    );
+                    return;
+                }
+
+                List<TaraEntry> entries = _bntArchiveService.Unpack(baseBnt);
+                byte[]? existingAlphaBytes = entries
+                    .FirstOrDefault(e =>
+                        e.FileName.Equals("alpha.jpg", StringComparison.OrdinalIgnoreCase)
+                    )
+                    ?.Data;
+
+                PaintPreviewPair? pair = await TryBuildPaintPreviewPairAsync(
+                    skin,
+                    texturesDir,
+                    existingAlphaBytes,
+                    assetDecryptionKey,
+                    ct
+                );
+                if (pair == null)
+                {
+                    return;
+                }
+
+                UpsertTaraEntry(entries, "image.jpg", pair.ImageJpgBytes);
+                UpsertTaraEntry(entries, "alpha.jpg", pair.AlphaJpgBytes);
+
+                if (!_html5CacheService.WriteResourceEntries(cachePath, previewResourceId, entries))
+                {
+                    Log.Warning(
+                        "Failed to write HTML5 Garage preview resource {PreviewResourceId} for {SkinName}.",
+                        previewResourceId,
+                        skin.Name
+                    );
+                    return;
+                }
+
+                Log.Information(
+                    "Swapped HTML5 Garage preview resource {PreviewResourceId} ({Width}x{Height}) for {SkinName}.",
+                    previewResourceId,
+                    pair.Width,
+                    pair.Height,
+                    skin.Name
                 );
             }
-            return false;
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(
+                    ex,
+                    "Non-fatal error applying HTML5 Garage preview resource {PreviewResourceId} for {SkinName}.",
+                    previewResourceId,
+                    skin.Name
+                );
+            }
+        }
+
+        internal static void UpsertTaraEntry(
+            List<TaraEntry> entries,
+            string fileName,
+            byte[] payload
+        )
+        {
+            TaraEntry? existing = entries.FirstOrDefault(e =>
+                e.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase)
+            );
+            if (existing != null)
+            {
+                existing.Data = payload;
+            }
+            else
+            {
+                entries.Add(new TaraEntry { FileName = fileName, Data = payload });
+            }
         }
 
         private void EnsureHtml5OriginalsBackup(string cachePath, IEnumerable<string?> targets)
@@ -663,82 +784,13 @@ namespace TextureSwapper.Services
 
         private void EnsureOriginalsBackup(string cachePath, SkinModel skin)
         {
-            string[] targets =
-            [
-                skin.DetailsTarget,
-                skin.LightmapTarget,
-                skin.AlphaTarget,
-                skin.ModelTarget,
-                skin.TracksTarget,
-                skin.ImagesXmlTarget,
-                skin.SecondaryDetailsTarget,
-                skin.SecondaryModelTarget,
-            ];
-
-            if (IsHtml5CachePath(cachePath))
-            {
-                EnsureHtml5OriginalsBackup(cachePath, targets);
-                return;
-            }
-
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string originalsDir = FileHelper.GetSafePath(
-                baseDir,
-                Path.Combine(Constants.BackupsDir, Constants.OriginalsDir)
-            );
-            _ = Directory.CreateDirectory(originalsDir);
-
-            string texturesDir = FileHelper.GetSafePath(
-                AppDomain.CurrentDomain.BaseDirectory,
-                skin.EffectiveSourceFolder
-            );
-
-            foreach (string target in targets)
-            {
-                if (string.IsNullOrEmpty(target))
-                {
-                    continue;
-                }
-
-                string sourceFile = FileHelper.GetSafePath(cachePath, target);
-                string backupFile = FileHelper.GetSafePath(originalsDir, target);
-
-                if (File.Exists(sourceFile) && !File.Exists(backupFile))
-                {
-                    if (IsFileIdenticalToModSource(sourceFile, texturesDir, skin))
-                    {
-                        Log.Warning(
-                            $"Skipping original backup for {target} because cache file matches a modded texture."
-                        );
-                        continue;
-                    }
-
-                    Log.Information(
-                        $"First time seeing {target}. Saving original version to {originalsDir}"
-                    );
-                    string? destDir = Path.GetDirectoryName(backupFile);
-                    if (!string.IsNullOrEmpty(destDir))
-                    {
-                        _ = Directory.CreateDirectory(destDir);
-                    }
-                    File.Copy(sourceFile, backupFile);
-                }
-            }
+            string[] targets = GetBackupTargets(cachePath, skin);
+            EnsureHtml5OriginalsBackup(cachePath, targets);
         }
 
         public string SelectiveBackup(string cachePath, SkinModel skin)
         {
-            string[] targets =
-            [
-                skin.DetailsTarget,
-                skin.LightmapTarget,
-                skin.AlphaTarget,
-                skin.ModelTarget,
-                skin.TracksTarget,
-                skin.ImagesXmlTarget,
-                skin.SecondaryDetailsTarget,
-                skin.SecondaryModelTarget,
-            ];
+            string[] targets = GetBackupTargets(cachePath, skin);
 
             string rawBackupPrefix =
                 !string.IsNullOrEmpty(skin.TargetTier)
@@ -747,74 +799,7 @@ namespace TextureSwapper.Services
                     : skin.Name;
             string backupPrefix = SanitizeFileNamePart(rawBackupPrefix);
 
-            if (IsHtml5CachePath(cachePath))
-            {
-                return SelectiveHtml5Backup(cachePath, backupPrefix, targets);
-            }
-
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string timestamp = $"{DateTime.UtcNow:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}"[..24];
-            string backupZipPath = FileHelper.GetSafePath(
-                baseDir,
-                Path.Combine(Constants.BackupsDir, $"{backupPrefix}_{timestamp}.zip")
-            );
-
-            try
-            {
-                Log.Information(
-                    $"Creating selective compressed backup for {skin.Name} at {backupZipPath}"
-                );
-
-                string? dir = Path.GetDirectoryName(backupZipPath);
-                if (dir != null)
-                {
-                    _ = Directory.CreateDirectory(dir);
-                }
-
-                string originalsDir = FileHelper.GetSafePath(
-                    baseDir,
-                    Path.Combine(Constants.BackupsDir, Constants.OriginalsDir)
-                );
-
-                string texturesDir = FileHelper.GetSafePath(baseDir, skin.EffectiveSourceFolder);
-
-                using ZipArchive archive = ZipFile.Open(backupZipPath, ZipArchiveMode.Create);
-                foreach (string target in targets)
-                {
-                    if (string.IsNullOrEmpty(target))
-                    {
-                        continue;
-                    }
-
-                    string originalBackupFile = FileHelper.GetSafePath(originalsDir, target);
-                    if (File.Exists(originalBackupFile))
-                    {
-                        _ = archive.CreateEntryFromFile(originalBackupFile, target);
-                        continue;
-                    }
-
-                    string sourceFile = FileHelper.GetSafePath(cachePath, target);
-                    if (File.Exists(sourceFile))
-                    {
-                        if (IsFileIdenticalToModSource(sourceFile, texturesDir, skin))
-                        {
-                            Log.Warning(
-                                $"Excluding {target} from backup zip because the cache file is a modded texture and no original backup exists."
-                            );
-                            continue;
-                        }
-
-                        _ = archive.CreateEntryFromFile(sourceFile, target);
-                    }
-                }
-
-                return backupZipPath;
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, $"Failed to create selective backup for {skin.Name}. Aborting swap.");
-                throw;
-            }
+            return SelectiveHtml5Backup(cachePath, backupPrefix, targets);
         }
 
         private async Task<string?> SwapHtml5SkinAsync(
@@ -1152,6 +1137,19 @@ namespace TextureSwapper.Services
                     }
                 }
 
+                long? previewResourceId = ResolvePaintPreviewResourceId(skin);
+                if (previewResourceId.HasValue)
+                {
+                    await TryApplyHtml5PaintPreviewAsync(
+                        cachePath,
+                        skin,
+                        texturesDir,
+                        previewResourceId.Value,
+                        assetDecryptionKey,
+                        ct
+                    );
+                }
+
                 if (
                     skin.Category.Equals("Paints", StringComparison.OrdinalIgnoreCase)
                     && (
@@ -1167,6 +1165,8 @@ namespace TextureSwapper.Services
                         );
                     }
                 }
+
+                SyncOtherPlayerVisualFiltersIfEnabled(cachePath);
 
                 Log.Information("HTML5 Skin {SkinName} swapped atomically.", skin.Name);
                 return null;
@@ -1219,382 +1219,7 @@ namespace TextureSwapper.Services
                 return "Cache files are currently locked by another process. Please close ProTanki and any browser/tools using the cache.";
             }
 
-            if (IsHtml5CachePath(cachePath))
-            {
-                return await SwapHtml5SkinAsync(cachePath, skin, inGamePaintName, ct);
-            }
-
-            bool hasExtensionFiles = false;
-            List<string> missingTargets = [];
-            if (skin.Category.Equals("Paints", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!string.IsNullOrEmpty(skin.DetailsTarget))
-                {
-                    string path = FileHelper.GetSafePath(cachePath, skin.DetailsTarget);
-                    if (!File.Exists(path))
-                    {
-                        missingTargets.Add(skin.DetailsTarget);
-                        if (FileHelper.HasFileWithExtension(cachePath, skin.DetailsTarget))
-                        {
-                            hasExtensionFiles = true;
-                        }
-                    }
-                }
-            }
-            else
-            {
-                string[] requiredTargets =
-                [
-                    skin.DetailsTarget,
-                    skin.LightmapTarget,
-                    skin.AlphaTarget,
-                    skin.ModelTarget,
-                    skin.SecondaryDetailsTarget,
-                    skin.SecondaryModelTarget,
-                ];
-                foreach (string target in requiredTargets)
-                {
-                    if (!string.IsNullOrEmpty(target))
-                    {
-                        string path = FileHelper.GetSafePath(cachePath, target);
-                        if (!File.Exists(path))
-                        {
-                            missingTargets.Add(target);
-                            if (FileHelper.HasFileWithExtension(cachePath, target))
-                            {
-                                hasExtensionFiles = true;
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (missingTargets.Count != 0)
-            {
-                if (hasExtensionFiles)
-                {
-                    return "CacheWithExtensions";
-                }
-                Log.Error($"Missing target files in cache for {skin.Name}");
-                return skin.Category.Equals("Paints", StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrEmpty(inGamePaintName)
-                        ? $"Paint:{inGamePaintName}"
-                    : skin.Category.Equals("Supplies", StringComparison.OrdinalIgnoreCase)
-                        ? "NotCachedSupplies"
-                    : "NotCached";
-            }
-
-            EnsureOriginalsBackup(cachePath, skin);
-            string backupZip = SelectiveBackup(cachePath, skin);
-
-            List<(string Source, string Target)> copyOperations = [];
-            string texturesDir = FileHelper.GetSafePath(
-                AppDomain.CurrentDomain.BaseDirectory,
-                skin.EffectiveSourceFolder
-            );
-
-            if (skin.Category.Equals("Paints", StringComparison.OrdinalIgnoreCase))
-            {
-                string paintFile = $"{skin.Name}.png";
-                if (!string.IsNullOrEmpty(skin.PreviewImage))
-                {
-                    string prevExt = Path.GetExtension(skin.PreviewImage);
-                    if (
-                        !string.IsNullOrEmpty(prevExt)
-                        && !prevExt.Contains("preview", StringComparison.OrdinalIgnoreCase)
-                    )
-                    {
-                        paintFile = $"{skin.Name}{prevExt}";
-                    }
-                }
-
-                if (
-                    !File.Exists(FileHelper.GetSafePath(texturesDir, paintFile))
-                    && File.Exists(FileHelper.GetSafePath(texturesDir, $"{skin.Name}.jpg"))
-                )
-                {
-                    paintFile = $"{skin.Name}.jpg";
-                }
-
-                copyOperations.Add(
-                    (
-                        FileHelper.GetSafePath(texturesDir, paintFile),
-                        FileHelper.GetSafePath(cachePath, skin.DetailsTarget)
-                    )
-                );
-            }
-            else
-            {
-                string detailsFile = "details.jpg";
-                if (
-                    skin.Category.Equals("Spawners", StringComparison.OrdinalIgnoreCase)
-                    && skin.Name.Contains("Parachute", StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    detailsFile = "para.jpg";
-                }
-
-                copyOperations.Add(
-                    (
-                        FileHelper.GetSafePath(texturesDir, detailsFile),
-                        FileHelper.GetSafePath(cachePath, skin.DetailsTarget)
-                    )
-                );
-                copyOperations.Add(
-                    (
-                        FileHelper.GetSafePath(texturesDir, "lightmap.jpg"),
-                        FileHelper.GetSafePath(cachePath, skin.LightmapTarget)
-                    )
-                );
-                copyOperations.Add(
-                    (
-                        FileHelper.GetSafePath(texturesDir, "alpha.jpg"),
-                        FileHelper.GetSafePath(cachePath, skin.AlphaTarget)
-                    )
-                );
-                if (!string.IsNullOrEmpty(skin.ModelTarget))
-                {
-                    copyOperations.Add(
-                        (
-                            FileHelper.GetSafePath(texturesDir, "object.3ds"),
-                            FileHelper.GetSafePath(cachePath, skin.ModelTarget)
-                        )
-                    );
-                }
-                if (!string.IsNullOrEmpty(skin.TracksTarget))
-                {
-                    copyOperations.Add(
-                        (
-                            FileHelper.GetSafePath(texturesDir, "tracks.jpg"),
-                            FileHelper.GetSafePath(cachePath, skin.TracksTarget)
-                        )
-                    );
-                }
-                if (!string.IsNullOrEmpty(skin.ImagesXmlTarget))
-                {
-                    copyOperations.Add(
-                        (
-                            FileHelper.GetSafePath(texturesDir, "images.xml"),
-                            FileHelper.GetSafePath(cachePath, skin.ImagesXmlTarget)
-                        )
-                    );
-                }
-                if (!string.IsNullOrEmpty(skin.SecondaryDetailsTarget))
-                {
-                    copyOperations.Add(
-                        (
-                            FileHelper.GetSafePath(texturesDir, "details.jpg"),
-                            FileHelper.GetSafePath(cachePath, skin.SecondaryDetailsTarget)
-                        )
-                    );
-                }
-                if (!string.IsNullOrEmpty(skin.SecondaryModelTarget))
-                {
-                    copyOperations.Add(
-                        (
-                            FileHelper.GetSafePath(texturesDir, "object.3ds"),
-                            FileHelper.GetSafePath(cachePath, skin.SecondaryModelTarget)
-                        )
-                    );
-                }
-            }
-
-            foreach ((_, string Target) in copyOperations)
-            {
-                if (FileHelper.IsFileLocked(Target))
-                {
-                    return $"Cannot swap textures: target file '{Path.GetFileName(Target)}' is locked by another process.";
-                }
-            }
-
-            List<(string Source, string Target, bool IsEncrypted)> resolvedOperations = [];
-            List<string> missingRequired = [];
-            bool hasEncryptedAssets = false;
-
-            foreach ((string src, string dst) in copyOperations)
-            {
-                string fileName = Path.GetFileName(src);
-                bool isOptional =
-                    fileName.Equals("alpha.jpg", StringComparison.OrdinalIgnoreCase)
-                    || fileName.Equals("images.xml", StringComparison.OrdinalIgnoreCase);
-
-                (string? resolvedPath, bool isEncrypted) = ResolveAssetSource(src);
-                if (resolvedPath != null)
-                {
-                    resolvedOperations.Add((resolvedPath, dst, isEncrypted));
-                    if (isEncrypted)
-                    {
-                        hasEncryptedAssets = true;
-                    }
-                }
-                else if (!isOptional)
-                {
-                    missingRequired.Add(fileName);
-                }
-            }
-
-            if (missingRequired.Count > 0)
-            {
-                return $"Failed to apply skin '{skin.Name}': missing required texture file(s): {string.Join(", ", missingRequired.Distinct(StringComparer.OrdinalIgnoreCase))}.";
-            }
-
-            if (resolvedOperations.Count == 0)
-            {
-                Log.Error(
-                    $"No source texture files found locally for skin {skin.Category} {skin.Name} in {texturesDir}"
-                );
-                return $"Failed to apply skin: texture files for '{skin.Name}' were not found locally.";
-            }
-
-            byte[]? assetDecryptionKey = null;
-            if (hasEncryptedAssets)
-            {
-                if (!IntegrityChecker.ValidateAssemblyIntegrity())
-                {
-                    return "Application integrity verification failed. Cannot decrypt premium assets.";
-                }
-
-                if (_premiumService == null)
-                {
-                    return "Premium service is unavailable. Cannot decrypt premium assets.";
-                }
-
-                assetDecryptionKey = await _premiumService.GetAssetDecryptionKeyAsync();
-                if (assetDecryptionKey == null || assetDecryptionKey.Length != 32)
-                {
-                    return "An active Premium license is required to decrypt and swap this item.";
-                }
-            }
-
-            List<string> writtenTempFiles = [];
-            try
-            {
-                foreach ((string? src, string? dst, bool isEncrypted) in resolvedOperations)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    if (string.IsNullOrEmpty(src) || !File.Exists(src))
-                    {
-                        continue;
-                    }
-
-                    string tempTarget = dst + $".tmp_{Guid.NewGuid():N}";
-                    if (isEncrypted && assetDecryptionKey != null)
-                    {
-                        await DecryptAssetAsync(src, tempTarget, assetDecryptionKey, ct);
-                    }
-                    else
-                    {
-                        await FileHelper.CopyWithRetryAsync(
-                            src,
-                            tempTarget,
-                            maxRetries: 3,
-                            delayMs: 150,
-                            ct: ct
-                        );
-                    }
-                    writtenTempFiles.Add(tempTarget);
-                }
-
-                for (int i = 0; i < resolvedOperations.Count; i++)
-                {
-                    if (i >= writtenTempFiles.Count)
-                    {
-                        break;
-                    }
-
-                    string tempTarget = writtenTempFiles[i];
-                    string finalTarget = resolvedOperations[i].Target;
-
-                    File.Move(tempTarget, finalTarget, overwrite: true);
-                }
-
-                Log.Information("Skin {SkinName} swapped atomically.", skin.Name);
-                return null;
-            }
-            catch (CryptographicException cryptEx)
-            {
-                Log.Error(
-                    cryptEx,
-                    "Cryptographic failure while decrypting asset for {SkinName}. Triggering rollback.",
-                    skin.Name
-                );
-
-                foreach (string tmp in writtenTempFiles)
-                {
-                    try
-                    {
-                        if (File.Exists(tmp))
-                        {
-                            File.Delete(tmp);
-                        }
-                    }
-                    catch
-                    {
-                        Log.Error("Failed to delete temporary file: {TempFile}", tmp);
-                    }
-                }
-
-                bool rolledBack = false;
-                try
-                {
-                    rolledBack = RestoreFromBackup(cachePath, backupZip);
-                }
-                catch (Exception rbEx)
-                {
-                    Log.Error(rbEx, "Rollback failed after decryption error.");
-                }
-
-                return rolledBack
-                    ? $"Failed to decrypt premium asset: {cryptEx.Message}"
-                    : $"Failed to decrypt premium asset and rollback was incomplete (backup: {backupZip}): {cryptEx.Message}";
-            }
-            catch (Exception ex)
-            {
-                Log.Error(
-                    ex,
-                    "Skin swap failed mid-operation. Triggering emergency rollback from {BackupZip}",
-                    backupZip
-                );
-
-                foreach (string tmp in writtenTempFiles)
-                {
-                    try
-                    {
-                        if (File.Exists(tmp))
-                        {
-                            File.Delete(tmp);
-                        }
-                    }
-                    catch { }
-                }
-
-                bool rolledBack = false;
-                try
-                {
-                    rolledBack = RestoreFromBackup(cachePath, backupZip);
-                    if (rolledBack)
-                    {
-                        Log.Information(
-                            "Rollback completed successfully. Game files restored to pre-swap state."
-                        );
-                    }
-                    else
-                    {
-                        Log.Error("Rollback from {BackupZip} was incomplete.", backupZip);
-                    }
-                }
-                catch (Exception rollbackEx)
-                {
-                    Log.Fatal(
-                        rollbackEx,
-                        "CRITICAL: Automated rollback failed after failed skin swap!"
-                    );
-                }
-
-                return rolledBack
-                    ? $"Swap failed and was rolled back: {ex.Message}"
-                    : $"Swap failed and rollback was incomplete (backup: {backupZip}): {ex.Message}";
-            }
+            return await SwapHtml5SkinAsync(cachePath, skin, inGamePaintName, ct);
         }
 
         public string? Swap(
@@ -1639,18 +1264,13 @@ namespace TextureSwapper.Services
             List<string> notCachedSupplies = [];
             List<string> otherFailures = [];
 
-            bool anyCacheWithExtensions = false;
             foreach (SkinModel skin in skinsList)
             {
                 ct.ThrowIfCancellationRequested();
                 string? result = await SwapAsync(cachePath, skin, inGamePaintName, ct);
                 if (result != null)
                 {
-                    if (result == "CacheWithExtensions")
-                    {
-                        anyCacheWithExtensions = true;
-                    }
-                    else if (result == "NotCached")
+                    if (result == "NotCached")
                     {
                         string label =
                             !string.IsNullOrEmpty(skin.TargetTier)
@@ -1685,35 +1305,26 @@ namespace TextureSwapper.Services
                 .. notCachedPaints.Select(p => $"Paint '{p}'"),
             ];
 
-            if (anyCacheWithExtensions)
+            if (itemsToEquip.Count != 0)
             {
+                string list = string.Join("\n", itemsToEquip.Select(item => $"- {item}"));
                 errorMessages.Add(
-                    "The cache files seem to have extensions added to them (e.g. .png, .jpg). Please rename them back to plain files without extensions (e.g. by running 'ren *.png *' inside the cache folder) so the app can recognize and swap them."
+                    $"Please open ProTanki and equip the following item(s) first to cache them:\n{list}"
                 );
             }
-            else
+
+            if (notCachedSupplies.Count != 0)
             {
-                if (itemsToEquip.Count != 0)
-                {
-                    string list = string.Join("\n", itemsToEquip.Select(item => $"- {item}"));
-                    errorMessages.Add(
-                        $"Please open ProTanki and equip the following item(s) first to cache them:\n{list}"
-                    );
-                }
+                string list = string.Join("\n", notCachedSupplies.Select(item => $"- {item}"));
+                errorMessages.Add(
+                    $"Please collect the following box(es) or supply(ies) in-game first to cache them:\n{list}"
+                );
+            }
 
-                if (notCachedSupplies.Count != 0)
-                {
-                    string list = string.Join("\n", notCachedSupplies.Select(item => $"- {item}"));
-                    errorMessages.Add(
-                        $"Please collect the following box(es) or supply(ies) in-game first to cache them:\n{list}"
-                    );
-                }
-
-                if (otherFailures.Count != 0)
-                {
-                    string list = string.Join("\n", otherFailures.Select(f => $"- {f}"));
-                    errorMessages.Add($"The following skin(s) failed to swap:\n{list}");
-                }
+            if (otherFailures.Count != 0)
+            {
+                string list = string.Join("\n", otherFailures.Select(f => $"- {f}"));
+                errorMessages.Add($"The following skin(s) failed to swap:\n{list}");
             }
 
             if (errorMessages.Count != 0)
@@ -1745,48 +1356,42 @@ namespace TextureSwapper.Services
                 return false;
             }
 
-            if (IsHtml5CachePath(cachePath))
-            {
-                string originalsRoot = Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    Constants.BackupsDir,
-                    "Html5",
-                    Constants.OriginalsDir
-                );
-                string originalsCacheDataDir = Path.Combine(originalsRoot, "Cache_Data");
-                bool hasJsBackup =
-                    Directory.Exists(originalsCacheDataDir)
-                    && Directory.EnumerateFiles(originalsCacheDataDir, "f_*").Any();
-                bool hasBntBackup =
-                    Directory.Exists(originalsRoot)
-                    && Directory
-                        .EnumerateFiles(originalsRoot, "*.bnt", SearchOption.TopDirectoryOnly)
-                        .Any();
-
-                AppSettings? settings = ResolveSettingsService()?.Load();
-                bool hadShotLightOverrides = settings?.ActiveHtml5ShotLighting.Count > 0;
-                if (settings != null && hadShotLightOverrides)
-                {
-                    settings.ActiveHtml5ShotLighting.Clear();
-                    ResolveSettingsService()?.Save(settings);
-                }
-
-                bool jsRestored =
-                    !hasJsBackup || _html5CacheService.RestoreAnimatedPaintEngine(cachePath);
-                bool bntRestored = !hasBntBackup || RestoreFromBackup(cachePath, originalsRoot);
-                _html5CacheService.SyncShotDynamicLighting(cachePath);
-                return (hasJsBackup || hasBntBackup || hadShotLightOverrides)
-                    && jsRestored
-                    && bntRestored;
-            }
-
-            string originalsDir = Path.Combine(
+            string originalsRoot = Path.Combine(
                 AppDomain.CurrentDomain.BaseDirectory,
                 Constants.BackupsDir,
+                "Html5",
                 Constants.OriginalsDir
             );
+            string originalsCacheDataDir = Path.Combine(originalsRoot, "Cache_Data");
+            bool hasJsBackup =
+                Directory.Exists(originalsCacheDataDir)
+                && Directory.EnumerateFiles(originalsCacheDataDir, "f_*").Any();
+            bool hasBntBackup =
+                Directory.Exists(originalsRoot)
+                && Directory
+                    .EnumerateFiles(originalsRoot, "*.bnt", SearchOption.TopDirectoryOnly)
+                    .Any();
 
-            return RestoreFromBackup(cachePath, originalsDir);
+            AppSettings? settings = ResolveSettingsService()?.Load();
+            bool hadShotLightOverrides = settings?.ActiveHtml5ShotLighting.Count > 0;
+            if (settings != null && hadShotLightOverrides)
+            {
+                settings.ActiveHtml5ShotLighting.Clear();
+                ResolveSettingsService()?.Save(settings);
+            }
+
+            bool jsRestored =
+                !hasJsBackup || _html5CacheService.RestoreAnimatedPaintEngine(cachePath);
+            bool bntRestored = !hasBntBackup || RestoreFromBackup(cachePath, originalsRoot);
+            (
+                App.ServiceProvider?.GetService(typeof(PackSwapperService))
+                as PackSwapperService
+            )?.ClearLiveSwapsState();
+            _html5CacheService.SyncShotDynamicLighting(cachePath);
+            _html5CacheService.SyncOtherPlayerVisualFilters(cachePath);
+            return (hasJsBackup || hasBntBackup || hadShotLightOverrides)
+                && jsRestored
+                && bntRestored;
         }
 
         public bool RestoreFromBackup(string cachePath, string backupPath)
@@ -1797,230 +1402,136 @@ namespace TextureSwapper.Services
                 return false;
             }
 
-            if (IsHtml5CachePath(cachePath))
-            {
-                if (Directory.Exists(backupPath))
-                {
-                    List<string> bntFiles =
-                    [
-                        .. Directory.EnumerateFiles(
-                            backupPath,
-                            "*.bnt",
-                            SearchOption.AllDirectories
-                        ),
-                    ];
-                    if (bntFiles.Count == 0)
-                    {
-                        Log.Warning(
-                            $"HTML5 restore skipped: Backup directory {backupPath} has no .bnt files."
-                        );
-                        return false;
-                    }
-
-                    int expectedCount = 0;
-                    int restoreCount = 0;
-                    List<string> failedResources = [];
-                    foreach (string file in bntFiles)
-                    {
-                        string stem = Path.GetFileNameWithoutExtension(file);
-                        if (long.TryParse(stem, out long resId))
-                        {
-                            expectedCount++;
-                            byte[] rawBnt = File.ReadAllBytes(file);
-                            if (_html5CacheService.WriteRawBntBytes(cachePath, resId, rawBnt))
-                            {
-                                restoreCount++;
-                            }
-                            else
-                            {
-                                failedResources.Add(stem);
-                            }
-                        }
-                    }
-
-                    if (
-                        expectedCount == 0
-                        || restoreCount != expectedCount
-                        || failedResources.Count > 0
-                    )
-                    {
-                        Log.Warning(
-                            "HTML5 restore incomplete from {BackupPath}: restored {Restored}/{Expected}. Failed: {Failed}",
-                            backupPath,
-                            restoreCount,
-                            expectedCount,
-                            string.Join(", ", failedResources)
-                        );
-                        return false;
-                    }
-
-                    Log.Information(
-                        $"Successfully restored all {restoreCount} HTML5 resources from directory {backupPath}."
-                    );
-                    string trimmedBackup = Path.TrimEndingDirectorySeparator(backupPath);
-                    if (
-                        string.Equals(
-                            Path.GetFileName(trimmedBackup),
-                            Constants.OriginalsDir,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    )
-                    {
-                        ClearAllHtml5ShotLighting(cachePath);
-                    }
-                    return true;
-                }
-                else if (
-                    File.Exists(backupPath)
-                    && backupPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    using ZipArchive archive = ZipFile.OpenRead(backupPath);
-                    int expectedCount = 0;
-                    int restoreCount = 0;
-                    List<string> failedResources = [];
-                    HashSet<long> restoredResourceIds = [];
-                    foreach (ZipArchiveEntry entry in archive.Entries)
-                    {
-                        if (!entry.Name.EndsWith(".bnt", StringComparison.OrdinalIgnoreCase))
-                        {
-                            continue;
-                        }
-
-                        string stem = Path.GetFileNameWithoutExtension(entry.Name);
-                        if (long.TryParse(stem, out long resId))
-                        {
-                            expectedCount++;
-                            using Stream s = entry.Open();
-                            using MemoryStream ms = new();
-                            s.CopyTo(ms);
-                            if (_html5CacheService.WriteRawBntBytes(cachePath, resId, ms.ToArray()))
-                            {
-                                restoreCount++;
-                                _ = restoredResourceIds.Add(resId);
-                            }
-                            else
-                            {
-                                failedResources.Add(stem);
-                            }
-                        }
-                    }
-
-                    if (
-                        expectedCount == 0
-                        || restoreCount != expectedCount
-                        || failedResources.Count > 0
-                    )
-                    {
-                        Log.Warning(
-                            "HTML5 zip restore incomplete from {BackupPath}: restored {Restored}/{Expected}. Failed: {Failed}",
-                            backupPath,
-                            restoreCount,
-                            expectedCount,
-                            string.Join(", ", failedResources)
-                        );
-                        return false;
-                    }
-
-                    Log.Information(
-                        $"Successfully restored all {restoreCount} HTML5 resources from zip backup {backupPath}."
-                    );
-                    string zipStem = Path.GetFileNameWithoutExtension(backupPath);
-                    ClearHtml5ShotLightingOnZipRestore(cachePath, zipStem, restoredResourceIds);
-                    return true;
-                }
-
-                return false;
-            }
-
-            string safeCachePath = Path.GetFullPath(cachePath);
-            if (!safeCachePath.EndsWith(Path.DirectorySeparatorChar))
-            {
-                safeCachePath += Path.DirectorySeparatorChar;
-            }
-
             if (Directory.Exists(backupPath))
             {
-                IEnumerable<string> allFiles = Directory.EnumerateFiles(
-                    backupPath,
-                    "*",
-                    SearchOption.AllDirectories
-                );
-                if (!allFiles.Any())
+                List<string> bntFiles =
+                [
+                    .. Directory.EnumerateFiles(
+                        backupPath,
+                        "*.bnt",
+                        SearchOption.AllDirectories
+                    ),
+                ];
+                if (bntFiles.Count == 0)
                 {
-                    Log.Warning($"Restore skipped: Backup directory {backupPath} is empty.");
+                    Log.Warning(
+                        $"HTML5 restore skipped: Backup directory {backupPath} has no .bnt files."
+                    );
                     return false;
                 }
 
-                try
+                int expectedCount = 0;
+                int restoreCount = 0;
+                List<string> failedResources = [];
+                foreach (string file in bntFiles)
                 {
-                    int restoreCount = 0;
-                    foreach (string file in allFiles)
+                    string stem = Path.GetFileNameWithoutExtension(file);
+                    if (long.TryParse(stem, out long resId))
                     {
-                        string relativePath = Path.GetRelativePath(backupPath, file);
-                        string destFile = FileHelper.GetSafePath(cachePath, relativePath);
-                        string? destDir = Path.GetDirectoryName(destFile);
-                        if (!string.IsNullOrEmpty(destDir))
+                        expectedCount++;
+                        byte[] rawBnt = File.ReadAllBytes(file);
+                        if (_html5CacheService.WriteRawBntBytes(cachePath, resId, rawBnt))
                         {
-                            _ = Directory.CreateDirectory(destDir);
+                            restoreCount++;
                         }
-                        File.Copy(file, destFile, true);
-                        restoreCount++;
+                        else
+                        {
+                            failedResources.Add(stem);
+                        }
                     }
+                }
 
-                    Log.Information(
-                        $"Successfully restored {restoreCount} {(restoreCount == 1 ? "file" : "files")} from directory {backupPath}."
-                    );
-                    return true;
-                }
-                catch (Exception ex)
+                if (
+                    expectedCount == 0
+                    || restoreCount != expectedCount
+                    || failedResources.Count > 0
+                )
                 {
-                    Log.Error(ex, $"Failed to restore textures from directory {backupPath}.");
-                    throw;
+                    Log.Warning(
+                        "HTML5 restore incomplete from {BackupPath}: restored {Restored}/{Expected}. Failed: {Failed}",
+                        backupPath,
+                        restoreCount,
+                        expectedCount,
+                        string.Join(", ", failedResources)
+                    );
+                    return false;
                 }
+
+                Log.Information(
+                    $"Successfully restored all {restoreCount} HTML5 resources from directory {backupPath}."
+                );
+                string trimmedBackup = Path.TrimEndingDirectorySeparator(backupPath);
+                if (
+                    string.Equals(
+                        Path.GetFileName(trimmedBackup),
+                        Constants.OriginalsDir,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    ClearAllHtml5ShotLighting(cachePath);
+                }
+                return true;
             }
             else if (
                 File.Exists(backupPath)
                 && backupPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
             )
             {
-                try
+                using ZipArchive archive = ZipFile.OpenRead(backupPath);
+                int expectedCount = 0;
+                int restoreCount = 0;
+                List<string> failedResources = [];
+                HashSet<long> restoredResourceIds = [];
+                foreach (ZipArchiveEntry entry in archive.Entries)
                 {
-                    using ZipArchive archive = ZipFile.OpenRead(backupPath);
-                    int restoreCount = 0;
-                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    if (!entry.Name.EndsWith(".bnt", StringComparison.OrdinalIgnoreCase))
                     {
-                        string sanitizedEntry = entry.FullName.Replace('\\', '/');
-                        string destFile = Path.GetFullPath(
-                            Path.Combine(safeCachePath, sanitizedEntry)
-                        );
-                        if (!destFile.StartsWith(safeCachePath, StringComparison.OrdinalIgnoreCase))
-                        {
-                            Log.Warning(
-                                "Zip Slip detected in backup archive: {Entry}",
-                                entry.FullName
-                            );
-                            continue;
-                        }
-
-                        string? destDir = Path.GetDirectoryName(destFile);
-                        if (!string.IsNullOrEmpty(destDir))
-                        {
-                            _ = Directory.CreateDirectory(destDir);
-                        }
-                        entry.ExtractToFile(destFile, true);
-                        restoreCount++;
+                        continue;
                     }
-                    Log.Information(
-                        $"Successfully restored {restoreCount} {(restoreCount == 1 ? "file" : "files")} from zip backup {backupPath}."
-                    );
-                    return true;
+
+                    string stem = Path.GetFileNameWithoutExtension(entry.Name);
+                    if (long.TryParse(stem, out long resId))
+                    {
+                        expectedCount++;
+                        using Stream s = entry.Open();
+                        using MemoryStream ms = new();
+                        s.CopyTo(ms);
+                        if (_html5CacheService.WriteRawBntBytes(cachePath, resId, ms.ToArray()))
+                        {
+                            restoreCount++;
+                            _ = restoredResourceIds.Add(resId);
+                        }
+                        else
+                        {
+                            failedResources.Add(stem);
+                        }
+                    }
                 }
-                catch (Exception ex)
+
+                if (
+                    expectedCount == 0
+                    || restoreCount != expectedCount
+                    || failedResources.Count > 0
+                )
                 {
-                    Log.Error(ex, $"Failed to restore textures from zip backup {backupPath}.");
-                    throw;
+                    Log.Warning(
+                        "HTML5 zip restore incomplete from {BackupPath}: restored {Restored}/{Expected}. Failed: {Failed}",
+                        backupPath,
+                        restoreCount,
+                        expectedCount,
+                        string.Join(", ", failedResources)
+                    );
+                    return false;
                 }
+
+                Log.Information(
+                    $"Successfully restored all {restoreCount} HTML5 resources from zip backup {backupPath}."
+                );
+                string zipStem = Path.GetFileNameWithoutExtension(backupPath);
+                ClearHtml5ShotLightingOnZipRestore(cachePath, zipStem, restoredResourceIds);
+                SyncOtherPlayerVisualFiltersIfEnabled(cachePath);
+                return true;
             }
 
             Log.Warning($"Restore skipped: Backup path {backupPath} does not exist.");
@@ -2106,46 +1617,9 @@ namespace TextureSwapper.Services
             }
         }
 
-        private static bool IsKnownFlashCacheDirectory(string cachePath)
-        {
-            try
-            {
-                string fullPath = Path.GetFullPath(cachePath)
-                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                string? root = Path.GetPathRoot(fullPath);
-                if (
-                    string.IsNullOrEmpty(fullPath)
-                    || string.Equals(fullPath, root, StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    return false;
-                }
-
-                string dirName = Path.GetFileName(fullPath);
-                string? parentName = Path.GetFileName(
-                    Path.GetDirectoryName(fullPath) ?? string.Empty
-                );
-
-                return (
-                        dirName.Equals(Constants.CacheDirName, StringComparison.OrdinalIgnoreCase)
-                        && parentName.Equals(
-                            Constants.LocalStoreDir,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    )
-                    || Directory
-                        .EnumerateDirectories(fullPath, "aHR0cDov*", SearchOption.TopDirectoryOnly)
-                        .Any();
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
         public void ClearCache(string cachePath)
         {
-            Log.Information($"Clearing ProTanki cache at {cachePath}...");
+            Log.Information($"Clearing ProTanki HTML5 cache at {cachePath}...");
 
             if (!Directory.Exists(cachePath))
             {
@@ -2160,38 +1634,15 @@ namespace TextureSwapper.Services
             }
 
             if (
-                _html5CacheService.TryResolveHtml5Paths(
+                !_html5CacheService.TryResolveHtml5Paths(
                     cachePath,
                     out string levelDbDir,
                     out string blobDir
                 )
             )
             {
-                try
-                {
-                    _html5CacheService.InvalidateCache();
-                    if (Directory.Exists(levelDbDir))
-                    {
-                        Directory.Delete(levelDbDir, true);
-                    }
-                    if (Directory.Exists(blobDir))
-                    {
-                        Directory.Delete(blobDir, true);
-                    }
-                    Log.Information("Successfully cleared HTML5 IndexedDB cache directories.");
-                    ClearAllHtml5ShotLighting(cachePath);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to clear HTML5 IndexedDB cache directories.");
-                }
-                return;
-            }
-
-            if (!IsKnownFlashCacheDirectory(cachePath))
-            {
                 Log.Warning(
-                    "Refusing to clear unrecognized directory '{CachePath}' that does not match Flash or HTML5 cache signatures.",
+                    "Refusing to clear unrecognized directory '{CachePath}' that does not match HTML5 IndexedDB cache signatures.",
                     cachePath
                 );
                 return;
@@ -2199,230 +1650,43 @@ namespace TextureSwapper.Services
 
             try
             {
-                try
+                _html5CacheService.InvalidateCache();
+                if (Directory.Exists(levelDbDir))
                 {
-                    Directory.Delete(cachePath, true);
-                    _ = Directory.CreateDirectory(cachePath);
-                    Log.Information("Successfully cleared cache directory.");
+                    Directory.Delete(levelDbDir, true);
                 }
-                catch (Exception ex)
+                if (Directory.Exists(blobDir))
                 {
-                    Log.Warning(
-                        $"Failed to clear cache via Directory.Delete ({ex.Message}). Falling back to file-by-file deletion."
-                    );
-                    int fileCount = 0;
-                    IEnumerable<string> files = Directory.EnumerateFiles(
-                        cachePath,
-                        "*",
-                        SearchOption.AllDirectories
-                    );
-                    foreach (string file in files)
-                    {
-                        try
-                        {
-                            File.Delete(file);
-                            fileCount++;
-                        }
-                        catch (Exception fileEx)
-                        {
-                            Log.Warning($"Failed to delete file {file}: {fileEx.Message}");
-                        }
-                    }
-                    Log.Information($"Cleared {fileCount} individual cache files.");
+                    Directory.Delete(blobDir, true);
                 }
+
+                string cacheDataDir = Path.Combine(cachePath, "Cache", "Cache_Data");
+                if (Directory.Exists(cacheDataDir))
+                {
+                    Directory.Delete(cacheDataDir, true);
+                }
+
+                Log.Information("Successfully cleared HTML5 IndexedDB and Cache_Data directories.");
+                ClearAllHtml5ShotLighting(cachePath);
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Failed to clear cache directory.");
+                Log.Error(ex, "Failed to clear HTML5 IndexedDB cache directories.");
             }
-        }
-
-        private static bool IsShotEffectModded(string cacheFile, string texturesDir, string target)
-        {
-            try
-            {
-                FileInfo cfi = new(cacheFile);
-                if (!cfi.Exists)
-                {
-                    return false;
-                }
-
-                string targetFileName = Path.GetFileName(target);
-
-                if (Directory.Exists(texturesDir))
-                {
-                    string modSource = FileHelper.GetSafePath(texturesDir, target);
-                    if (File.Exists(modSource))
-                    {
-                        FileInfo mfi = new(modSource);
-                        if (cfi.Length == mfi.Length)
-                        {
-                            byte[] h1 = SHA256.HashData(File.ReadAllBytes(cacheFile));
-                            byte[] h2 = SHA256.HashData(File.ReadAllBytes(modSource));
-                            if (h1.AsSpan().SequenceEqual(h2))
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                }
-
-                string? parentDir = Directory.GetParent(texturesDir)?.FullName;
-                if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir))
-                {
-                    if (
-                        DirectoryContainsMatch(
-                            cfi,
-                            parentDir,
-                            [targetFileName],
-                            SearchOption.AllDirectories
-                        )
-                    )
-                    {
-                        return true;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Failed to compare shot effect hashes for backup.");
-            }
-            return false;
         }
 
         private void EnsureOriginalsBackup(string cachePath, ShotEffectModel shotEffect)
         {
-            if (IsHtml5CachePath(cachePath))
-            {
-                EnsureHtml5OriginalsBackup(cachePath, shotEffect.Targets);
-                return;
-            }
-
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string originalsDir = FileHelper.GetSafePath(
-                baseDir,
-                Path.Combine(Constants.BackupsDir, Constants.OriginalsDir)
-            );
-            _ = Directory.CreateDirectory(originalsDir);
-
-            string texturesDir = FileHelper.GetSafePath(
-                AppDomain.CurrentDomain.BaseDirectory,
-                shotEffect.SourceFolder
-            );
-
-            foreach (string target in shotEffect.Targets)
-            {
-                if (string.IsNullOrEmpty(target))
-                {
-                    continue;
-                }
-
-                string sourceFile = FileHelper.GetSafePath(cachePath, target);
-                string backupFile = FileHelper.GetSafePath(originalsDir, target);
-
-                if (File.Exists(sourceFile) && !File.Exists(backupFile))
-                {
-                    if (IsShotEffectModded(sourceFile, texturesDir, target))
-                    {
-                        Log.Warning(
-                            $"Skipping original backup for shot effect {target}: already modded."
-                        );
-                        continue;
-                    }
-
-                    Log.Information(
-                        $"First time seeing {target}. Saving original version to {originalsDir}"
-                    );
-                    string? destDir = Path.GetDirectoryName(backupFile);
-                    if (!string.IsNullOrEmpty(destDir))
-                    {
-                        _ = Directory.CreateDirectory(destDir);
-                    }
-                    File.Copy(sourceFile, backupFile);
-                }
-            }
+            EnsureHtml5OriginalsBackup(cachePath, shotEffect.Targets);
         }
 
         public string SelectiveBackup(string cachePath, ShotEffectModel shotEffect)
         {
-            if (IsHtml5CachePath(cachePath))
-            {
-                return SelectiveHtml5Backup(
-                    cachePath,
-                    $"{shotEffect.Turret}_{shotEffect.Name}",
-                    shotEffect.Targets
-                );
-            }
-
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string timestamp = $"{DateTime.UtcNow:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}"[..24];
-            string backupZipPath = FileHelper.GetSafePath(
-                baseDir,
-                Path.Combine(
-                    Constants.BackupsDir,
-                    $"{shotEffect.Turret}_{shotEffect.Name}_{timestamp}.zip"
-                )
+            return SelectiveHtml5Backup(
+                cachePath,
+                $"{shotEffect.Turret}_{shotEffect.Name}",
+                shotEffect.Targets
             );
-
-            try
-            {
-                Log.Information(
-                    $"Creating selective compressed backup for shot effect {shotEffect.Turret} {shotEffect.Name} at {backupZipPath}"
-                );
-
-                string? dir = Path.GetDirectoryName(backupZipPath);
-                if (dir != null)
-                {
-                    _ = Directory.CreateDirectory(dir);
-                }
-
-                string originalsDir = FileHelper.GetSafePath(
-                    baseDir,
-                    Path.Combine(Constants.BackupsDir, Constants.OriginalsDir)
-                );
-
-                string texturesDir = FileHelper.GetSafePath(baseDir, shotEffect.SourceFolder);
-
-                using ZipArchive archive = ZipFile.Open(backupZipPath, ZipArchiveMode.Create);
-                foreach (string target in shotEffect.Targets)
-                {
-                    if (string.IsNullOrEmpty(target))
-                    {
-                        continue;
-                    }
-
-                    string originalBackupFile = FileHelper.GetSafePath(originalsDir, target);
-                    if (File.Exists(originalBackupFile))
-                    {
-                        _ = archive.CreateEntryFromFile(originalBackupFile, target);
-                        continue;
-                    }
-
-                    string sourceFile = FileHelper.GetSafePath(cachePath, target);
-                    if (File.Exists(sourceFile))
-                    {
-                        if (IsShotEffectModded(sourceFile, texturesDir, target))
-                        {
-                            Log.Warning(
-                                $"Excluding shot effect {target} from backup zip because the cache file is a modded texture and no original backup exists."
-                            );
-                            continue;
-                        }
-
-                        _ = archive.CreateEntryFromFile(sourceFile, target);
-                    }
-                }
-
-                return backupZipPath;
-            }
-            catch (Exception ex)
-            {
-                Log.Error(
-                    ex,
-                    $"Failed to create selective backup for shot effect {shotEffect.Name}. Aborting swap."
-                );
-                throw;
-            }
         }
 
         private async Task<string?> SwapHtml5ShotEffectAsync(
@@ -2594,6 +1858,7 @@ namespace TextureSwapper.Services
                 }
 
                 UpdateHtml5ShotLightingOnSwap(cachePath, shotEffect, cachedTargets);
+                SyncOtherPlayerVisualFiltersIfEnabled(cachePath);
 
                 Log.Information(
                     $"HTML5 Shot effect {shotEffect.Turret} {shotEffect.Name} applied successfully."
@@ -2647,242 +1912,7 @@ namespace TextureSwapper.Services
                 return "Cache files are currently locked by another process. Please close ProTanki and any browser/tools using the cache.";
             }
 
-            if (IsHtml5CachePath(cachePath))
-            {
-                return await SwapHtml5ShotEffectAsync(cachePath, shotEffect, ct);
-            }
-
-            bool hasExtensionFiles = false;
-            List<string> missingTargets = [];
-            foreach (string target in shotEffect.Targets)
-            {
-                string path = FileHelper.GetSafePath(cachePath, target);
-                if (!File.Exists(path))
-                {
-                    missingTargets.Add(target);
-                    if (FileHelper.HasFileWithExtension(cachePath, target))
-                    {
-                        hasExtensionFiles = true;
-                    }
-                }
-            }
-
-            if (missingTargets.Count != 0)
-            {
-                if (hasExtensionFiles)
-                {
-                    return "CacheWithExtensions";
-                }
-                Log.Error(
-                    $"Missing target files in cache for shot effect {shotEffect.Turret} {shotEffect.Name}"
-                );
-                return "NotCached";
-            }
-
-            EnsureOriginalsBackup(cachePath, shotEffect);
-            string backupZip = SelectiveBackup(cachePath, shotEffect);
-
-            string texturesDir = FileHelper.GetSafePath(
-                AppDomain.CurrentDomain.BaseDirectory,
-                shotEffect.SourceFolder
-            );
-
-            List<(string Source, string Target)> copyOperations = [];
-            foreach (string target in shotEffect.Targets)
-            {
-                string sourceFilePath = FileHelper.GetSafePath(texturesDir, target);
-                string destFilePath = FileHelper.GetSafePath(cachePath, target);
-                copyOperations.Add((sourceFilePath, destFilePath));
-            }
-
-            foreach ((_, string Target) in copyOperations)
-            {
-                if (FileHelper.IsFileLocked(Target))
-                {
-                    return $"Cannot swap shot effect: target file '{Path.GetFileName(Target)}' is locked by another process.";
-                }
-            }
-
-            List<(string Source, string Target, bool IsEncrypted)> resolvedOperations = [];
-            bool hasEncryptedAssets = false;
-
-            foreach ((string src, string dst) in copyOperations)
-            {
-                (string? resolvedPath, bool isEncrypted) = ResolveAssetSource(src);
-                if (resolvedPath != null)
-                {
-                    resolvedOperations.Add((resolvedPath, dst, isEncrypted));
-                    if (isEncrypted)
-                    {
-                        hasEncryptedAssets = true;
-                    }
-                }
-            }
-
-            if (resolvedOperations.Count == 0)
-            {
-                Log.Error(
-                    $"No source texture files found locally for shot effect {shotEffect.Turret} {shotEffect.Name} in {texturesDir}"
-                );
-                return $"Failed to apply shot effect: texture files for '{shotEffect.Name}' were not found locally.";
-            }
-
-            if (resolvedOperations.Count < copyOperations.Count)
-            {
-                Log.Warning(
-                    $"Only {resolvedOperations.Count} of {copyOperations.Count} files found for shot effect {shotEffect.Turret} {shotEffect.Name}."
-                );
-            }
-
-            byte[]? assetDecryptionKey = null;
-            if (hasEncryptedAssets)
-            {
-                if (!IntegrityChecker.ValidateAssemblyIntegrity())
-                {
-                    return "Application integrity verification failed. Cannot decrypt premium assets.";
-                }
-
-                if (_premiumService == null)
-                {
-                    return "Premium service is unavailable. Cannot decrypt premium assets.";
-                }
-
-                assetDecryptionKey = await _premiumService.GetAssetDecryptionKeyAsync();
-                if (assetDecryptionKey == null || assetDecryptionKey.Length != 32)
-                {
-                    return "An active Premium license is required to decrypt and swap this shot effect.";
-                }
-            }
-
-            List<string> writtenTempFiles = [];
-            try
-            {
-                foreach ((string? src, string? dst, bool isEncrypted) in resolvedOperations)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    if (string.IsNullOrEmpty(src) || !File.Exists(src))
-                    {
-                        Log.Warning($"Source asset file not found locally: {src}");
-                        continue;
-                    }
-
-                    string tempTarget = dst + $".tmp_{Guid.NewGuid():N}";
-                    if (isEncrypted && assetDecryptionKey != null)
-                    {
-                        await DecryptAssetAsync(src, tempTarget, assetDecryptionKey, ct);
-                    }
-                    else
-                    {
-                        await FileHelper.CopyWithRetryAsync(
-                            src,
-                            tempTarget,
-                            maxRetries: 3,
-                            delayMs: 150,
-                            ct: ct
-                        );
-                    }
-                    writtenTempFiles.Add(tempTarget);
-                }
-
-                for (int i = 0; i < resolvedOperations.Count; i++)
-                {
-                    if (i >= writtenTempFiles.Count)
-                    {
-                        break;
-                    }
-
-                    string tempTarget = writtenTempFiles[i];
-                    string finalTarget = resolvedOperations[i].Target;
-
-                    File.Move(tempTarget, finalTarget, overwrite: true);
-                }
-
-                Log.Information(
-                    $"Shot effect {shotEffect.Turret} {shotEffect.Name} applied successfully."
-                );
-                return null;
-            }
-            catch (CryptographicException cryptEx)
-            {
-                Log.Error(
-                    cryptEx,
-                    "Cryptographic failure while decrypting shot effect for {ShotEffect}. Triggering rollback.",
-                    shotEffect.Name
-                );
-
-                foreach (string tmp in writtenTempFiles)
-                {
-                    try
-                    {
-                        if (File.Exists(tmp))
-                        {
-                            File.Delete(tmp);
-                        }
-                    }
-                    catch { }
-                }
-
-                bool rolledBack = false;
-                try
-                {
-                    rolledBack = RestoreFromBackup(cachePath, backupZip);
-                }
-                catch (Exception rbEx)
-                {
-                    Log.Error(rbEx, "Rollback failed after decryption error.");
-                }
-
-                return rolledBack
-                    ? $"Failed to decrypt premium shot effect: {cryptEx.Message}"
-                    : $"Failed to decrypt premium shot effect and rollback was incomplete (backup: {backupZip}): {cryptEx.Message}";
-            }
-            catch (Exception ex)
-            {
-                Log.Error(
-                    ex,
-                    "Shot effect swap failed mid-operation. Triggering emergency rollback from {BackupZip}",
-                    backupZip
-                );
-
-                foreach (string tmp in writtenTempFiles)
-                {
-                    try
-                    {
-                        if (File.Exists(tmp))
-                        {
-                            File.Delete(tmp);
-                        }
-                    }
-                    catch { }
-                }
-
-                bool rolledBack = false;
-                try
-                {
-                    rolledBack = RestoreFromBackup(cachePath, backupZip);
-                    if (rolledBack)
-                    {
-                        Log.Information(
-                            "Rollback completed successfully. Files restored to pre-swap state."
-                        );
-                    }
-                    else
-                    {
-                        Log.Error("Rollback from {BackupZip} was incomplete.", backupZip);
-                    }
-                }
-                catch (Exception rollbackEx)
-                {
-                    Log.Fatal(
-                        rollbackEx,
-                        "CRITICAL: Automated rollback failed after failed shot effect swap!"
-                    );
-                }
-
-                return rolledBack
-                    ? $"Swap failed and was rolled back: {ex.Message}"
-                    : $"Swap failed and rollback was incomplete (backup: {backupZip}): {ex.Message}";
-            }
+            return await SwapHtml5ShotEffectAsync(cachePath, shotEffect, ct);
         }
 
         public string? SwapShotEffect(
@@ -2894,7 +1924,7 @@ namespace TextureSwapper.Services
             return SwapShotEffectAsync(cachePath, shotEffect, ct).GetAwaiter().GetResult();
         }
 
-        private static byte[] EnsureAnimatedPaintMetadataHeader(
+        internal static byte[] EnsureAnimatedPaintMetadataHeader(
             byte[] pngBytes,
             string skinName,
             string texturesDir
@@ -3084,6 +2114,18 @@ namespace TextureSwapper.Services
             {
                 svc.Save(settings);
                 _html5CacheService.SyncShotDynamicLighting(cachePath);
+            }
+        }
+
+        private void SyncOtherPlayerVisualFiltersIfEnabled(string cachePath)
+        {
+            AppSettings? settings = ResolveSettingsService()?.Load();
+            if (
+                settings != null
+                && (settings.HideOtherPlayersSkinsHtml5 || settings.HideOtherPlayersShotEffectsHtml5)
+            )
+            {
+                _html5CacheService.SyncOtherPlayerVisualFilters(cachePath);
             }
         }
 

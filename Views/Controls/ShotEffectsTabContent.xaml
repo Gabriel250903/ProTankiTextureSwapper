@@ -13,6 +13,7 @@
 >
   <UserControl.Resources>
     <helpers:BindingProxy x:Key="DataContextProxy" Data="{Binding}" />
+    <helpers:EqualityConverter x:Key="TurretMatchConverter" />
   </UserControl.Resources>
 
   <Grid Margin="10,0,10,0">
@@ -24,43 +25,123 @@
 
     <Border
       Grid.Row="0"
-      Margin="0,0,0,15"
-      Padding="15"
+      Margin="0,0,0,12"
+      Padding="14,12"
       Background="{DynamicResource ControlFillColorDefaultBrush}"
       BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
       BorderThickness="1"
       CornerRadius="12"
     >
-      <WrapPanel HorizontalAlignment="Stretch" Orientation="Horizontal">
-        <StackPanel Margin="0,0,200,10" VerticalAlignment="Center">
-          <ui:TextBlock
-            FontFamily="{DynamicResource ActiveDisplayFont}"
-            FontSize="24"
-            FontWeight="Bold"
-            Text="{DynamicResource Loc_ShotEffects_Title}"
-          />
-          <ui:TextBlock
-            Margin="0,4,0,0"
-            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-            Text="{DynamicResource Loc_ShotEffects_Desc}"
-            TextWrapping="Wrap"
-          />
-        </StackPanel>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-        <StackPanel Margin="0,0,0,10" VerticalAlignment="Center" Orientation="Horizontal">
-          <ui:TextBlock
-            Margin="0,0,10,0"
-            VerticalAlignment="Center"
-            FontWeight="SemiBold"
-            Text="{DynamicResource Loc_ShotEffects_SelectTurret}"
-          />
-          <ComboBox
-            Width="180"
-            ItemsSource="{Binding ShotEffectTurrets}"
-            SelectedItem="{Binding SelectedShotEffectTurret}"
-          />
-        </StackPanel>
-      </WrapPanel>
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" VerticalAlignment="Center">
+            <ui:TextBlock
+              FontFamily="{DynamicResource ActiveDisplayFont}"
+              FontSize="22"
+              FontWeight="Bold"
+              Text="{DynamicResource Loc_ShotEffects_Title}"
+            />
+            <ui:TextBlock
+              Margin="0,2,0,0"
+              FontSize="12"
+              Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+              Text="{DynamicResource Loc_ShotEffects_Desc}"
+              TextWrapping="Wrap"
+            />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+            <ui:TextBlock
+              Margin="0,0,8,0"
+              VerticalAlignment="Center"
+              FontSize="12"
+              Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+              Text="{DynamicResource Loc_ShotEffects_SelectTurret}"
+            />
+            <ComboBox
+              Width="160"
+              ItemsSource="{Binding ShotEffectTurrets}"
+              SelectedItem="{Binding SelectedShotEffectTurret}"
+            />
+          </StackPanel>
+        </Grid>
+
+        <!-- Quick Turret Pill Strip -->
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding ShotEffectTurrets}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <RadioButton
+                Margin="0,0,6,6"
+                Padding="12,6"
+                Command="{Binding Data.SelectTurretCommand, Source={StaticResource DataContextProxy}}"
+                CommandParameter="{Binding}"
+                Content="{Binding}"
+                Cursor="Hand"
+                FontSize="12"
+                FontWeight="SemiBold"
+                GroupName="TurretSelector"
+              >
+                <RadioButton.Template>
+                  <ControlTemplate TargetType="RadioButton">
+                    <Border
+                      x:Name="PillBorder"
+                      Padding="{TemplateBinding Padding}"
+                      Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                      BorderThickness="1"
+                      CornerRadius="16"
+                    >
+                      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter
+                          TargetName="PillBorder"
+                          Property="Background"
+                          Value="{DynamicResource ControlFillColorTertiaryBrush}"
+                        />
+                      </Trigger>
+                      <DataTrigger Value="True">
+                        <DataTrigger.Binding>
+                          <MultiBinding Converter="{StaticResource TurretMatchConverter}">
+                            <Binding />
+                            <Binding Path="Data.SelectedShotEffectTurret" Source="{StaticResource DataContextProxy}" />
+                          </MultiBinding>
+                        </DataTrigger.Binding>
+                        <Setter
+                          TargetName="PillBorder"
+                          Property="Background"
+                          Value="{DynamicResource SystemAccentColorPrimaryBrush}"
+                        />
+                        <Setter
+                          TargetName="PillBorder"
+                          Property="BorderBrush"
+                          Value="{DynamicResource SystemAccentColorPrimaryBrush}"
+                        />
+                        <Setter Property="Foreground" Value="White" />
+                      </DataTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </RadioButton.Template>
+              </RadioButton>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
     </Border>
 
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -182,7 +263,7 @@
                           FontSize="10"
                           FontWeight="SemiBold"
                           Foreground="Black"
-                          Text="PREMIUM"
+                          Text="{DynamicResource Loc_Skins_Premium}"
                         />
                       </StackPanel>
                     </Border>

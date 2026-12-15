@@ -172,12 +172,12 @@
           />
           <ui:NavigationViewItem
             Click="OnNavigationItemClick"
-            Content="???"
+            Content="Nordkapp"
             FontFamily="{DynamicResource ActiveDisplayFont}"
             FontSize="15"
             FontWeight="SemiBold"
             Foreground="#FDE68A"
-            Icon="{ui:SymbolIcon Question24}"
+            Icon="{ui:SymbolIcon WeatherSnowflake24}"
             Tag="ChristmasChat"
           />
         </ui:NavigationView.MenuItems>
@@ -230,7 +230,7 @@
             <controls:ShotEffectsTabContent DataContext="{Binding ShotEffectsTabVM}" />
           </TabItem>
 
-          <TabItem Header="???">
+          <TabItem Header="Nordkapp">
             <controls:ChatTabContent DataContext="{Binding ChatTabVM}" />
           </TabItem>
         </TabControl>
@@ -273,6 +273,41 @@
         />
       </StackPanel>
     </Grid>
+
+    <Border
+      Grid.Row="1"
+      Margin="0,0,20,20"
+      Padding="14,9"
+      HorizontalAlignment="Right"
+      VerticalAlignment="Bottom"
+      Panel.ZIndex="9000"
+      Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+      BorderThickness="1"
+      CornerRadius="20"
+      IsHitTestVisible="False"
+      Visibility="{Binding BackgroundStatus, Converter={StaticResource StringToVisibilityConverter}}"
+    >
+      <Border.Effect>
+        <DropShadowEffect
+          BlurRadius="14"
+          Direction="270"
+          Opacity="0.45"
+          ShadowDepth="3"
+          Color="Black"
+        />
+      </Border.Effect>
+      <StackPanel Orientation="Horizontal">
+        <ui:ProgressRing Width="16" Height="16" Margin="0,0,10,0" IsIndeterminate="True" />
+        <ui:TextBlock
+          VerticalAlignment="Center"
+          FontSize="12"
+          FontWeight="SemiBold"
+          Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+          Text="{Binding BackgroundStatus}"
+        />
+      </StackPanel>
+    </Border>
 
     <Border
       Grid.Row="1"

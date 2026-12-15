@@ -6,5 +6,6 @@ namespace TextureSwapper.Core.Interfaces
     {
         AppSettings Load();
         void Save(AppSettings settings);
+        bool TrySave(AppSettings settings);
     }
 }

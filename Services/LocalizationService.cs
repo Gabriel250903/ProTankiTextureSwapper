@@ -190,36 +190,10 @@ namespace TextureSwapper.Services
 
                     lock (_lock)
                     {
+                        _localizationDictionary.Clear();
                         foreach (KeyValuePair<string, string> kvp in _translations)
                         {
                             _localizationDictionary[kvp.Key] = kvp.Value;
-                        }
-                    }
-
-                    foreach (Window window in app.Windows)
-                    {
-                        try
-                        {
-                            ResourceDictionary? winDict =
-                                window.Resources.MergedDictionaries.FirstOrDefault(d =>
-                                    d.Contains("Loc_Settings_Title") || d.Contains("Loc_AppName")
-                                );
-                            if (winDict == null)
-                            {
-                                winDict = [];
-                                window.Resources.MergedDictionaries.Add(winDict);
-                            }
-                            lock (_lock)
-                            {
-                                foreach (KeyValuePair<string, string> kvp in _translations)
-                                {
-                                    winDict[kvp.Key] = kvp.Value;
-                                }
-                            }
-                        }
-                        catch (Exception winEx)
-                        {
-                            Log.Verbose(winEx, "Failed to update window localization dictionary.");
                         }
                     }
                 }

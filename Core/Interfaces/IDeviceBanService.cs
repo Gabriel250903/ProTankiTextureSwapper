@@ -14,8 +14,20 @@ namespace TextureSwapper.Core.Interfaces
         );
         string GetDeviceHardwareId();
         Task<List<AdminDeviceItem>> GetAllDevicesAsync(bool forceRefresh = false);
-        Task<bool> BanDeviceAsync(string hwid, string reason, int durationHours = 0);
-        Task<bool> UnbanDeviceAsync(string hwid);
+        Task<bool> BanDeviceAsync(
+            string hwid,
+            string reason,
+            int durationHours = 0,
+            bool cascade = true,
+            bool banIp = true,
+            string? licenseKey = null
+        );
+        Task<bool> UnbanDeviceAsync(
+            string hwid,
+            bool cascade = true,
+            bool unbanIp = true,
+            string? licenseKey = null
+        );
         Task<(bool Success, string Message)> AuthenticateAdminAsync(string password);
     }
 }

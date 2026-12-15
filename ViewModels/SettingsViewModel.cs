@@ -108,17 +108,26 @@ public class SettingsViewModel : ViewModelBase, IDisposable
             TimeSpan? trialTimeRemaining = _premiumService.TrialTimeRemaining;
             string result =
                 !trialTimeRemaining.HasValue || trialTimeRemaining.Value <= TimeSpan.Zero
-                    ? "Expired"
+                    ? _localizationService.GetString("Loc_Settings_Expired")
                 : (trialTimeRemaining.Value.TotalDays >= 1.0)
-                    ? $"{(int)trialTimeRemaining.Value.TotalDays}d {trialTimeRemaining.Value.Hours}h remaining"
-                : $"{(int)trialTimeRemaining.Value.TotalHours}h {trialTimeRemaining.Value.Minutes}m remaining";
+                    ? _localizationService.GetString(
+                        "Loc_Settings_TrialDaysHoursRemaining",
+                        (int)trialTimeRemaining.Value.TotalDays,
+                        trialTimeRemaining.Value.Hours
+                    )
+                : _localizationService.GetString(
+                    "Loc_Settings_TrialHoursMinutesRemaining",
+                    (int)trialTimeRemaining.Value.TotalHours,
+                    trialTimeRemaining.Value.Minutes
+                );
             return result;
         }
     }
 
     public string PremiumExpirationDisplay =>
         !IsPremiumUnlocked ? string.Empty
-        : IsTrialActive ? "Free Trial (" + TrialRemainingDisplay + ")"
+        : IsTrialActive
+            ? _localizationService.GetString("Loc_Settings_FreeTrialFormat", TrialRemainingDisplay)
         : string.IsNullOrWhiteSpace(Settings.PremiumExpiresAtUtc)
         || IsLifetimeSeasonalKey(Settings.PremiumLicenseKey)
             ? string.Empty
@@ -152,11 +161,15 @@ public class SettingsViewModel : ViewModelBase, IDisposable
     }
 
     public string LicenseTierDisplay =>
-        !IsPremiumUnlocked ? "Free Tier"
-        : IsTrialActive ? "3-Day Free Trial"
-        : IsLifetimeSeasonalKey(Settings.PremiumLicenseKey) ? "Lifetime Supporter"
-        : !string.IsNullOrWhiteSpace(Settings.PremiumExpiresAtUtc) ? "Time-Limited Premium"
-        : "Lifetime Supporter";
+        !IsPremiumUnlocked ? _localizationService.GetString("Loc_Settings_TierFree")
+        : IsTrialActive ? _localizationService.GetString("Loc_Settings_TierTrial")
+        : Services.ChatService.IsAdminDevice && string.IsNullOrWhiteSpace(Settings.PremiumLicenseKey)
+            ? "Admin"
+        : IsLifetimeSeasonalKey(Settings.PremiumLicenseKey)
+            ? _localizationService.GetString("Loc_Settings_TierLifetime")
+        : !string.IsNullOrWhiteSpace(Settings.PremiumExpiresAtUtc)
+            ? _localizationService.GetString("Loc_Settings_TierTimed")
+        : _localizationService.GetString("Loc_Settings_TierLifetime");
 
     private bool _isKeyRevealed;
     public bool IsKeyRevealed
@@ -197,7 +210,8 @@ public class SettingsViewModel : ViewModelBase, IDisposable
     }
 
     public string LastVerifiedDisplay =>
-        string.IsNullOrWhiteSpace(Settings.LastVerifiedUtc) ? "Not verified online"
+        string.IsNullOrWhiteSpace(Settings.LastVerifiedUtc)
+            ? _localizationService.GetString("Loc_Settings_NotVerifiedOnline")
         : DateTime.TryParse(Settings.LastVerifiedUtc, out DateTime dt)
             ? dt.ToLocalTime().ToString("g")
         : Settings.LastVerifiedUtc;
@@ -234,7 +248,10 @@ public class SettingsViewModel : ViewModelBase, IDisposable
             ?? (AvailableLanguages.Count > 0 ? AvailableLanguages[0] : null);
         set
         {
-            if (value != null && Settings.Language != value.Code)
+            if (
+                value != null
+                && !string.Equals(Settings.Language, value.Code, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 Settings.Language = value.Code;
                 _settingsService.Save(Settings);
@@ -275,8 +292,11 @@ public class SettingsViewModel : ViewModelBase, IDisposable
                 _mainViewModel.SeasonalThemeService.CheckAndApply(notify: true, force: true);
                 Log.Information("Theme changed to {Season}.", currentSeasonName);
                 _ = _mainViewModel.NotificationService.ShowAsync(
-                    $"{SeasonalThemeConfig.Current.AppTitle} Active",
-                    "Live seasonal effects are active. Higher CPU, RAM, and GPU usage is normal for animations.",
+                    _localizationService.GetString(
+                        "Loc_Settings_SeasonalActiveTitle",
+                        SeasonalThemeConfig.Current.AppTitle
+                    ),
+                    _localizationService.GetString("Loc_Settings_SeasonalActiveDesc"),
                     Wpf.Ui.Controls.ControlAppearance.Info
                 );
             }
@@ -489,7 +509,9 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         set => SetProperty(ref _isUpdateAvailable, value, nameof(IsUpdateAvailable));
     }
 
-    private string _engineStateDisplay = "Ready";
+    private string _engineStateDisplay = Services.LocalizationService.Instance.GetString(
+        "Loc_Settings_Ready"
+    );
     public string EngineStateDisplay
     {
         get => _engineStateDisplay;
@@ -600,45 +622,6 @@ public class SettingsViewModel : ViewModelBase, IDisposable
 
     public ICommand OpenLogsFolderCommand { get; }
 
-    public IReadOnlyList<string> AvailableClientModes { get; } =
-    ["HTML5 Client (New)", "Flash Client (Legacy)"];
-
-    public bool IsHtml5Client => _mainViewModel.IsHtml5Client;
-
-    public bool IsFlashClient => _mainViewModel.IsFlashClient;
-
-    public string SelectedClientMode
-    {
-        get => IsHtml5Client ? "HTML5 Client (New)" : "Flash Client (Legacy)";
-        set
-        {
-            ClientType target =
-                value != null && value.StartsWith("HTML5", StringComparison.OrdinalIgnoreCase)
-                    ? ClientType.Html5
-                    : ClientType.Flash;
-            if (Settings.ActiveClient != target)
-            {
-                _mainViewModel.SwitchClient(target);
-                if (!IsHtml5Client)
-                {
-                    Settings.EnableProTankiPack = false;
-                    Settings.EnableSkinAnimations = false;
-                }
-                else
-                {
-                    _ = RefreshHtml5ScriptTogglesAsync();
-                }
-                OnPropertyChanged(nameof(EnableProTankiPack));
-                OnPropertyChanged(nameof(EnableSkinAnimations));
-                OnPropertyChanged(nameof(SelectedClientMode));
-                OnPropertyChanged(nameof(IsHtml5Client));
-                OnPropertyChanged(nameof(IsFlashClient));
-                OnPropertyChanged(nameof(ActiveCachePath));
-                ExecuteRefreshLogs(null);
-            }
-        }
-    }
-
     public string ActiveCachePath => _mainViewModel.CachePath;
 
     public ICommand BrowseCachePathCommand { get; }
@@ -718,7 +701,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
                 string previous = Settings.ProTankiPackHotkey;
                 Settings.ProTankiPackHotkey = normalized;
                 OnPropertyChanged(nameof(SelectedShaderHotkey));
-                if (Settings.EnableProTankiPack && IsHtml5Client)
+                if (Settings.EnableProTankiPack)
                 {
                     _ = HandleShadersToggleAsync(
                         true,
@@ -776,6 +759,56 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         }
     }
 
+    public bool HideOtherPlayersSkinsHtml5
+    {
+        get => Settings.HideOtherPlayersSkinsHtml5;
+        set
+        {
+            if (Settings.HideOtherPlayersSkinsHtml5 != value)
+            {
+                bool prevSkins = Settings.HideOtherPlayersSkinsHtml5;
+                bool prevShots = Settings.HideOtherPlayersShotEffectsHtml5;
+                Settings.HideOtherPlayersSkinsHtml5 = value;
+                _settingsService.Save(Settings);
+                OnPropertyChanged(nameof(HideOtherPlayersSkinsHtml5));
+                _ = HandleOtherPlayerVisualFiltersChangeAsync(prevSkins, prevShots);
+            }
+        }
+    }
+
+    public bool HideOtherPlayersShotEffectsHtml5
+    {
+        get => Settings.HideOtherPlayersShotEffectsHtml5;
+        set
+        {
+            if (Settings.HideOtherPlayersShotEffectsHtml5 != value)
+            {
+                bool prevSkins = Settings.HideOtherPlayersSkinsHtml5;
+                bool prevShots = Settings.HideOtherPlayersShotEffectsHtml5;
+                Settings.HideOtherPlayersShotEffectsHtml5 = value;
+                _settingsService.Save(Settings);
+                OnPropertyChanged(nameof(HideOtherPlayersShotEffectsHtml5));
+                _ = HandleOtherPlayerVisualFiltersChangeAsync(prevSkins, prevShots);
+            }
+        }
+    }
+
+    public bool MouseControlsWithoutFullscreenHtml5
+    {
+        get => Settings.MouseControlsWithoutFullscreenHtml5;
+        set
+        {
+            if (Settings.MouseControlsWithoutFullscreenHtml5 != value)
+            {
+                bool prev = Settings.MouseControlsWithoutFullscreenHtml5;
+                Settings.MouseControlsWithoutFullscreenHtml5 = value;
+                _settingsService.Save(Settings);
+                OnPropertyChanged(nameof(MouseControlsWithoutFullscreenHtml5));
+                _ = HandleMouseControlsWithoutFullscreenChangeAsync(prev);
+            }
+        }
+    }
+
     public bool EnableSkinAnimations
     {
         get => Settings.EnableSkinAnimations;
@@ -807,7 +840,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
                 string previous = Settings.SkinAnimMenuHotkey;
                 Settings.SkinAnimMenuHotkey = normalized;
                 OnPropertyChanged(nameof(SelectedSkinAnimHotkey));
-                if (Settings.EnableSkinAnimations && IsHtml5Client)
+                if (Settings.EnableSkinAnimations)
                 {
                     _ = HandleSkinAnimationsToggleAsync(
                         true,
@@ -845,15 +878,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         }
         Settings = mainViewModel.Settings;
 
-        if (!IsHtml5Client)
-        {
-            Settings.EnableProTankiPack = false;
-            Settings.EnableSkinAnimations = false;
-        }
-        else
-        {
-            _ = RefreshHtml5ScriptTogglesAsync();
-        }
+        _ = RefreshHtml5ScriptTogglesAsync();
         BrowseCachePathCommand = new RelayCommand(_ =>
         {
             _mainViewModel.BrowseCommand.Execute(null);
@@ -862,32 +887,17 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         });
         ResetCachePathCommand = new RelayCommand(_ =>
         {
-            if (IsHtml5Client)
-            {
-                Settings.CustomHtml5CachePath = null;
-            }
-            else
-            {
-                Settings.CustomCachePath = null;
-            }
+            Settings.CustomHtml5CachePath = null;
             _settingsService.Save(Settings);
             _mainViewModel.Html5CacheService.InvalidateCache();
             _mainViewModel.CachePath = _mainViewModel.ResolveActiveCachePath();
             OnPropertyChanged(nameof(ActiveCachePath));
             Log.Information(
-                "Reset {Client} cache path to auto-detected default: {Path}",
-                Settings.ActiveClient,
+                "Reset HTML5 cache path to auto-detected default: {Path}",
                 _mainViewModel.CachePath
             );
             ExecuteRefreshLogs(null);
         });
-        _mainViewModel.ActiveClientChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(SelectedClientMode));
-            OnPropertyChanged(nameof(IsHtml5Client));
-            OnPropertyChanged(nameof(IsFlashClient));
-            OnPropertyChanged(nameof(ActiveCachePath));
-        };
         BuyPremiumCommand = new RelayCommand(_ =>
         {
             ExecuteBuyPremium();
@@ -897,9 +907,8 @@ public class SettingsViewModel : ViewModelBase, IDisposable
             UserNickname = Environment.UserName;
         });
         ActivatePremiumCommand = new AsyncRelayCommand(ExecuteActivatePremium, _ => !IsLoading);
-        StartFreeTrialCommand = new AsyncRelayCommand(
-            ExecuteStartFreeTrial,
-            _ => !IsLoading && CanStartTrial
+        StartFreeTrialCommand = new AsyncRelayCommand(ExecuteStartFreeTrial, _ =>
+            !IsLoading && CanStartTrial
         );
         CheckForUpdatesCommand = new AsyncRelayCommand(ExecuteCheckForUpdates, _ => !IsLoading);
         RefreshLogsCommand = new RelayCommand(ExecuteRefreshLogs);
@@ -933,8 +942,8 @@ public class SettingsViewModel : ViewModelBase, IDisposable
                 string deviceHardwareId = _deviceBanService.GetDeviceHardwareId();
                 Clipboard.SetText(deviceHardwareId);
                 _ = _mainViewModel.ShowNotificationAsync(
-                    "Hardware ID Copied",
-                    "Your device hardware ID has been copied to clipboard.",
+                    _localizationService.GetString("Loc_Settings_HwidCopiedTitle"),
+                    _localizationService.GetString("Loc_Settings_HwidCopiedDesc"),
                     ControlAppearance.Success
                 );
             }
@@ -943,47 +952,9 @@ public class SettingsViewModel : ViewModelBase, IDisposable
                 Log.Error(exception, "Failed to copy Hardware ID.");
             }
         });
-        _localizationService.LanguageChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(UpdateStatus));
-            OnPropertyChanged(nameof(LastCheckedTime));
-            OnPropertyChanged(nameof(PremiumExpirationDisplay));
-        };
-        _premiumService.PremiumStatusChanged += (_, isUnlocked) =>
-        {
-            Application current = Application.Current;
-            current?.Dispatcher.Invoke(() =>
-            {
-                OnPropertyChanged(nameof(IsPremiumUnlocked));
-                OnPropertyChanged(nameof(IsPremiumLocked));
-                OnPropertyChanged(nameof(IsTrialActive));
-                OnPropertyChanged(nameof(CanStartTrial));
-                OnPropertyChanged(nameof(HasClaimedTrial));
-                OnPropertyChanged(nameof(TrialRemainingDisplay));
-                OnPropertyChanged(nameof(PremiumExpirationDisplay));
-                OnPropertyChanged(nameof(PremiumLicenseKey));
-                OnPropertyChanged(nameof(UserNickname));
-                OnPropertyChanged(nameof(LicenseTierDisplay));
-                OnPropertyChanged(nameof(DisplayLicenseKey));
-                OnPropertyChanged(nameof(LastVerifiedDisplay));
-                OnPropertyChanged(nameof(HasCryptographicSignature));
-                OnPropertyChanged(nameof(ShortDeviceHardwareId));
-            });
-        };
-
-        _mainViewModel.SeasonalThemeService.SeasonalThemeChanged += (sender, active) =>
-        {
-            OnPropertyChanged(nameof(AvailableThemes));
-            OnPropertyChanged(nameof(SelectedTheme));
-            OnPropertyChanged(nameof(SeasonalSettingsHeader));
-            OnPropertyChanged(nameof(SeasonalSettingsDescription));
-            OnPropertyChanged(nameof(CanConfigureSeasonalSound));
-            OnPropertyChanged(nameof(CanConfigureHalloweenSound));
-            OnPropertyChanged(nameof(IsSeasonalCustomizationVisible));
-            OnPropertyChanged(nameof(IsHalloweenCustomizationVisible));
-            OnPropertyChanged(nameof(IsWithinSeasonalPeriod));
-            OnPropertyChanged(nameof(IsWithinHalloweenPeriod));
-        };
+        _localizationService.LanguageChanged += OnLanguageChanged;
+        _premiumService.PremiumStatusChanged += OnPremiumStatusChanged;
+        _mainViewModel.SeasonalThemeService.SeasonalThemeChanged += OnSeasonalThemeChanged;
 
         ExecuteRefreshLogs(null);
     }
@@ -1000,9 +971,11 @@ public class SettingsViewModel : ViewModelBase, IDisposable
             ActivationStatusText = "Please enter a valid license key.";
             return;
         }
+        string previousUpdateStatus = Settings.LastUpdateStatus;
         try
         {
             IsLoading = true;
+            UpdateStatus = "Activating license key...";
             ActivationStatusText = "Activating key...";
             Log.Information("Attempting to activate premium key for user: {User}", UserNickname);
             PremiumActivationResult result = await _premiumService.ActivatePremiumKeyAsync(
@@ -1056,6 +1029,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         finally
         {
             IsLoading = false;
+            UpdateStatus = previousUpdateStatus;
             _settingsService.Save(Settings);
             ExecuteRefreshLogs(null);
         }
@@ -1067,9 +1041,11 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         {
             return;
         }
+        string previousUpdateStatus = Settings.LastUpdateStatus;
         try
         {
             IsLoading = true;
+            UpdateStatus = "Starting free trial...";
             ActivationStatusText = _localizationService.GetString("Loc_Settings_StartingTrial");
             string nickname = string.IsNullOrWhiteSpace(UserNickname)
                 ? Environment.UserName
@@ -1123,6 +1099,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         finally
         {
             IsLoading = false;
+            UpdateStatus = previousUpdateStatus;
             _settingsService.Save(Settings);
             OnPropertyChanged(nameof(CanStartTrial));
             OnPropertyChanged(nameof(HasClaimedTrial));
@@ -1219,18 +1196,18 @@ public class SettingsViewModel : ViewModelBase, IDisposable
             }
             else
             {
-                EngineStateDisplay = "Offline";
+                EngineStateDisplay = _localizationService.GetString("Loc_Settings_Offline");
                 UpdateStatus = "Error: Check connection.";
             }
         }
         catch (Exception exception)
         {
             Log.Error(exception, "Update check failed.");
-            EngineStateDisplay = "Error";
+            EngineStateDisplay = _localizationService.GetString("Loc_Msg_Error");
             UpdateStatus = "Error: Check connection.";
             await _mainViewModel.ShowNotificationAsync(
-                "Update Error",
-                "Failed to reach GitHub API. Please check your internet connection.",
+                _localizationService.GetString("Loc_Main_UpdateErrorTitle"),
+                _localizationService.GetString("Loc_Settings_GithubReachError"),
                 ControlAppearance.Danger
             );
         }
@@ -1376,10 +1353,6 @@ public class SettingsViewModel : ViewModelBase, IDisposable
             (bool shadersEnabled, bool skinAnimEnabled) = await Task.Run(() =>
                 _mainViewModel.Html5CacheService.GetAppliedScriptStatus(cachePath)
             );
-            if (!IsHtml5Client)
-            {
-                return;
-            }
 
             Settings.EnableProTankiPack = shadersEnabled;
             Settings.EnableSkinAnimations = skinAnimEnabled;
@@ -1401,22 +1374,6 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         await _scriptPatchLock.WaitAsync();
         try
         {
-            if (!IsHtml5Client)
-            {
-                if (enable && !isHotkeyUpdate)
-                {
-                    Settings.EnableProTankiPack = false;
-                    _settingsService.Save(Settings);
-                    OnPropertyChanged(nameof(EnableProTankiPack));
-                    await _mainViewModel.ShowNotificationAsync(
-                        "HTML5 Client Only",
-                        "ProTanki Pack is only supported on the HTML5 client.",
-                        ControlAppearance.Caution
-                    );
-                }
-                return;
-            }
-
             IsLoading = true;
             UpdateStatus = enable
                 ? (
@@ -1455,7 +1412,9 @@ public class SettingsViewModel : ViewModelBase, IDisposable
                 ? await Task.Run(() =>
                     _mainViewModel.Html5CacheService.ApplyShaders(
                         _mainViewModel.CachePath,
-                        hotkeyToApply
+                        hotkeyToApply,
+                        status =>
+                            Application.Current?.Dispatcher.Invoke(() => UpdateStatus = status)
                     )
                 )
                 : await Task.Run(() =>
@@ -1534,11 +1493,6 @@ public class SettingsViewModel : ViewModelBase, IDisposable
 
     private async Task HandleShotLightingModeChangeAsync(string previousMode)
     {
-        if (!IsHtml5Client)
-        {
-            return;
-        }
-
         await _scriptPatchLock.WaitAsync();
         try
         {
@@ -1581,6 +1535,99 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private async Task HandleOtherPlayerVisualFiltersChangeAsync(
+        bool previousSkins,
+        bool previousShots
+    )
+    {
+        await _scriptPatchLock.WaitAsync();
+        try
+        {
+            if (
+                Helpers.Utilities.FileHelper.IsGameRunning()
+                || Helpers.Utilities.FileHelper.IsCacheFileLocked(_mainViewModel.CachePath)
+            )
+            {
+                Settings.HideOtherPlayersSkinsHtml5 = previousSkins;
+                Settings.HideOtherPlayersShotEffectsHtml5 = previousShots;
+                _settingsService.Save(Settings);
+                OnPropertyChanged(nameof(HideOtherPlayersSkinsHtml5));
+                OnPropertyChanged(nameof(HideOtherPlayersShotEffectsHtml5));
+                await _mainViewModel.ShowNotificationAsync(
+                    "ProTanki Running",
+                    "ProTanki is currently running or cache files are locked. Please close the game before changing Other Players' Visual Filters.",
+                    ControlAppearance.Caution
+                );
+                return;
+            }
+
+            IsLoading = true;
+            UpdateStatus = "Updating HTML5 Other Players' Visual Filters...";
+            string cachePath = _mainViewModel.CachePath;
+            await Task.Run(() =>
+                _mainViewModel.Html5CacheService.SyncOtherPlayerVisualFilters(cachePath)
+            );
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to sync HTML5 Other Players' Visual Filters.");
+            await _mainViewModel.ShowNotificationAsync(
+                "Error",
+                ex.Message,
+                ControlAppearance.Danger
+            );
+        }
+        finally
+        {
+            IsLoading = false;
+            _ = _scriptPatchLock.Release();
+        }
+    }
+
+    private async Task HandleMouseControlsWithoutFullscreenChangeAsync(bool previousValue)
+    {
+        await _scriptPatchLock.WaitAsync();
+        try
+        {
+            if (
+                Helpers.Utilities.FileHelper.IsGameRunning()
+                || Helpers.Utilities.FileHelper.IsCacheFileLocked(_mainViewModel.CachePath)
+            )
+            {
+                Settings.MouseControlsWithoutFullscreenHtml5 = previousValue;
+                _settingsService.Save(Settings);
+                OnPropertyChanged(nameof(MouseControlsWithoutFullscreenHtml5));
+                await _mainViewModel.ShowNotificationAsync(
+                    "ProTanki Running",
+                    "ProTanki is currently running or cache files are locked. Please close the game before changing Mouse Controls Without Fullscreen.",
+                    ControlAppearance.Caution
+                );
+                return;
+            }
+
+            IsLoading = true;
+            UpdateStatus = "Updating HTML5 Mouse Controls Without Fullscreen...";
+            string cachePath = _mainViewModel.CachePath;
+            await Task.Run(() =>
+                _mainViewModel.Html5CacheService.SyncMouseControlsWithoutFullscreen(cachePath)
+            );
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to sync HTML5 Mouse Controls Without Fullscreen.");
+            await _mainViewModel.ShowNotificationAsync(
+                "Error",
+                ex.Message,
+                ControlAppearance.Danger
+            );
+        }
+        finally
+        {
+            IsLoading = false;
+            _ = _scriptPatchLock.Release();
+        }
+    }
+
     private async Task HandleSkinAnimationsToggleAsync(
         bool enable,
         bool isHotkeyUpdate,
@@ -1590,22 +1637,6 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         await _scriptPatchLock.WaitAsync();
         try
         {
-            if (!IsHtml5Client)
-            {
-                if (enable && !isHotkeyUpdate)
-                {
-                    Settings.EnableSkinAnimations = false;
-                    _settingsService.Save(Settings);
-                    OnPropertyChanged(nameof(EnableSkinAnimations));
-                    await _mainViewModel.ShowNotificationAsync(
-                        "HTML5 Client Only",
-                        "3D Skin Animations are only supported on the HTML5 client.",
-                        ControlAppearance.Caution
-                    );
-                }
-                return;
-            }
-
             IsLoading = true;
             UpdateStatus = enable
                 ? (
@@ -1723,8 +1754,59 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         });
     }
 
+    private void OnLanguageChanged(object? sender, string languageCode)
+    {
+        OnPropertyChanged(nameof(UpdateStatus));
+        OnPropertyChanged(nameof(LastCheckedTime));
+        OnPropertyChanged(nameof(PremiumExpirationDisplay));
+        OnPropertyChanged(nameof(HasExpirationDisplay));
+        OnPropertyChanged(nameof(TrialRemainingDisplay));
+        OnPropertyChanged(nameof(LicenseTierDisplay));
+        OnPropertyChanged(nameof(LastVerifiedDisplay));
+        OnPropertyChanged(nameof(SelectedLanguage));
+    }
+
+    private void OnPremiumStatusChanged(object? sender, bool isUnlocked)
+    {
+        Application current = Application.Current;
+        current?.Dispatcher.Invoke(() =>
+        {
+            OnPropertyChanged(nameof(IsPremiumUnlocked));
+            OnPropertyChanged(nameof(IsPremiumLocked));
+            OnPropertyChanged(nameof(IsTrialActive));
+            OnPropertyChanged(nameof(CanStartTrial));
+            OnPropertyChanged(nameof(HasClaimedTrial));
+            OnPropertyChanged(nameof(TrialRemainingDisplay));
+            OnPropertyChanged(nameof(PremiumExpirationDisplay));
+            OnPropertyChanged(nameof(PremiumLicenseKey));
+            OnPropertyChanged(nameof(UserNickname));
+            OnPropertyChanged(nameof(LicenseTierDisplay));
+            OnPropertyChanged(nameof(DisplayLicenseKey));
+            OnPropertyChanged(nameof(LastVerifiedDisplay));
+            OnPropertyChanged(nameof(HasCryptographicSignature));
+            OnPropertyChanged(nameof(ShortDeviceHardwareId));
+        });
+    }
+
+    private void OnSeasonalThemeChanged(object? sender, bool active)
+    {
+        OnPropertyChanged(nameof(AvailableThemes));
+        OnPropertyChanged(nameof(SelectedTheme));
+        OnPropertyChanged(nameof(SeasonalSettingsHeader));
+        OnPropertyChanged(nameof(SeasonalSettingsDescription));
+        OnPropertyChanged(nameof(CanConfigureSeasonalSound));
+        OnPropertyChanged(nameof(CanConfigureHalloweenSound));
+        OnPropertyChanged(nameof(IsSeasonalCustomizationVisible));
+        OnPropertyChanged(nameof(IsHalloweenCustomizationVisible));
+        OnPropertyChanged(nameof(IsWithinSeasonalPeriod));
+        OnPropertyChanged(nameof(IsWithinHalloweenPeriod));
+    }
+
     public void Dispose()
     {
+        _localizationService.LanguageChanged -= OnLanguageChanged;
+        _premiumService.PremiumStatusChanged -= OnPremiumStatusChanged;
+        _mainViewModel.SeasonalThemeService.SeasonalThemeChanged -= OnSeasonalThemeChanged;
         if (_packLogListener != null)
         {
             _packLogListener.MenuHotkeyChanged -= OnPackMenuHotkeyChanged;

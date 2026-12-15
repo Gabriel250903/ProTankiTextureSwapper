@@ -8,6 +8,8 @@ namespace TextureSwapper.Core.Models
         public string Name { get; set; } = string.Empty;
         public string TargetUrl { get; set; } = string.Empty;
         public string PreviewImage { get; set; } = string.Empty;
+        public long? PreviewResourceId { get; set; }
+        public string PreviewTargetUrl { get; set; } = string.Empty;
 
         private Uri? _cachedFullPreviewPath;
         private bool _previewCacheValid;

@@ -17,8 +17,22 @@ namespace TextureSwapper.Helpers.Utilities
             return textures;
         }
 
-        private static void ParseChunks(byte[] data, int offset, int end, HashSet<string> textures)
+        private const int MaxChunkDepth = 64;
+
+        private static void ParseChunks(
+            byte[] data,
+            int offset,
+            int end,
+            HashSet<string> textures,
+            int depth = 0
+        )
         {
+            if (depth >= MaxChunkDepth)
+            {
+                throw new InvalidDataException(
+                    $"3DS chunk nesting depth exceeded limit ({MaxChunkDepth})."
+                );
+            }
             while (offset + 6 <= end)
             {
                 ushort chunkId = BitConverter.ToUInt16(data, offset);
@@ -62,7 +76,7 @@ namespace TextureSwapper.Helpers.Utilities
 
                     if (subOffset < offset + chunkSize)
                     {
-                        ParseChunks(data, subOffset, offset + (int)chunkSize, textures);
+                        ParseChunks(data, subOffset, offset + (int)chunkSize, textures, depth + 1);
                     }
                 }
 

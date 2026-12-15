@@ -25,7 +25,14 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (CachedTextureData? grayTemplate, _, _) = GetTemplates(component);
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, _) = GetTemplates(component);
+            (CachedTextureData? grayTemplate, _) = ResolveTemplates(
+                "Dust",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
+            );
             return grayTemplate == null
                 ? CreateDefaultEmptyBitmap(256, 256)
                 : ColorizeRgb(grayTemplate, options);
@@ -37,8 +44,13 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate, _) = GetTemplates(
-                component
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, _) = GetTemplates(component);
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Dust",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
             );
             return grayTemplate == null
                 ? CreateDefaultEmptyBitmap(256, 256)
@@ -52,7 +64,7 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (_, _, string alphaFileName) = GetTemplates(component);
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, string alphaFileName) = GetTemplates(component);
 
             string alphaPath = Path.Combine(GetTexturesDirectory(), alphaFileName);
             if (!File.Exists(alphaPath))
@@ -63,11 +75,19 @@ namespace TextureSwapper.Services.Composers
                 );
             }
 
-            BitmapSource colorBmp = ComposeColorBitmap(options, component);
-            byte[] colorJpegBytes = EncodeToJpeg(colorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Dust",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
+            );
+            if (grayTemplate == null)
+            {
+                return;
+            }
 
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayTemplate, alphaTemplate, alphaPath, options);
         }
 
         private static (

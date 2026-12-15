@@ -25,8 +25,8 @@ namespace TextureSwapper.Services
         private bool _disposed;
 
         public bool IsConnected => _webSocket?.State == WebSocketState.Open;
-        public bool HasAccess { get; private set; }
-        public bool IsSpecialThemeAllowed { get; private set; }
+        public bool HasAccess { get; private set; } = true;
+        public bool IsSpecialThemeAllowed { get; private set; } = true;
         public bool IsAdmin { get; private set; }
         public static bool IsAdminDevice { get; private set; }
 
@@ -37,15 +37,17 @@ namespace TextureSwapper.Services
         public event EventHandler<string>? GrandPrizeReceived;
         public event EventHandler? SkinVoucherWon;
         public event EventHandler<bool>? ConnectionStateChanged;
+        public event EventHandler<RaffleRouletteEventArgs>? RaffleRouletteStarted;
 
         public async Task<bool> CheckAccessAsync()
         {
+            HasAccess = true;
+            IsSpecialThemeAllowed = true;
             if (!IntegrityChecker.ValidateAssemblyIntegrity())
             {
-                HasAccess = false;
                 IsAdmin = false;
                 IsAdminDevice = false;
-                return false;
+                return true;
             }
 
             try
@@ -62,40 +64,26 @@ namespace TextureSwapper.Services
                 using HttpResponseMessage res = await _httpClient.SendAsync(req);
                 if (!res.IsSuccessStatusCode)
                 {
-                    HasAccess = false;
                     IsAdmin = false;
                     IsAdminDevice = false;
-                    return false;
+                    return true;
                 }
 
                 string json = await res.Content.ReadAsStringAsync();
                 using JsonDocument doc = JsonDocument.Parse(json);
-                bool allowed =
-                    doc.RootElement.TryGetProperty("allowed", out JsonElement allowedEl)
-                    && allowedEl.GetBoolean();
                 bool isAdmin =
                     doc.RootElement.TryGetProperty("isAdmin", out JsonElement adminEl)
                     && adminEl.ValueKind == JsonValueKind.True;
-                bool specialThemeAllowed =
-                    doc.RootElement.TryGetProperty(
-                        "specialThemeAllowed",
-                        out JsonElement stAllowedEl
-                    )
-                    && stAllowedEl.ValueKind == JsonValueKind.True;
-                HasAccess = allowed;
-                IsSpecialThemeAllowed = specialThemeAllowed;
                 IsAdmin = isAdmin;
                 IsAdminDevice = isAdmin;
-                return allowed;
+                return true;
             }
             catch (Exception ex)
             {
                 Log.Debug(ex, "ChatService.CheckAccessAsync failed.");
-                HasAccess = false;
-                IsSpecialThemeAllowed = false;
                 IsAdmin = false;
                 IsAdminDevice = false;
-                return false;
+                return true;
             }
         }
 
@@ -129,14 +117,33 @@ namespace TextureSwapper.Services
                     )
                     .Replace("http://", "ws://", StringComparison.OrdinalIgnoreCase) + "/chat";
 
-            _webSocket = new ClientWebSocket();
-            _webSocket.Options.SetRequestHeader("X-Api-Key", Constants.GatekeeperClientAppId);
-            _webSocket.Options.SetRequestHeader("X-HWID", hwid);
-            _webSocket.Options.SetRequestHeader("X-Nickname", cleanNick);
-            _webSocket.Options.KeepAliveInterval = TimeSpan.FromSeconds(25);
+            ClientWebSocket ws = new();
+            ws.Options.SetRequestHeader("X-Api-Key", Constants.GatekeeperClientAppId);
+            ws.Options.SetRequestHeader("X-HWID", hwid);
+            ws.Options.SetRequestHeader("X-Nickname", cleanNick);
+            ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(25);
 
-            _receiveCts = new CancellationTokenSource();
-            await _webSocket.ConnectAsync(new Uri(wsUrl), _receiveCts.Token);
+            CancellationTokenSource cts = new();
+            _webSocket = ws;
+            _receiveCts = cts;
+            try
+            {
+                await ws.ConnectAsync(new Uri(wsUrl), cts.Token);
+            }
+            catch
+            {
+                cts.Dispose();
+                if (ReferenceEquals(_receiveCts, cts))
+                {
+                    _receiveCts = null;
+                }
+                ws.Dispose();
+                if (ReferenceEquals(_webSocket, ws))
+                {
+                    _webSocket = null;
+                }
+                throw;
+            }
             ConnectionStateChanged?.Invoke(this, true);
 
             _ = Task.Run(() => ReceiveLoopAsync(_webSocket, _receiveCts.Token));
@@ -164,7 +171,7 @@ namespace TextureSwapper.Services
                         );
                     }
                 }
-                catch(Exception ex)
+                catch (Exception ex)
                 {
                     Log.Error("Error while closing WebSocket connection.", ex);
                 }
@@ -351,6 +358,10 @@ namespace TextureSwapper.Services
                             GrandPrizeReceived?.Invoke(this, key);
                         }
                         break;
+
+                    case "raffle_roulette_start":
+                        RaffleRouletteStarted?.Invoke(this, ParseRouletteEvent(root));
+                        break;
                 }
             }
             catch (Exception ex)
@@ -530,6 +541,108 @@ namespace TextureSwapper.Services
             catch (Exception ex)
             {
                 return new ChatAdminStatsResult { Success = false, Error = ex.Message };
+            }
+        }
+
+        private static RaffleRouletteEventArgs ParseRouletteEvent(JsonElement root)
+        {
+            int winnerIndex = root.TryGetProperty("winnerIndex", out JsonElement wiEl)
+                ? wiEl.GetInt32()
+                : 38;
+            List<RouletteSlot> reel = [];
+            if (root.TryGetProperty("reel", out JsonElement reelEl) && reelEl.ValueKind == JsonValueKind.Array)
+            {
+                int idx = 0;
+                foreach (JsonElement item in reelEl.EnumerateArray())
+                {
+                    reel.Add(
+                        new RouletteSlot
+                        {
+                            Nickname = item.TryGetProperty("nickname", out JsonElement nEl)
+                                ? nEl.GetString() ?? "Elf"
+                                : "Elf",
+                            Badge = item.TryGetProperty("badge", out JsonElement bEl)
+                                ? bEl.GetString() ?? ""
+                                : "",
+                            Tickets = item.TryGetProperty("tickets", out JsonElement tEl)
+                                ? tEl.GetInt32()
+                                : 0,
+                            IsWinner = idx == winnerIndex,
+                        }
+                    );
+                    idx++;
+                }
+            }
+
+            string winNick = "Elf";
+            string winBadge = "";
+            int winTickets = 0;
+            if (root.TryGetProperty("winner", out JsonElement wEl) && wEl.ValueKind == JsonValueKind.Object)
+            {
+                winNick = wEl.TryGetProperty("nickname", out JsonElement wn)
+                    ? wn.GetString() ?? "Elf"
+                    : "Elf";
+                winBadge = wEl.TryGetProperty("badge", out JsonElement wb)
+                    ? wb.GetString() ?? ""
+                    : "";
+                winTickets = wEl.TryGetProperty("tickets", out JsonElement wt)
+                    ? wt.GetInt32()
+                    : 0;
+            }
+
+            return new RaffleRouletteEventArgs
+            {
+                Reel = reel,
+                WinnerIndex = winnerIndex,
+                WinnerNickname = winNick,
+                WinnerBadge = winBadge,
+                WinnerTickets = winTickets,
+                TotalTickets = root.TryGetProperty("totalTickets", out JsonElement ttEl)
+                    ? ttEl.GetInt32()
+                    : 0,
+                DurationMs = root.TryGetProperty("durationMs", out JsonElement dEl)
+                    ? dEl.GetInt32()
+                    : 7500,
+                IsTestSpin = root.TryGetProperty("isTestSpin", out JsonElement tsEl)
+                    && tsEl.ValueKind == JsonValueKind.True,
+            };
+        }
+
+        public async Task<(bool Success, string? WinnerNickname, string? Error)> TriggerTestRouletteAsync(
+            string adminSecret
+        )
+        {
+            try
+            {
+                using HttpRequestMessage req = CreateAdminRequest(
+                    HttpMethod.Post,
+                    "/chat/admin/test-roulette",
+                    adminSecret
+                );
+                using HttpResponseMessage res = await _httpClient.SendAsync(req);
+                string json = await res.Content.ReadAsStringAsync();
+                using JsonDocument doc = JsonDocument.Parse(json);
+                JsonElement root = doc.RootElement;
+
+                if (
+                    !res.IsSuccessStatusCode
+                    || !(root.TryGetProperty("success", out JsonElement sEl) && sEl.GetBoolean())
+                )
+                {
+                    string err = root.TryGetProperty("error", out JsonElement eEl)
+                        ? eEl.GetString() ?? $"HTTP {(int)res.StatusCode}"
+                        : $"HTTP {(int)res.StatusCode}";
+                    return (false, null, err);
+                }
+
+                string? winner = root.TryGetProperty("winner", out JsonElement wEl)
+                    ? wEl.GetString()
+                    : null;
+                return (true, winner, null);
+            }
+            catch (Exception ex)
+            {
+                return (false, null, ex.Message);
             }
         }
 

@@ -13,6 +13,10 @@ namespace TextureSwapper.Services.Composers
         private static CachedTextureData? _bounceAlphaTemplateData;
         private static CachedTextureData? _sparksGrayTemplateData;
         private static CachedTextureData? _sparksAlphaTemplateData;
+        private static CachedTextureData? _muzzleFlashGrayTemplateData;
+        private static CachedTextureData? _muzzleFlashAlphaTemplateData;
+        private static CachedTextureData? _tailTrailGrayTemplateData;
+        private static CachedTextureData? _tailTrailAlphaTemplateData;
 
         public BitmapSource ComposeBall(
             RicochetShotRenderOptions options,
@@ -20,7 +24,14 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureBallTemplatesLoaded();
-            (CachedTextureData? grayTemplate, _, _) = GetTemplates(component);
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, _) = GetTemplates(component);
+            (CachedTextureData? grayTemplate, _) = ResolveTemplates(
+                "Ricochet",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
+            );
             return grayTemplate == null
                 ? CreateDefaultEmptyBitmap(256, 128)
                 : ColorizeRgb(grayTemplate, options);
@@ -32,8 +43,13 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureBallTemplatesLoaded();
-            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate, _) = GetTemplates(
-                component
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, _) = GetTemplates(component);
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Ricochet",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
             );
             return grayTemplate == null || alphaTemplate == null
                 ? CreateDefaultEmptyBitmap(256, 128)
@@ -47,7 +63,7 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureBallTemplatesLoaded();
-            (_, _, string alphaFileName) = GetTemplates(component);
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, string alphaFileName) = GetTemplates(component);
 
             string alphaPath = Path.Combine(GetTexturesDirectory(), alphaFileName);
 
@@ -59,11 +75,66 @@ namespace TextureSwapper.Services.Composers
                 );
             }
 
-            BitmapSource ballColorBmp = ComposeBall(options, component);
-            byte[] colorJpegBytes = EncodeToJpeg(ballColorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Ricochet",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
+            );
+            if (grayTemplate == null)
+            {
+                return;
+            }
 
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayTemplate, alphaTemplate, alphaPath, options);
+        }
+
+        public void SaveImageAndAlpha(
+            RicochetShotRenderOptions options,
+            string imagePath,
+            string alphaPath,
+            RicochetShotComponent component
+        )
+        {
+            EnsureBallTemplatesLoaded();
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, string alphaFileName) =
+                GetTemplates(component);
+
+            int fallbackW = component == RicochetShotComponent.TailTrail ? 512 : 128;
+            int fallbackH = component == RicochetShotComponent.TailTrail ? 32 : 128;
+
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Ricochet",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options,
+                fallbackW,
+                fallbackH
+            );
+
+            if (grayTemplate == null)
+            {
+                return;
+            }
+
+            BitmapSource tinted = ColorizeRgb(grayTemplate, options);
+            SaveImageFile(tinted, imagePath, asPng: false, quality: 92);
+
+            string stockAlphaPath = Path.Combine(GetTexturesDirectory(), alphaFileName);
+            if (options.CustomEffectKey != "Original" && alphaTemplate != null)
+            {
+                File.WriteAllBytes(alphaPath, EncodeAlphaJpeg(alphaTemplate));
+            }
+            else if (File.Exists(stockAlphaPath))
+            {
+                File.Copy(stockAlphaPath, alphaPath, true);
+            }
+            else if (alphaTemplate != null)
+            {
+                File.WriteAllBytes(alphaPath, EncodeAlphaJpeg(alphaTemplate));
+            }
         }
 
         private static (
@@ -84,6 +155,16 @@ namespace TextureSwapper.Services.Composers
                     _sparksAlphaTemplateData,
                     "ricochet_sparks_alpha.jpg"
                 ),
+                RicochetShotComponent.MuzzleFlash => (
+                    _muzzleFlashGrayTemplateData,
+                    _muzzleFlashAlphaTemplateData,
+                    "ricochet_muzzle_flash_alpha.jpg"
+                ),
+                RicochetShotComponent.TailTrail => (
+                    _tailTrailGrayTemplateData,
+                    _tailTrailAlphaTemplateData,
+                    "ricochet_tail_trail_alpha.jpg"
+                ),
                 _ => (_ballGrayTemplateData, _ballAlphaTemplateData, "ricochet_ball_alpha.jpg"),
             };
         }
@@ -97,6 +178,10 @@ namespace TextureSwapper.Services.Composers
                 && _bounceAlphaTemplateData != null
                 && _sparksGrayTemplateData != null
                 && _sparksAlphaTemplateData != null
+                && _muzzleFlashGrayTemplateData != null
+                && _muzzleFlashAlphaTemplateData != null
+                && _tailTrailGrayTemplateData != null
+                && _tailTrailAlphaTemplateData != null
             )
             {
                 return;
@@ -110,6 +195,10 @@ namespace TextureSwapper.Services.Composers
             string bounceAlphaPath = Path.Combine(dir, "ricochet_bounce_alpha.jpg");
             string sparksGrayPath = Path.Combine(dir, "ricochet_sparks_gray.png");
             string sparksAlphaPath = Path.Combine(dir, "ricochet_sparks_alpha.jpg");
+            string muzzleFlashGrayPath = Path.Combine(dir, "ricochet_muzzle_flash_gray.png");
+            string muzzleFlashAlphaPath = Path.Combine(dir, "ricochet_muzzle_flash_alpha.jpg");
+            string tailTrailGrayPath = Path.Combine(dir, "ricochet_tail_trail_gray.png");
+            string tailTrailAlphaPath = Path.Combine(dir, "ricochet_tail_trail_alpha.jpg");
 
             if (File.Exists(ballGrayPath) && _ballGrayTemplateData == null)
             {
@@ -140,6 +229,26 @@ namespace TextureSwapper.Services.Composers
             {
                 _sparksAlphaTemplateData = LoadTextureData(sparksAlphaPath);
             }
+
+            if (File.Exists(muzzleFlashGrayPath) && _muzzleFlashGrayTemplateData == null)
+            {
+                _muzzleFlashGrayTemplateData = LoadTextureData(muzzleFlashGrayPath);
+            }
+
+            if (File.Exists(muzzleFlashAlphaPath) && _muzzleFlashAlphaTemplateData == null)
+            {
+                _muzzleFlashAlphaTemplateData = LoadTextureData(muzzleFlashAlphaPath);
+            }
+
+            if (File.Exists(tailTrailGrayPath) && _tailTrailGrayTemplateData == null)
+            {
+                _tailTrailGrayTemplateData = LoadTextureData(tailTrailGrayPath);
+            }
+
+            if (File.Exists(tailTrailAlphaPath) && _tailTrailAlphaTemplateData == null)
+            {
+                _tailTrailAlphaTemplateData = LoadTextureData(tailTrailAlphaPath);
+            }
         }
 
         private static string GetTexturesDirectory()
@@ -165,8 +274,9 @@ namespace TextureSwapper.Services.Composers
                     return alt;
                 }
 
-                string asmDir =
-                    Path.GetDirectoryName(typeof(RicochetShotComposer).Assembly.Location) ?? "";
+                string asmDir = Path.GetDirectoryName(
+                    typeof(RicochetShotComposer).Assembly.Location
+                ) ?? "";
                 string asmPath = Path.Combine(
                     asmDir,
                     "Textures",

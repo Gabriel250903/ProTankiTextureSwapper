@@ -33,15 +33,7 @@ namespace TextureSwapper.Helpers.Utilities
                 );
             }
 
-            byte[] nonce = encryptedPayload[..NormalSize];
-            byte[] tag = encryptedPayload[NormalSize..HeaderSize];
-            byte[] ciphertext = encryptedPayload[HeaderSize..];
-            byte[] plaintext = new byte[ciphertext.Length];
-
-            using AesGcm aesGcm = new(key, TagSize);
-            aesGcm.Decrypt(nonce, ciphertext, tag, plaintext);
-
-            return plaintext;
+            return NativeSecurityInterop.DecryptAsset(encryptedPayload, key);
         }
 
         public static byte[] DecryptFile(string filePath, byte[] key)

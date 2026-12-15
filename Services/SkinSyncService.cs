@@ -21,60 +21,163 @@ namespace TextureSwapper.Services
         public event Action<SkinModel>? SkinPreviewUpdated;
         private readonly JsonSerializerOptions options = new() { WriteIndented = true };
 
+        private static (string Name, string LocalPath, string RemoteFileName)[] GetSkinCategories(
+            string baseDir
+        ) =>
+            [
+                (
+                    Name: "Hulls",
+                    LocalPath: Path.Combine(baseDir, Constants.HullsSkinsJson),
+                    RemoteFileName: Constants.HullsSkinsJson
+                ),
+                (
+                    Name: "Turrets",
+                    LocalPath: Path.Combine(baseDir, Constants.TurretsSkinsJson),
+                    RemoteFileName: Constants.TurretsSkinsJson
+                ),
+                (
+                    Name: "Supplies",
+                    LocalPath: Path.Combine(baseDir, Constants.SuppliesSkinsJson),
+                    RemoteFileName: Constants.SuppliesSkinsJson
+                ),
+                (
+                    Name: "Spawners",
+                    LocalPath: Path.Combine(baseDir, Constants.SpawnersSkinsJson),
+                    RemoteFileName: Constants.SpawnersSkinsJson
+                ),
+                (
+                    Name: "Paints",
+                    LocalPath: Path.Combine(baseDir, Constants.PaintsSkinsJson),
+                    RemoteFileName: Constants.PaintsSkinsJson
+                ),
+                (
+                    Name: "Animated Paints",
+                    LocalPath: Path.Combine(baseDir, Constants.AnimatedPaintsSkinsJson),
+                    RemoteFileName: Constants.AnimatedPaintsSkinsJson
+                ),
+            ];
+
+        internal static void ApplyDemonicPremiumFlags(IEnumerable<SkinModel> skins)
+        {
+            foreach (SkinModel skin in skins)
+            {
+                if (
+                    (
+                        skin.Name.Contains("Demonic", StringComparison.OrdinalIgnoreCase)
+                        || skin.SourceFolder.Contains("Demonic", StringComparison.OrdinalIgnoreCase)
+                        || skin.Name.Contains(" DC", StringComparison.OrdinalIgnoreCase)
+                        || skin.SourceFolder.Contains("/DC/", StringComparison.OrdinalIgnoreCase)
+                    )
+                    && !skin.Name.Equals("Titan Demonic", StringComparison.OrdinalIgnoreCase)
+                    && !skin.Name.Equals("Hammer DC Old", StringComparison.OrdinalIgnoreCase)
+                    && !skin.Name.Equals("Ricochet DC Old", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    skin.IsPremium = true;
+                }
+            }
+        }
+
+        public async Task<List<SkinModel>> LoadLocalSkinsAsync(
+            CancellationToken cancellationToken = default
+        )
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            var categories = GetSkinCategories(baseDir);
+
+            List<SkinModel>[] perCategory = await Task.WhenAll(
+                categories.Select(async cat =>
+                {
+                    if (!File.Exists(cat.LocalPath))
+                    {
+                        return [];
+                    }
+
+                    try
+                    {
+                        string json = await File.ReadAllTextAsync(cat.LocalPath, cancellationToken);
+                        if (string.IsNullOrEmpty(json))
+                        {
+                            return [];
+                        }
+
+                        List<SkinModel> skins = JsonSerializer.Deserialize<List<SkinModel>>(json)
+                            ?? [];
+                        ApplyDemonicPremiumFlags(skins);
+                        return skins;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Failed to deserialize local {Category} skins.", cat.Name);
+                        return [];
+                    }
+                })
+            );
+
+            List<SkinModel> combined = [];
+            foreach (List<SkinModel> catSkins in perCategory)
+            {
+                combined.AddRange(catSkins);
+            }
+            return combined;
+        }
+
         public async Task<(
             List<SkinModel> Skins,
             List<InGamePaintModel>? RemoteInGamePaints
         )> SyncAndLoadSkinsAsync(CancellationToken cancellationToken = default)
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string localHullsPath = Path.Combine(baseDir, Constants.HullsSkinsJson);
-            string localTurretsPath = Path.Combine(baseDir, Constants.TurretsSkinsJson);
-            string localSuppliesPath = Path.Combine(baseDir, Constants.SuppliesSkinsJson);
-            string localSpawnersPath = Path.Combine(baseDir, Constants.SpawnersSkinsJson);
-            string localPaintsPath = Path.Combine(baseDir, Constants.PaintsSkinsJson);
-            string localAnimatedPaintsPath = Path.Combine(
-                baseDir,
-                Constants.AnimatedPaintsSkinsJson
-            );
-
-            (string Name, string LocalPath, string RemoteFileName)[] categories =
-            [
-                (
-                    Name: "Hulls",
-                    LocalPath: localHullsPath,
-                    RemoteFileName: Constants.HullsSkinsJson
-                ),
-                (
-                    Name: "Turrets",
-                    LocalPath: localTurretsPath,
-                    RemoteFileName: Constants.TurretsSkinsJson
-                ),
-                (
-                    Name: "Supplies",
-                    LocalPath: localSuppliesPath,
-                    RemoteFileName: Constants.SuppliesSkinsJson
-                ),
-                (
-                    Name: "Spawners",
-                    LocalPath: localSpawnersPath,
-                    RemoteFileName: Constants.SpawnersSkinsJson
-                ),
-                (
-                    Name: "Paints",
-                    LocalPath: localPaintsPath,
-                    RemoteFileName: Constants.PaintsSkinsJson
-                ),
-                (
-                    Name: "Animated Paints",
-                    LocalPath: localAnimatedPaintsPath,
-                    RemoteFileName: Constants.AnimatedPaintsSkinsJson
-                ),
-            ];
+            var categories = GetSkinCategories(baseDir);
 
             List<SkinModel> combinedSkins = [];
             List<InGamePaintModel>? remoteInGamePaints = null;
 
-            foreach ((string Name, string LocalPath, string RemoteFileName) in categories)
+            using SemaphoreSlim assetSemaphore = new(5, 5);
+            Task<List<SkinModel>>[] categoryTasks = categories
+                .Select(cat =>
+                    SyncCategoryAsync(
+                        cat.Name,
+                        cat.LocalPath,
+                        cat.RemoteFileName,
+                        assetSemaphore,
+                        cancellationToken
+                    )
+                )
+                .ToArray();
+
+            Task<List<InGamePaintModel>?> inGamePaintsTask = SyncInGamePaintsInternalAsync(
+                baseDir,
+                cancellationToken
+            );
+            Task equipmentTargetsTask = SyncEquipmentTargetsInternalAsync(
+                baseDir,
+                cancellationToken
+            );
+
+            await Task.WhenAll(Task.WhenAll(categoryTasks), inGamePaintsTask, equipmentTargetsTask);
+
+            foreach (Task<List<SkinModel>> catTask in categoryTasks)
+            {
+                combinedSkins.AddRange(await catTask);
+            }
+
+            remoteInGamePaints = await inGamePaintsTask;
+            return (combinedSkins, remoteInGamePaints);
+        }
+
+        private async Task<List<SkinModel>> SyncCategoryAsync(
+            string Name,
+            string LocalPath,
+            string RemoteFileName,
+            SemaphoreSlim assetSemaphore,
+            CancellationToken cancellationToken
+        )
+        {
             {
                 string localJson = File.Exists(LocalPath)
                     ? await File.ReadAllTextAsync(LocalPath, cancellationToken)
@@ -94,8 +197,8 @@ namespace TextureSwapper.Services
 
                 if (_updateService.IsOffline)
                 {
-                    combinedSkins.AddRange(catSkins);
-                    continue;
+                    ApplyDemonicPremiumFlags(catSkins);
+                    return catSkins;
                 }
 
                 ProgressChanged?.Invoke($"Syncing {Name.ToLower()} database...");
@@ -297,7 +400,6 @@ namespace TextureSwapper.Services
                 {
                     int completed = 0;
                     object progressLock = new();
-                    using SemaphoreSlim semaphore = new(5);
                     List<Task> downloadTasks = [];
 
                     foreach (SkinModel skin in missing)
@@ -306,7 +408,7 @@ namespace TextureSwapper.Services
                             Task.Run(
                                 async () =>
                                 {
-                                    await semaphore.WaitAsync();
+                                    await assetSemaphore.WaitAsync(cancellationToken);
                                     try
                                     {
                                         lock (progressLock)
@@ -316,18 +418,15 @@ namespace TextureSwapper.Services
                                             );
                                         }
 
-                                        await _updateService.EnsureAssetsExistAsync(
-                                            skin,
-                                            p =>
+                                        await _updateService.EnsureAssetsExistAsync(skin, p =>
+                                        {
+                                            lock (progressLock)
                                             {
-                                                lock (progressLock)
-                                                {
-                                                    ProgressChanged?.Invoke(
-                                                        $"Syncing {Name.ToLower()} ({completed + 1}/{missing.Count}): {skin.Name} - {p}"
-                                                    );
-                                                }
+                                                ProgressChanged?.Invoke(
+                                                    $"Syncing {Name.ToLower()} ({completed + 1}/{missing.Count}): {skin.Name} - {p}"
+                                                );
                                             }
-                                        );
+                                        });
 
                                         Application.Current?.Dispatcher.Invoke(() =>
                                         {
@@ -337,6 +436,7 @@ namespace TextureSwapper.Services
                                     }
                                     finally
                                     {
+                                        _ = assetSemaphore.Release();
                                         int currentCompleted = Interlocked.Increment(ref completed);
                                         lock (progressLock)
                                         {
@@ -344,7 +444,6 @@ namespace TextureSwapper.Services
                                                 $"Syncing {Name.ToLower()} ({currentCompleted}/{missing.Count})..."
                                             );
                                         }
-                                        _ = semaphore.Release();
                                     }
                                 },
                                 cancellationToken
@@ -355,33 +454,17 @@ namespace TextureSwapper.Services
                     await Task.WhenAll(downloadTasks);
                 }
 
-                foreach (SkinModel skin in catSkins)
-                {
-                    if (
-                        (
-                            skin.Name.Contains("Demonic", StringComparison.OrdinalIgnoreCase)
-                            || skin.SourceFolder.Contains(
-                                "Demonic",
-                                StringComparison.OrdinalIgnoreCase
-                            )
-                            || skin.Name.Contains(" DC", StringComparison.OrdinalIgnoreCase)
-                            || skin.SourceFolder.Contains(
-                                "/DC/",
-                                StringComparison.OrdinalIgnoreCase
-                            )
-                        )
-                        && !skin.Name.Equals("Titan Demonic", StringComparison.OrdinalIgnoreCase)
-                        && !skin.Name.Equals("Hammer DC Old", StringComparison.OrdinalIgnoreCase)
-                        && !skin.Name.Equals("Ricochet DC Old", StringComparison.OrdinalIgnoreCase)
-                    )
-                    {
-                        skin.IsPremium = true;
-                    }
-                }
-
-                combinedSkins.AddRange(catSkins);
+                ApplyDemonicPremiumFlags(catSkins);
+                return catSkins;
             }
+        }
 
+        private async Task<List<InGamePaintModel>?> SyncInGamePaintsInternalAsync(
+            string baseDir,
+            CancellationToken cancellationToken
+        )
+        {
+            List<InGamePaintModel>? remoteInGamePaints = null;
             try
             {
                 string localInGamePath = Path.Combine(baseDir, Constants.InGamePaintsJson);
@@ -411,6 +494,14 @@ namespace TextureSwapper.Services
                 Log.Error(ex, "Failed to sync remote ingame_paints.json");
             }
 
+            return remoteInGamePaints;
+        }
+
+        private async Task SyncEquipmentTargetsInternalAsync(
+            string baseDir,
+            CancellationToken cancellationToken
+        )
+        {
             try
             {
                 if (!_updateService.IsOffline && !_settingsService.Load().SkipRemoteTargetSync)
@@ -449,8 +540,6 @@ namespace TextureSwapper.Services
             {
                 _equipmentTargetService?.Reload();
             }
-
-            return (combinedSkins, remoteInGamePaints);
         }
 
         public async Task<List<ShotEffectModel>> SyncAndLoadShotEffectsAsync(
@@ -468,8 +557,8 @@ namespace TextureSwapper.Services
             {
                 try
                 {
-                    shotEffects =
-                        JsonSerializer.Deserialize<List<ShotEffectModel>>(localJson) ?? [];
+                    shotEffects = JsonSerializer.Deserialize<List<ShotEffectModel>>(localJson)
+                        ?? [];
                 }
                 catch (JsonException ex)
                 {
@@ -573,15 +662,11 @@ namespace TextureSwapper.Services
 
         public List<BackupModel> LoadBackups()
         {
-            ClientType activeClient = _settingsService.Load().ActiveClient;
-            string backupsRoot =
-                activeClient == ClientType.Html5
-                    ? Path.Combine(
-                        AppDomain.CurrentDomain.BaseDirectory,
-                        Constants.BackupsDir,
-                        "Html5"
-                    )
-                    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Constants.BackupsDir);
+            string backupsRoot = Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory,
+                Constants.BackupsDir,
+                "Html5"
+            );
             if (!Directory.Exists(backupsRoot))
             {
                 return [];

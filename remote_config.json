@@ -1,5 +1,12 @@
 {
   "seasonal_enabled": false,
   "halloween_enabled": false,
-  "thematic_gold_enabled": false
+  "thematic_gold_enabled": false,
+  "xmas_event": {
+    "enabled": true,
+    "startUtc": "2026-12-24T19:00:00Z",
+    "endUtc": "2026-12-27T00:00:00Z",
+    "intervalMin": 60,
+    "durationSec": 90
+  }
 }

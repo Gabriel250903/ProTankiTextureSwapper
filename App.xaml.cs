@@ -95,7 +95,6 @@ namespace TextureSwapper
                     ServiceProvider.GetRequiredService<ILocalizationService>();
                 ISettingsService settingsService =
                     ServiceProvider.GetRequiredService<ISettingsService>();
-                ICacheService cacheService = ServiceProvider.GetRequiredService<ICacheService>();
                 Core.Models.AppSettings settings = settingsService.Load();
                 if (settings.EnablePackLogListener || settings.EnableProTankiPack)
                 {
@@ -106,37 +105,10 @@ namespace TextureSwapper
                 );
 
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
-
-                if (!settings.HasSelectedClient)
-                {
-                    bool isFlashDetected = cacheService.IsClientDetected(
-                        Core.Models.ClientType.Flash
-                    );
-                    bool isHtml5Detected = cacheService.IsClientDetected(
-                        Core.Models.ClientType.Html5
-                    );
-
-                    ClientSelectionDialog clientDialog = new(
-                        settings.ActiveClient,
-                        isFlashDetected,
-                        isHtml5Detected
-                    );
-                    if (clientDialog.ShowDialog() == true)
-                    {
-                        settings.ActiveClient = clientDialog.SelectedClient;
-                        settings.HasSelectedClient = clientDialog.RememberChoice;
-                        settingsService.Save(settings);
-                        Log.Information(
-                            "User selected ProTanki client on launch: {Client} (Remember={Remember})",
-                            settings.ActiveClient,
-                            settings.HasSelectedClient
-                        );
-                    }
-                }
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, "Failed to initialize startup client selection or localization.");
+                Log.Warning(ex, "Failed to initialize startup localization or listeners.");
             }
 
             MainWindow mainWindow = ServiceProvider.GetRequiredService<MainWindow>();
@@ -185,6 +157,7 @@ namespace TextureSwapper
             _ = services.AddSingleton<IAdminAuthService, AdminAuthService>();
             _ = services.AddSingleton<IChatService, ChatService>();
             _ = services.AddSingleton<ChatTabViewModel>();
+            _ = services.AddSingleton<PackSwapperService>();
             _ = services.AddSingleton<PackLogListener>();
             _ = services.AddSingleton<MainViewModel>();
             _ = services.AddSingleton<MainWindow>();
@@ -201,10 +174,11 @@ namespace TextureSwapper
                 (
                     ServiceProvider?.GetService(typeof(PackLogListener)) as PackLogListener
                 )?.Dispose();
+                (ServiceProvider as IDisposable)?.Dispose();
             }
             catch (Exception ex)
             {
-                Log.Error("Failed to dispose PackLogListener on exit: {0}", ex.Message);
+                Log.Error("Failed to dispose services on exit: {0}", ex.Message);
             }
             Log.Information("Application Closing...");
             Log.CloseAndFlush();

@@ -31,7 +31,7 @@ namespace TextureSwapper.ViewModels.Base
         public ObservableCollection<SkinModel> AvailablePaints { get; } = [];
         public ObservableCollection<SkinModel> FilteredPaints { get; } = [];
 
-        public bool IsPremiumUnlocked => MainVM.Settings.IsPremiumUnlocked;
+        public bool IsPremiumUnlocked => MainVM.PremiumService.IsPremiumUnlocked;
         public bool IsPremiumLocked => !IsPremiumUnlocked;
 
         public ICommand BuyPremiumCommand { get; }
@@ -174,7 +174,7 @@ namespace TextureSwapper.ViewModels.Base
                     _ = Process.Start(
                         new ProcessStartInfo
                         {
-                            FileName = "https://flytoxp.gumroad.com/l/sebwv",
+                            FileName = TextureSwapper.Core.Constants.PayhipBuyUrl,
                             UseShellExecute = true,
                         }
                     );
@@ -188,6 +188,14 @@ namespace TextureSwapper.ViewModels.Base
             {
                 MainVM.OpenSettingsCommand.Execute(null);
             });
+            MainVM.PremiumService.PremiumStatusChanged += (_, _) =>
+            {
+                _ = Application.Current?.Dispatcher.InvokeAsync(() =>
+                {
+                    OnPropertyChanged(nameof(IsPremiumUnlocked));
+                    OnPropertyChanged(nameof(IsPremiumLocked));
+                });
+            };
 
             MainVM.PremiumService.PremiumStatusChanged += (_, _) =>
             {

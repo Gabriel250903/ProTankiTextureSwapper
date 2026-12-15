@@ -27,6 +27,7 @@ namespace TextureSwapper.ViewModels
     {
         private bool _isLoading;
         private string _updateStatus = string.Empty;
+        private string _backgroundStatus = string.Empty;
         private string _cachePath = string.Empty;
 
         public ISwapService SwapService { get; }
@@ -60,12 +61,6 @@ namespace TextureSwapper.ViewModels
         public IEquipmentTargetService EquipmentTargetService { get; }
         public SeasonalThemeService SeasonalThemeService { get; }
         public SeasonalAudioService SeasonalAudioService { get; }
-
-        public event EventHandler<ClientType>? ActiveClientChanged;
-
-        public bool IsHtml5Client => Settings.ActiveClient == ClientType.Html5;
-        public bool IsFlashClient => Settings.ActiveClient == ClientType.Flash;
-        public string ActiveClientDisplayName => IsHtml5Client ? "HTML5 Client" : "Flash Client";
 
         public bool IsSeasonalThemeActive => SeasonalThemeService.IsSeasonalActive;
         public bool IsSeasonalAtmosphereVisible =>
@@ -104,6 +99,18 @@ namespace TextureSwapper.ViewModels
             OnPropertyChanged(nameof(IsSeasonalAtmosphereVisible));
             OnPropertyChanged(nameof(AppLogoSource));
             OnPropertyChanged(nameof(AppTitleText));
+        }
+
+        private void NotifyLocalizedNavigationChanged()
+        {
+            OnPropertyChanged(nameof(NavSkinsText));
+            OnPropertyChanged(nameof(NavPaintsText));
+            OnPropertyChanged(nameof(NavBackupsText));
+            OnPropertyChanged(nameof(NavShotEffectsText));
+            OnPropertyChanged(nameof(NavParachutesText));
+            OnPropertyChanged(nameof(NavPropsText));
+            OnPropertyChanged(nameof(NavAdminText));
+            OnPropertyChanged(nameof(NavSettingsText));
         }
 
         public string DeviceHwidDisplay => DeviceBanService.GetDeviceHardwareId();
@@ -160,7 +167,11 @@ namespace TextureSwapper.ViewModels
         public AppSettings Settings { get; }
         public List<SkinModel> AllSkins { get; set; } = [];
 
-        private bool _isChristmasChatVisible;
+        private readonly Task _christmasAccessCheckTask;
+        private readonly SemaphoreSlim _html5ScriptSyncLock = new(1, 1);
+        private int _activeBackgroundOps;
+        private volatile bool _hasCompletedInitialScriptSync;
+        private bool _isChristmasChatVisible = true;
         public bool IsChristmasChatVisible
         {
             get => _isChristmasChatVisible;
@@ -185,6 +196,42 @@ namespace TextureSwapper.ViewModels
         {
             get => _updateStatus;
             set => SetProperty(ref _updateStatus, value);
+        }
+
+        public string BackgroundStatus
+        {
+            get => _backgroundStatus;
+            set => SetProperty(ref _backgroundStatus, value);
+        }
+
+        private void SetActiveOrBackgroundStatus(string status, bool isBackground)
+        {
+            _ = Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (isBackground && !IsLoading)
+                {
+                    BackgroundStatus = status;
+                }
+                else
+                {
+                    UpdateStatus = status;
+                }
+            });
+        }
+
+        private void BeginBackgroundStatus(string status)
+        {
+            _ = Interlocked.Increment(ref _activeBackgroundOps);
+            SetActiveOrBackgroundStatus(status, isBackground: !IsLoading);
+        }
+
+        private void EndBackgroundStatus()
+        {
+            if (Interlocked.Decrement(ref _activeBackgroundOps) <= 0)
+            {
+                _ = Interlocked.Exchange(ref _activeBackgroundOps, 0);
+                SetActiveOrBackgroundStatus(string.Empty, isBackground: true);
+            }
         }
 
         public string CachePath
@@ -252,8 +299,8 @@ namespace TextureSwapper.ViewModels
             PropComposer = propComposer;
             Html5CacheService = html5CacheService;
             BntArchiveService = bntArchiveService;
-            EquipmentTargetService =
-                equipmentTargetService ?? new Services.EquipmentTargetService();
+            EquipmentTargetService = equipmentTargetService
+                ?? new Services.EquipmentTargetService();
             SeasonalThemeService = seasonalThemeService;
             SeasonalAudioService = seasonalAudioService;
             ChatService = chatService;
@@ -266,7 +313,7 @@ namespace TextureSwapper.ViewModels
                     OnPropertyChanged(nameof(AppTitleText));
                 }
             };
-            _ = CheckChristmasChatAccessAsync();
+            _christmasAccessCheckTask = CheckChristmasChatAccessAsync();
             SeasonalThemeService.SeasonalThemeChanged += (_, active) =>
             {
                 if (active)
@@ -285,14 +332,15 @@ namespace TextureSwapper.ViewModels
                 OnPropertyChanged(nameof(IsSeasonalAtmosphereVisible));
                 OnPropertyChanged(nameof(AppLogoSource));
                 OnPropertyChanged(nameof(AppTitleText));
-                OnPropertyChanged(nameof(NavSkinsText));
-                OnPropertyChanged(nameof(NavPaintsText));
-                OnPropertyChanged(nameof(NavBackupsText));
-                OnPropertyChanged(nameof(NavShotEffectsText));
-                OnPropertyChanged(nameof(NavParachutesText));
-                OnPropertyChanged(nameof(NavPropsText));
-                OnPropertyChanged(nameof(NavAdminText));
-                OnPropertyChanged(nameof(NavSettingsText));
+                NotifyLocalizedNavigationChanged();
+            };
+
+            LocalizationService.LanguageChanged += (_, _) =>
+            {
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    NotifyLocalizedNavigationChanged();
+                });
             };
 
             Settings = SettingsService.Load();
@@ -313,14 +361,18 @@ namespace TextureSwapper.ViewModels
 
             DeviceBanService.DeviceBanned += (_, res) =>
             {
-                Application.Current?.Dispatcher.Invoke(() => ApplyBanResult(res));
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    ApplyBanResult(res);
+                    _ = SyncHtml5CacheScriptsIfNeededAsync();
+                });
             };
             DeviceBanService.DeviceUnbanned += (_, _) =>
             {
                 Application.Current?.Dispatcher.Invoke(() =>
                 {
-                    IsDeviceBanned = false;
-                    IsDeviceTempBanned = false;
+                    ApplyBanResult(new DeviceBanCheckResult { IsBanned = false });
+                    _ = SyncHtml5CacheScriptsIfNeededAsync();
                 });
             };
 
@@ -329,9 +381,17 @@ namespace TextureSwapper.ViewModels
                 Application.Current?.Dispatcher.Invoke(() =>
                 {
                     Settings.IsPremiumUnlocked = isUnlocked;
-                    SettingsService.Save(Settings);
+                    if (!isUnlocked || !string.IsNullOrEmpty(Settings.PremiumActivationSignature))
+                    {
+                        SettingsService.Save(Settings);
+                    }
                     OnPropertyChanged(nameof(Settings));
+                    ShotEffectsTabVM.NotifyPremiumChanged();
                     RefreshUnlockedChristmasSkins();
+                    if (_hasCompletedInitialScriptSync)
+                    {
+                        _ = SyncHtml5CacheScriptsIfNeededAsync();
+                    }
                 });
             };
 
@@ -358,8 +418,48 @@ namespace TextureSwapper.ViewModels
                 );
         }
 
-        private void ApplyBanResult(DeviceBanCheckResult res)
+        private void ApplyPersistedBanIfActive()
         {
+            if (Settings == null || !Settings.LastKnownBanActive)
+            {
+                return;
+            }
+            if (
+                Settings.LastKnownBanIsTemporary
+                && DateTimeOffset.TryParse(
+                    Settings.LastKnownBanExpiresAtUtc,
+                    out DateTimeOffset exp
+                )
+                && exp <= DateTimeOffset.UtcNow
+            )
+            {
+                Settings.LastKnownBanActive = false;
+                Settings.LastKnownBanIsTemporary = false;
+                Settings.LastKnownBanReason = string.Empty;
+                Settings.LastKnownBanExpiresAtUtc = string.Empty;
+                Settings.LastKnownBanScope = string.Empty;
+                SettingsService.Save(Settings);
+                return;
+            }
+            ApplyBanResult(
+                new DeviceBanCheckResult
+                {
+                    IsBanned = true,
+                    IsTemporary = Settings.LastKnownBanIsTemporary,
+                    Reason = Settings.LastKnownBanReason,
+                    ExpiresAt = Settings.LastKnownBanExpiresAtUtc,
+                    Scope = Settings.LastKnownBanScope,
+                },
+                persist: false
+            );
+        }
+
+        private void ApplyBanResult(DeviceBanCheckResult res, bool persist = true)
+        {
+            if (res.NetworkError && !res.IsBanned)
+            {
+                return;
+            }
             if (res.IsBanned)
             {
                 IsDeviceBanned = true;
@@ -372,64 +472,69 @@ namespace TextureSwapper.ViewModels
                 DeviceBanHeading = res.IsTemporary
                     ? "Device Temporarily Suspended"
                     : "Device Permanently Suspended";
+                if (persist && Settings != null)
+                {
+                    Settings.LastKnownBanActive = true;
+                    Settings.LastKnownBanIsTemporary = res.IsTemporary;
+                    Settings.LastKnownBanReason = DeviceBanReason;
+                    Settings.LastKnownBanExpiresAtUtc = res.ExpiresAt ?? string.Empty;
+                    Settings.LastKnownBanScope = res.Scope ?? string.Empty;
+                    SettingsService.Save(Settings);
+                }
             }
             else
             {
                 IsDeviceBanned = false;
                 IsDeviceTempBanned = false;
+                if (persist && Settings != null && Settings.LastKnownBanActive)
+                {
+                    Settings.LastKnownBanActive = false;
+                    Settings.LastKnownBanIsTemporary = false;
+                    Settings.LastKnownBanReason = string.Empty;
+                    Settings.LastKnownBanExpiresAtUtc = string.Empty;
+                    Settings.LastKnownBanScope = string.Empty;
+                    SettingsService.Save(Settings);
+                }
             }
         }
 
         private async Task InitializeAsync()
         {
+            ApplyPersistedBanIfActive();
             IsLoading = true;
             UpdateStatus = "Initializing...";
 
             try
             {
-                try
+                // Phase 1: Instant local-first boot so the Skins tab is usable immediately.
+                List<SkinModel> localSkins = await SkinSyncService.LoadLocalSkinsAsync();
+                if (localSkins.Count > 0)
                 {
-                    DeviceBanCheckResult banCheck =
-                        await DeviceBanService.VerifyDeviceStatusAsync();
-                    ApplyBanResult(banCheck);
-                    if (banCheck.IsBanned)
-                    {
-                        IsLoading = false;
-                        return;
-                    }
-                    DeviceBanService.StartPeriodicVerification(TimeSpan.FromMinutes(5));
-                }
-                catch (Exception ex)
-                {
-                    Log.Warning(ex, "Failed initial device ban verification.");
+                    AllSkins = localSkins;
+                    RefreshUnlockedChristmasSkins();
+                    SkinsTabVM.OnSkinsLoaded();
                 }
 
-                try
+                bool ranDeltaTextureSync = false;
+                if (
+                    !TextureDownloadService.AreTexturesInstalled()
+                    && !UpdateService.IsOffline
+                    && Directory.Exists(
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Textures", "Hulls")
+                    )
+                )
                 {
-                    bool isUnlocked = await PremiumService.CheckAndSyncAssignedLicenseAsync(
-                        Settings,
-                        forceSync: true
+                    UpdateStatus = "Checking for texture pack updates...";
+                    _ = await TextureDownloadService.SyncDeltaTexturesAsync(
+                        (status, _) =>
+                        {
+                            Application.Current?.Dispatcher.Invoke(() =>
+                            {
+                                UpdateStatus = status;
+                            });
+                        }
                     );
-                    Log.Information(
-                        "Initial premium license sync completed. IsUnlocked: {IsUnlocked}",
-                        isUnlocked
-                    );
-                }
-                catch (Exception ex)
-                {
-                    Log.Warning(ex, "Failed initial premium license sync.");
-                }
-
-                try
-                {
-                    await Task.Run(() =>
-                        SwapService.PurgeOldBackups(Settings.MaxBackupRetentionDays)
-                    );
-                    BackupsTabVM.LoadBackups();
-                }
-                catch (Exception ex)
-                {
-                    Log.Warning(ex, "Failed to purge or load backups.");
+                    ranDeltaTextureSync = true;
                 }
 
                 if (!TextureDownloadService.AreTexturesInstalled())
@@ -484,8 +589,8 @@ namespace TextureSwapper.ViewModels
                                 "Could not download initial texture pack. App will run in offline mode."
                             );
                             _ = NotificationService.ShowAsync(
-                                "Texture Pack",
-                                "Could not download texture pack. The app will continue in offline mode.",
+                                LocalizationService.GetString("Loc_Main_TexturePackTitle"),
+                                LocalizationService.GetString("Loc_Main_TexturePackOffline"),
                                 ControlAppearance.Caution
                             );
                         }
@@ -496,29 +601,115 @@ namespace TextureSwapper.ViewModels
                             "User skipped initial texture pack download. Running in offline mode."
                         );
                         _ = NotificationService.ShowAsync(
-                            "Texture Pack",
-                            "Texture download was skipped. Texture swapping will be unavailable until textures are downloaded.",
+                            LocalizationService.GetString("Loc_Main_TexturePackTitle"),
+                            LocalizationService.GetString("Loc_Main_TexturePackSkipped"),
                             ControlAppearance.Caution
                         );
                     }
                 }
 
-                await PaintsTabVM.LoadInGamePaintsAsync();
-                await ShotEffectsTabVM.LoadShotEffectsAsync();
+                IsLoading = false;
+                UpdateStatus = string.Empty;
 
-                UpdateStatus = "Checking for updates...";
-
-                await LoadSkinsAsync();
-                _ = await CheckForAppUpdatesAsync();
+                // Phase 2: Run Gatekeeper, license sync, non-active tabs, remote sync, and update checks concurrently in background.
+                await RunBackgroundStartupTasksAsync(ranDeltaTextureSync);
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Unhandled exception during initialization.");
+                IsLoading = false;
+                UpdateStatus = string.Empty;
+            }
+        }
+
+        private async Task RunBackgroundStartupTasksAsync(bool skipDeltaTextureSync = false)
+        {
+            Task<DeviceBanCheckResult?> banTask = Task.Run(async () =>
+            {
+                try
+                {
+                    DeviceBanCheckResult res = await DeviceBanService.VerifyDeviceStatusAsync();
+                    await Application.Current.Dispatcher.InvokeAsync(() => ApplyBanResult(res));
+                    if (!res.IsBanned)
+                    {
+                        DeviceBanService.StartPeriodicVerification(TimeSpan.FromMinutes(5));
+                    }
+                    return res;
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Failed initial device ban verification.");
+                    return null;
+                }
+            });
+
+            Task licenseTask = Task.Run(async () =>
+            {
+                try
+                {
+                    bool isUnlocked = await PremiumService.CheckAndSyncAssignedLicenseAsync(
+                        Settings,
+                        forceSync: true
+                    );
+                    Log.Information(
+                        "Initial premium license sync completed. IsUnlocked: {IsUnlocked}",
+                        isUnlocked
+                    );
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Failed initial premium license sync.");
+                }
+            });
+
+            Task backupsTask = Task.Run(() =>
+            {
+                try
+                {
+                    SwapService.PurgeOldBackups(Settings.MaxBackupRetentionDays);
+                    Application.Current?.Dispatcher.Invoke(BackupsTabVM.LoadBackups);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Failed to purge or load backups.");
+                }
+            });
+
+            Task paintsTask = PaintsTabVM.LoadInGamePaintsAsync();
+            Task shotEffectsTask = ShotEffectsTabVM.LoadShotEffectsAsync();
+            Task updateCheckTask = CheckForAppUpdatesAsync();
+
+            try
+            {
+                BeginBackgroundStatus("Checking account & syncing updates...");
+                DeviceBanCheckResult? banCheck = await banTask;
+                if (banCheck?.IsBanned == true)
+                {
+                    return;
+                }
+
+                Task remoteSkinsTask = LoadSkinsAsync(isBackgroundStartup: true);
+                Task deltaTexturesTask =
+                    !skipDeltaTextureSync && !UpdateService.IsOffline
+                        ? TextureDownloadService.SyncDeltaTexturesAsync()
+                        : Task.CompletedTask;
+
+                await Task.WhenAll(licenseTask, _christmasAccessCheckTask);
+                Task scriptsTask = SyncHtml5ScriptsAsync();
+
+                await Task.WhenAll(
+                    backupsTask,
+                    paintsTask,
+                    shotEffectsTask,
+                    scriptsTask,
+                    remoteSkinsTask,
+                    deltaTexturesTask,
+                    updateCheckTask
+                );
             }
             finally
             {
-                IsLoading = false;
-                UpdateStatus = string.Empty;
+                EndBackgroundStatus();
             }
         }
 
@@ -527,39 +718,52 @@ namespace TextureSwapper.ViewModels
             await LoadSkinsAsync();
         }
 
-        public async Task LoadSkinsAsync()
+        public async Task LoadSkinsAsync(bool isBackgroundStartup = false)
         {
             try
             {
-                IsLoading = true;
+                if (!isBackgroundStartup)
+                {
+                    IsLoading = true;
+                }
 
                 void HandleProgressChanged(string status)
                 {
-                    _ = (Application.Current?.Dispatcher.Invoke(() => UpdateStatus = status));
+                    SetActiveOrBackgroundStatus(status, isBackgroundStartup);
                 }
 
                 SkinSyncService.ProgressChanged += HandleProgressChanged;
+                (List<SkinModel>? skins, List<InGamePaintModel>? remoteInGamePaints) = (null, null);
+                try
+                {
+                    (skins, remoteInGamePaints) = await SkinSyncService.SyncAndLoadSkinsAsync();
+                }
+                finally
+                {
+                    SkinSyncService.ProgressChanged -= HandleProgressChanged;
+                }
 
-                (List<SkinModel>? skins, List<InGamePaintModel>? remoteInGamePaints) =
-                    await SkinSyncService.SyncAndLoadSkinsAsync();
-
-                SkinSyncService.ProgressChanged -= HandleProgressChanged;
-
-                await SyncHtml5ScriptsAsync();
+                if (!isBackgroundStartup)
+                {
+                    await SyncHtml5ScriptsAsync();
+                }
 
                 if (UpdateService.IsOffline)
                 {
                     await NotificationService.ShowAsync(
-                        "Offline Mode",
-                        "Running in offline mode. Local databases and cached textures will be used.",
+                        LocalizationService.GetString("Loc_Main_OfflineModeTitle"),
+                        LocalizationService.GetString("Loc_Main_OfflineModeDesc"),
                         ControlAppearance.Info
                     );
                 }
 
-                AllSkins = skins ?? [];
-                RefreshUnlockedChristmasSkins();
-                SkinsTabVM.OnSkinsLoaded();
-                PaintsTabVM.OnSkinsLoaded();
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    AllSkins = skins ?? [];
+                    RefreshUnlockedChristmasSkins();
+                    SkinsTabVM.OnSkinsLoaded();
+                    PaintsTabVM.OnSkinsLoaded();
+                });
 
                 if (remoteInGamePaints != null)
                 {
@@ -577,6 +781,14 @@ namespace TextureSwapper.ViewModels
                 );
                 if (missingPreviewsCount > 0 && !UpdateService.IsOffline)
                 {
+                    if (!isBackgroundStartup)
+                    {
+                        _ = Application.Current?.Dispatcher.BeginInvoke(() =>
+                        {
+                            UpdateStatus =
+                                $"Downloading paint previews ({missingPreviewsCount})...";
+                        });
+                    }
                     int completedPreviews = 0;
                     object progressLock = new();
                     using SemaphoreSlim semaphore = new(10);
@@ -606,10 +818,13 @@ namespace TextureSwapper.ViewModels
                                 await semaphore.WaitAsync();
                                 try
                                 {
-                                    lock (progressLock)
+                                    if (!isBackgroundStartup)
                                     {
-                                        UpdateStatus =
-                                            $"Syncing in-game paints ({completedPreviews + 1}/{missingPreviewsCount}): {paint.Name}...";
+                                        lock (progressLock)
+                                        {
+                                            UpdateStatus =
+                                                $"Syncing in-game paints ({completedPreviews + 1}/{missingPreviewsCount}): {paint.Name}...";
+                                        }
                                     }
 
                                     Log.Information(
@@ -637,10 +852,13 @@ namespace TextureSwapper.ViewModels
                                     int currentCompleted = Interlocked.Increment(
                                         ref completedPreviews
                                     );
-                                    lock (progressLock)
+                                    if (!isBackgroundStartup)
                                     {
-                                        UpdateStatus =
-                                            $"Syncing in-game paints ({currentCompleted}/{missingPreviewsCount})...";
+                                        lock (progressLock)
+                                        {
+                                            UpdateStatus =
+                                                $"Syncing in-game paints ({currentCompleted}/{missingPreviewsCount})...";
+                                        }
                                     }
                                     _ = semaphore.Release();
                                 }
@@ -651,16 +869,19 @@ namespace TextureSwapper.ViewModels
                     await Task.WhenAll(downloadTasks);
                 }
 
-                UpdateStatus = string.Empty;
-                IsLoading = false;
+                if (!isBackgroundStartup)
+                {
+                    UpdateStatus = string.Empty;
+                    IsLoading = false;
+                }
             }
             catch (Exception ex)
             {
                 IsLoading = false;
                 Log.Error(ex, "Failed to load skins.");
                 await NotificationService.ShowAsync(
-                    "Error",
-                    $"Failed to load skins: {ex.Message}",
+                    LocalizationService.GetString("Loc_Msg_Error"),
+                    LocalizationService.GetString("Loc_Main_FailedLoadSkins", ex.Message),
                     ControlAppearance.Danger
                 );
             }
@@ -673,75 +894,121 @@ namespace TextureSwapper.ViewModels
             try
             {
                 bool scriptFileUpdated = false;
+#if !DEBUG
                 if (!UpdateService.IsOffline)
                 {
-                    string[] scriptPaths = ["Scripts/protanki_pack.js"];
+                    string[] scriptPaths =
+                    [
+                        "Scripts/protanki_pack.js",
+                        "Scripts/protanki_skin_animations.js",
+                        "Scripts/ComboManager.js",
+                        "Scripts/FavoritePaints.js",
+                        "Scripts/BanGuard.js",
+                        "Scripts/Automation.js",
+                        "Scripts/BattleHistory.js",
+                        "Scripts/ChatTranslator.js",
+                        "Scripts/BattleListSort.js",
+                        "Scripts/BattleListFilter.js",
+                        "Scripts/BattleCreatePresets.js",
+                        "Scripts/BattleLinkCopy.js",
+                        "Scripts/BattleReplay.js",
+                        "Scripts/ProfileViewer.js",
+                    ];
 
-                    foreach (string relativePath in scriptPaths)
-                    {
-                        string? remoteContent = await UpdateService.FetchRemoteTextFileAsync(
-                            relativePath
-                        );
-                        if (string.IsNullOrWhiteSpace(remoteContent))
+                    bool[] updatedFlags = await Task.WhenAll(
+                        scriptPaths.Select(async relativePath =>
                         {
-                            continue;
-                        }
-
-                        string localPath = Path.Combine(
-                            AppDomain.CurrentDomain.BaseDirectory,
-                            relativePath.Replace('/', Path.DirectorySeparatorChar)
-                        );
-                        string? existing = File.Exists(localPath)
-                            ? await File.ReadAllTextAsync(localPath, Encoding.UTF8)
-                            : null;
-
-                        if (!string.Equals(existing, remoteContent, StringComparison.Ordinal))
-                        {
-                            string? dir = Path.GetDirectoryName(localPath);
-                            if (!string.IsNullOrEmpty(dir))
-                            {
-                                _ = Directory.CreateDirectory(dir);
-                            }
-
-                            await File.WriteAllTextAsync(localPath, remoteContent, Encoding.UTF8);
-                            scriptFileUpdated = true;
-                            Log.Information(
-                                "Updated local HTML5 script from remote: {Path}",
+                            string? remoteContent = await UpdateService.FetchRemoteTextFileAsync(
                                 relativePath
                             );
-                        }
-                    }
-                }
+                            if (string.IsNullOrWhiteSpace(remoteContent))
+                            {
+                                return false;
+                            }
 
-                if (
-                    IsHtml5Client
-                    && !string.IsNullOrWhiteSpace(CachePath)
-                    && Directory.Exists(CachePath)
-                )
+                            string localPath = Path.Combine(
+                                AppDomain.CurrentDomain.BaseDirectory,
+                                relativePath.Replace('/', Path.DirectorySeparatorChar)
+                            );
+                            string? existing = File.Exists(localPath)
+                                ? await File.ReadAllTextAsync(localPath, Encoding.UTF8)
+                                : null;
+
+                            if (!string.Equals(existing, remoteContent, StringComparison.Ordinal))
+                            {
+                                string? dir = Path.GetDirectoryName(localPath);
+                                if (!string.IsNullOrEmpty(dir))
+                                {
+                                    _ = Directory.CreateDirectory(dir);
+                                }
+
+                                await File.WriteAllTextAsync(
+                                    localPath,
+                                    remoteContent,
+                                    Encoding.UTF8
+                                );
+                                Log.Information(
+                                    "Updated local HTML5 script from remote: {Path}",
+                                    relativePath
+                                );
+                                return true;
+                            }
+
+                            return false;
+                        })
+                    );
+                    scriptFileUpdated = updatedFlags.Any(updated => updated);
+                }
+#endif
+
+                await SyncHtml5CacheScriptsIfNeededAsync(scriptFileUpdated);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Failed to sync HTML5 scripts.");
+            }
+            finally
+            {
+                _hasCompletedInitialScriptSync = true;
+            }
+        }
+
+        private async Task SyncHtml5CacheScriptsIfNeededAsync(bool forcePendingUpdate = false)
+        {
+            if (string.IsNullOrWhiteSpace(CachePath) || !Directory.Exists(CachePath))
+            {
+                return;
+            }
+
+            await _html5ScriptSyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!CacheService.IsGameRunning())
                 {
-                    if (!CacheService.IsGameRunning())
+                    await Task.Run(() => ApplyHtml5ScriptsToCache(CachePath)).ConfigureAwait(false);
+                }
+                else
+                {
+                    string packHotkey = string.IsNullOrWhiteSpace(Settings.ProTankiPackHotkey)
+                        ? "F8"
+                        : Settings.ProTankiPackHotkey;
+                    bool updatePending = await Task.Run(() =>
+                        forcePendingUpdate
+                        || Html5CacheService.IsShadersUpdatePending(CachePath, packHotkey)
+                    ).ConfigureAwait(false);
+                    if (updatePending)
                     {
-                        await Task.Run(() => ApplyHtml5ScriptsToCache(CachePath));
-                    }
-                    else
-                    {
-                        string packHotkey = string.IsNullOrWhiteSpace(Settings.ProTankiPackHotkey)
-                            ? "F8"
-                            : Settings.ProTankiPackHotkey;
-                        bool updatePending = await Task.Run(() =>
-                            scriptFileUpdated
-                            || Html5CacheService.IsShadersUpdatePending(CachePath, packHotkey)
-                        );
-                        if (updatePending)
-                        {
-                            ScheduleDeferredPackSync(CachePath);
-                        }
+                        ScheduleDeferredPackSync(CachePath);
                     }
                 }
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, "Failed to sync HTML5 scripts.");
+                Log.Warning(ex, "Failed to sync HTML5 cache scripts.");
+            }
+            finally
+            {
+                _ = _html5ScriptSyncLock.Release();
             }
         }
 
@@ -758,13 +1025,23 @@ namespace TextureSwapper.ViewModels
                 ? "F9"
                 : Settings.SkinAnimMenuHotkey;
 
-            Html5CacheService.SyncAppliedScripts(
-                cachePath,
-                shadersEnabled,
-                shaderHotkey,
-                skinAnimEnabled,
-                skinAnimHotkey
-            );
+            bool isBackground = !IsLoading;
+            BeginBackgroundStatus("Checking ProTanki HTML5 cache...");
+            try
+            {
+                Html5CacheService.SyncAppliedScripts(
+                    cachePath,
+                    shadersEnabled,
+                    shaderHotkey,
+                    skinAnimEnabled,
+                    skinAnimHotkey,
+                    status => SetActiveOrBackgroundStatus(status, isBackground)
+                );
+            }
+            finally
+            {
+                EndBackgroundStatus();
+            }
         }
 
         private void ScheduleDeferredPackSync(string cachePath)
@@ -784,8 +1061,8 @@ namespace TextureSwapper.ViewModels
             }
 
             _ = NotificationService.ShowAsync(
-                "ProTanki Pack Update Ready",
-                "An updated ProTanki Pack was downloaded while ProTanki is running. It will be applied automatically as soon as ProTanki closes.",
+                LocalizationService.GetString("Loc_Main_PackUpdateReadyTitle"),
+                LocalizationService.GetString("Loc_Main_PackUpdateReadyDesc"),
                 ControlAppearance.Info
             );
 
@@ -835,8 +1112,8 @@ namespace TextureSwapper.ViewModels
             if (string.IsNullOrWhiteSpace(CachePath) || !Directory.Exists(CachePath))
             {
                 await NotificationService.ShowAsync(
-                    "Error",
-                    "ProTanki cache folder path is not set or invalid. Please configure it in Settings.",
+                    LocalizationService.GetString("Loc_Msg_Error"),
+                    LocalizationService.GetString("Loc_Main_InvalidCachePath"),
                     ControlAppearance.Danger
                 );
                 return false;
@@ -846,10 +1123,9 @@ namespace TextureSwapper.ViewModels
             {
                 MessageBox messageBox = new()
                 {
-                    Title = "Game is Running",
-                    Content =
-                        "ProTanki is currently running. Please close the game before swapping textures to avoid cache file access locks.",
-                    PrimaryButtonText = "OK",
+                    Title = LocalizationService.GetString("Loc_Main_GameRunningTitle"),
+                    Content = LocalizationService.GetString("Loc_Main_GameRunningDesc"),
+                    PrimaryButtonText = LocalizationService.GetString("Loc_Common_Ok"),
                     SecondaryButtonText = string.Empty,
                 };
                 _ = await messageBox.ShowDialogAsync();
@@ -934,29 +1210,35 @@ namespace TextureSwapper.ViewModels
 
                     MessageBox messageBox = new()
                     {
-                        Title = "Update Available",
+                        Title = LocalizationService.GetString("Loc_Main_UpdateAvailableTitle"),
                         Content = docViewer,
-                        PrimaryButtonText = "Update Now",
-                        SecondaryButtonText = "Later",
+                        PrimaryButtonText = LocalizationService.GetString("Loc_Main_UpdateNow"),
+                        SecondaryButtonText = LocalizationService.GetString("Loc_Main_Later"),
                         MaxWidth = 580,
                     };
 
                     MessageBoxResult result = await messageBox.ShowDialogAsync();
                     if (result == MessageBoxResult.Primary)
                     {
-                        onProgress?.Invoke("Downloading update...");
+                        onProgress?.Invoke(
+                            LocalizationService.GetString("Loc_Main_DownloadingUpdate")
+                        );
                         try
                         {
-                            GitHubAssetModel exeAsset =
-                                release.Assets.FirstOrDefault(a =>
-                                    a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-                                )
+                            GitHubAssetModel exeAsset = release.Assets.FirstOrDefault(a =>
+                                a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                            )
                                 ?? throw new FileNotFoundException(
                                     "No installer executable (.exe) found in release assets."
                                 );
                             void HandleProgress(double p)
                             {
-                                onProgress?.Invoke($"Downloading update ({p:F0}%)...");
+                                onProgress?.Invoke(
+                                    LocalizationService.GetString(
+                                        "Loc_Main_DownloadingUpdatePercent",
+                                        $"{p:F0}"
+                                    )
+                                );
                             }
 
                             await UpdateService.DownloadAndRunInstallerAsync(
@@ -968,8 +1250,11 @@ namespace TextureSwapper.ViewModels
                         {
                             Log.Error(ex, "Failed to download update installer.");
                             await NotificationService.ShowAsync(
-                                "Update Error",
-                                $"Failed to download update installer: {ex.Message}",
+                                LocalizationService.GetString("Loc_Main_UpdateErrorTitle"),
+                                LocalizationService.GetString(
+                                    "Loc_Main_UpdateErrorDesc",
+                                    ex.Message
+                                ),
                                 ControlAppearance.Danger
                             );
                         }
@@ -1010,47 +1295,16 @@ namespace TextureSwapper.ViewModels
 
         public string ResolveActiveCachePath()
         {
-            return Settings.ActiveClient == ClientType.Html5
-                ? !string.IsNullOrWhiteSpace(Settings.CustomHtml5CachePath)
-                    ? Settings.CustomHtml5CachePath
-                    : SwapService.DetectCachePath(ClientType.Html5)
-                : !string.IsNullOrWhiteSpace(Settings.CustomCachePath)
-                    ? Settings.CustomCachePath
-                    : SwapService.DetectCachePath(ClientType.Flash);
-        }
-
-        public void SwitchClient(ClientType newClient)
-        {
-            if (Settings.ActiveClient == newClient)
-            {
-                return;
-            }
-
-            Settings.ActiveClient = newClient;
-            SettingsService.Save(Settings);
-            Html5CacheService.InvalidateCache();
-            CachePath = ResolveActiveCachePath();
-            BackupsTabVM.LoadBackups();
-
-            OnPropertyChanged(nameof(IsHtml5Client));
-            OnPropertyChanged(nameof(IsFlashClient));
-            OnPropertyChanged(nameof(ActiveClientDisplayName));
-            ActiveClientChanged?.Invoke(this, newClient);
-
-            Log.Information(
-                "Switched active ProTanki client to {Client}. CachePath: {CachePath}",
-                newClient,
-                CachePath
-            );
+            return !string.IsNullOrWhiteSpace(Settings.CustomHtml5CachePath)
+                ? Settings.CustomHtml5CachePath
+                : SwapService.DetectCachePath();
         }
 
         private void ExecuteBrowse(object? parameter)
         {
             Microsoft.Win32.OpenFolderDialog dialog = new()
             {
-                Title = IsHtml5Client
-                    ? "Select ProTanki HTML5 Cache Folder"
-                    : "Select ProTanki Flash Cache Folder",
+                Title = "Select ProTanki HTML5 Cache Folder",
                 InitialDirectory = string.IsNullOrEmpty(CachePath)
                     ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
                     : CachePath,
@@ -1059,19 +1313,11 @@ namespace TextureSwapper.ViewModels
             if (dialog.ShowDialog() == true)
             {
                 CachePath = dialog.FolderName;
-                if (IsHtml5Client)
-                {
-                    Settings.CustomHtml5CachePath = CachePath;
-                }
-                else
-                {
-                    Settings.CustomCachePath = CachePath;
-                }
+                Settings.CustomHtml5CachePath = CachePath;
                 SettingsService.Save(Settings);
                 Html5CacheService.InvalidateCache();
                 Log.Information(
-                    "User selected custom {Client} cache path: {Path}",
-                    Settings.ActiveClient,
+                    "User selected custom HTML5 cache path: {Path}",
                     CachePath
                 );
             }
@@ -1246,10 +1492,11 @@ namespace TextureSwapper.ViewModels
 
         private async Task CheckChristmasChatAccessAsync()
         {
-            bool allowed = await ChatService.CheckAccessAsync();
+            await ChatService.CheckAccessAsync();
+            PremiumService.NotifyAdminStatusChanged();
             _ = Application.Current?.Dispatcher.InvokeAsync(() =>
             {
-                IsChristmasChatVisible = allowed;
+                IsChristmasChatVisible = true;
                 ChatTabVM.RefreshSpecialThemeAccess();
                 OnPropertyChanged(nameof(IsGlobalAuroraThemeVisible));
                 OnPropertyChanged(nameof(AppTitleText));

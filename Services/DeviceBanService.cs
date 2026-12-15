@@ -59,9 +59,10 @@ namespace TextureSwapper.Services
                     {
                         if (await timer.WaitForNextTickAsync(_heartbeatCts.Token))
                         {
-                            CancellationToken token =
-                                _heartbeatCts?.Token ?? CancellationToken.None;
+                            CancellationToken token = _heartbeatCts?.Token
+                                ?? CancellationToken.None;
                             DeviceBanCheckResult result = await VerifyDeviceStatusAsync(
+                                forceRefresh: true,
                                 cancellationToken: token
                             );
 
@@ -191,6 +192,11 @@ namespace TextureSwapper.Services
                         )
                         {
                             result.ExpiresAt = expEl2.GetString() ?? string.Empty;
+                        }
+
+                        if (doc.RootElement.TryGetProperty("scope", out JsonElement scopeEl))
+                        {
+                            result.Scope = scopeEl.GetString() ?? string.Empty;
                         }
                     }
                     catch (Exception ex)
@@ -337,7 +343,14 @@ namespace TextureSwapper.Services
             return _cachedDevices ?? [];
         }
 
-        public async Task<bool> BanDeviceAsync(string hwid, string reason, int durationHours = 0)
+        public async Task<bool> BanDeviceAsync(
+            string hwid,
+            string reason,
+            int durationHours = 0,
+            bool cascade = true,
+            bool banIp = true,
+            string? licenseKey = null
+        )
         {
             if (!AdminSession.IsAuthenticated)
             {
@@ -360,7 +373,13 @@ namespace TextureSwapper.Services
                         ? "Banned by administrator."
                         : reason.Trim(),
                     ["duration_hours"] = durationHours,
+                    ["cascade"] = cascade,
+                    ["banIp"] = banIp,
                 };
+                if (!string.IsNullOrWhiteSpace(licenseKey))
+                {
+                    payload["licenseKey"] = licenseKey.Trim();
+                }
                 string jsonPayload = JsonSerializer.Serialize(payload);
 
                 using HttpRequestMessage request = new(HttpMethod.Post, requestUrl);
@@ -378,7 +397,12 @@ namespace TextureSwapper.Services
             }
         }
 
-        public async Task<bool> UnbanDeviceAsync(string hwid)
+        public async Task<bool> UnbanDeviceAsync(
+            string hwid,
+            bool cascade = true,
+            bool unbanIp = true,
+            string? licenseKey = null
+        )
         {
             if (!AdminSession.IsAuthenticated)
             {
@@ -394,7 +418,16 @@ namespace TextureSwapper.Services
                 _lastCheckTime = DateTime.MinValue;
 
                 string requestUrl = $"{Constants.GatekeeperWorkerUrl}/admin/unban";
-                Dictionary<string, string> payload = new() { ["hwid"] = hwid.Trim() };
+                Dictionary<string, object> payload = new()
+                {
+                    ["hwid"] = hwid.Trim(),
+                    ["cascade"] = cascade,
+                    ["unbanIp"] = unbanIp,
+                };
+                if (!string.IsNullOrWhiteSpace(licenseKey))
+                {
+                    payload["licenseKey"] = licenseKey.Trim();
+                }
                 string jsonPayload = JsonSerializer.Serialize(payload);
 
                 using HttpRequestMessage request = new(HttpMethod.Post, requestUrl);

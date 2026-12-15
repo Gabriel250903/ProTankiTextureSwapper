@@ -15,6 +15,7 @@ namespace TextureSwapper.Core.Interfaces
         event EventHandler<string>? GrandPrizeReceived;
         event EventHandler? SkinVoucherWon;
         event EventHandler<bool>? ConnectionStateChanged;
+        event EventHandler<RaffleRouletteEventArgs>? RaffleRouletteStarted;
 
         Task<bool> CheckAccessAsync();
         Task ConnectAsync(string nickname);
@@ -32,6 +33,9 @@ namespace TextureSwapper.Core.Interfaces
             string? Key,
             string? Error
         )> DrawRaffleWinnerAsync(string adminSecret);
+        Task<(bool Success, string? WinnerNickname, string? Error)> TriggerTestRouletteAsync(
+            string adminSecret
+        );
         Task<(bool Success, string? Message)> ResetChatEventAsync(string adminSecret);
         Task<(bool Success, int NewSnowflakes, string? Error)> AdjustSnowflakesAsync(
             string adminSecret,

@@ -160,20 +160,17 @@ namespace TextureSwapper.Services
                     return false;
                 }
             }
-            else if (!string.IsNullOrWhiteSpace(settings.PremiumExpiresAtUtc))
+            else if (
+                !string.IsNullOrWhiteSpace(settings.PremiumExpiresAtUtc)
+                && settings.PremiumLicenseKey?.StartsWith(
+                    "HALLOWEEN-",
+                    StringComparison.OrdinalIgnoreCase
+                ) != true
+            )
             {
-                bool isHalloweenPermanent =
-                    settings.PremiumLicenseKey?.StartsWith(
-                        "HALLOWEEN-",
-                        StringComparison.OrdinalIgnoreCase
-                    ) == true;
-
                 if (
-                    !isHalloweenPermanent
-                    && (
-                        !TryParseIso8601(settings.PremiumExpiresAtUtc, out DateTime expiresAt)
-                        || DateTime.UtcNow > expiresAt
-                    )
+                    !TryParseIso8601(settings.PremiumExpiresAtUtc, out DateTime expiresAt)
+                    || DateTime.UtcNow > expiresAt
                 )
                 {
                     return false;
@@ -199,9 +196,19 @@ namespace TextureSwapper.Services
         }
 
         public bool IsPremiumUnlocked =>
-            _lastSettings != null
-            && HasValidLocalSignature(_lastSettings)
-            && IntegrityChecker.ValidateAssemblyIntegrity();
+            IntegrityChecker.ValidateAssemblyIntegrity()
+            && (
+                ChatService.IsAdminDevice
+                || (_lastSettings != null && HasValidLocalSignature(_lastSettings))
+            );
+
+        public void NotifyAdminStatusChanged()
+        {
+            if (IsPremiumUnlocked)
+            {
+                PremiumStatusChanged?.Invoke(this, true);
+            }
+        }
 
         public bool IsTrialActive =>
             _lastSettings != null
@@ -343,7 +350,12 @@ namespace TextureSwapper.Services
             }
         }
 
-        public async Task<bool> CreateLicenseKeyAsync(string licenseKey)
+        public async Task<bool> CreateLicenseKeyAsync(
+            string licenseKey,
+            bool isShared = false,
+            IEnumerable<string>? allowedPlatforms = null,
+            string? expiresAt = null
+        )
         {
             if (string.IsNullOrWhiteSpace(licenseKey))
             {
@@ -355,11 +367,27 @@ namespace TextureSwapper.Services
                 _cachedKeys = null;
                 _keysCacheExpiry = DateTime.MinValue;
 
-                Dictionary<string, string> payload = new()
+                List<string> platformsList = allowedPlatforms?
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .Select(p => p.Trim().ToLowerInvariant())
+                    .Distinct()
+                    .ToList() ?? [];
+
+                Dictionary<string, object> payload = new()
                 {
                     { "licenseKey", licenseKey.Trim() },
                     { "action", "create" },
+                    { "isShared", isShared },
                 };
+                if (platformsList.Count > 0)
+                {
+                    payload["allowedPlatforms"] = platformsList;
+                }
+                if (!string.IsNullOrWhiteSpace(expiresAt))
+                {
+                    payload["expiresAt"] = expiresAt.Trim();
+                }
+
                 using HttpResponseMessage response = await PostAdminJsonAsync(
                     ACTIVATION_URL,
                     payload
@@ -504,8 +532,7 @@ namespace TextureSwapper.Services
 
                 if (!response.IsSuccessStatusCode && (result == null || !result.Success))
                 {
-                    string errorMsg =
-                        result?.Error
+                    string errorMsg = result?.Error
                         ?? result?.Message
                         ?? $"Server error (HTTP {(int)response.StatusCode}).";
                     return new PremiumActivationResult { Success = false, ErrorMessage = errorMsg };
@@ -634,6 +661,13 @@ namespace TextureSwapper.Services
             bool forceRefresh = false
         )
         {
+            if (!AdminSession.IsAuthenticated)
+            {
+                _cachedKeys = null;
+                _keysCacheExpiry = DateTime.MinValue;
+                return [];
+            }
+
             if (!forceRefresh && _cachedKeys != null && DateTime.UtcNow < _keysCacheExpiry)
             {
                 return _cachedKeys;
@@ -647,7 +681,9 @@ namespace TextureSwapper.Services
                     Log.Warning(
                         "PremiumService: FetchAllLicenseKeysAsync called without active admin session."
                     );
-                    return _cachedKeys ?? [];
+                    _cachedKeys = null;
+                    _keysCacheExpiry = DateTime.MinValue;
+                    return [];
                 }
 
                 if (!forceRefresh && _cachedKeys != null && DateTime.UtcNow < _keysCacheExpiry)
@@ -655,6 +691,7 @@ namespace TextureSwapper.Services
                     return _cachedKeys;
                 }
 
+                string? sessionSecret = AdminSession.CurrentSecret;
                 Dictionary<string, string> payload = new() { { "action", "list" } };
 
                 using HttpRequestMessage req = new(HttpMethod.Post, ACTIVATION_URL)
@@ -662,7 +699,7 @@ namespace TextureSwapper.Services
                     Content = JsonContent.Create(payload),
                 };
                 req.Headers.Add("X-Api-Key", Constants.GatekeeperClientAppId);
-                req.Headers.Add("X-Admin-Secret", AdminSession.CurrentSecret ?? string.Empty);
+                req.Headers.Add("X-Admin-Secret", sessionSecret ?? string.Empty);
                 req.Headers.Add("X-Admin-Hwid", HardwareFingerprintHelper.GetMachineHwid());
                 req.Headers.CacheControl = new CacheControlHeaderValue
                 {
@@ -672,10 +709,37 @@ namespace TextureSwapper.Services
                 };
 
                 using HttpResponseMessage response = await _httpClient.SendAsync(req);
+                if (
+                    !AdminSession.IsAuthenticated
+                    || !string.Equals(
+                        AdminSession.CurrentSecret,
+                        sessionSecret,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    _cachedKeys = null;
+                    _keysCacheExpiry = DateTime.MinValue;
+                    return [];
+                }
+
                 if (response.IsSuccessStatusCode)
                 {
                     ServerKeysListResponse? result =
                         await response.Content.ReadFromJsonAsync<ServerKeysListResponse>();
+                    if (
+                        !AdminSession.IsAuthenticated
+                        || !string.Equals(
+                            AdminSession.CurrentSecret,
+                            sessionSecret,
+                            StringComparison.Ordinal
+                        )
+                    )
+                    {
+                        _cachedKeys = null;
+                        _keysCacheExpiry = DateTime.MinValue;
+                        return [];
+                    }
                     if (result?.Keys != null)
                     {
                         _cachedKeys = result.Keys;
@@ -1098,8 +1162,9 @@ namespace TextureSwapper.Services
                             StringComparison.OrdinalIgnoreCase
                         );
 
-                        settings.PremiumLicenseKey =
-                            key ?? settings.PremiumLicenseKey ?? string.Empty;
+                        settings.PremiumLicenseKey = key
+                            ?? settings.PremiumLicenseKey
+                            ?? string.Empty;
                         if (
                             !string.IsNullOrWhiteSpace(nickname)
                             && !string.Equals(
@@ -1583,8 +1648,9 @@ namespace TextureSwapper.Services
 
                 if (!response.IsSuccessStatusCode || !success)
                 {
-                    string errorMsg =
-                        error ?? message ?? $"Server error (HTTP {(int)response.StatusCode}).";
+                    string errorMsg = error
+                        ?? message
+                        ?? $"Server error (HTTP {(int)response.StatusCode}).";
 
                     if (
                         string.Equals(
@@ -1918,8 +1984,7 @@ namespace TextureSwapper.Services
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    string errorMsg =
-                        result?.Error
+                    string errorMsg = result?.Error
                         ?? result?.Message
                         ?? $"Server error (HTTP {(int)response.StatusCode}).";
                     Log.Error(
@@ -2167,11 +2232,16 @@ namespace TextureSwapper.Services
 
             try
             {
+                if (publicKeyPem == null)
+                {
+                    return NativeSecurityInterop.VerifyLicenseSignature(message, signatureBase64);
+                }
+
                 byte[] messageBytes = Encoding.UTF8.GetBytes(message);
                 byte[] signatureBytes = Convert.FromBase64String(signatureBase64);
 
                 using RSA rsa = RSA.Create();
-                rsa.ImportFromPem(publicKeyPem ?? PUBLIC_KEY_PEM);
+                rsa.ImportFromPem(publicKeyPem);
 
                 return rsa.VerifyData(
                     messageBytes,

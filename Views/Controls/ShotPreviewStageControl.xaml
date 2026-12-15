@@ -1,0 +1,232 @@
+<UserControl
+  x:Class="TextureSwapper.Views.Controls.ShotPreviewStageControl"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+  x:Name="Root"
+  mc:Ignorable="d"
+>
+  <UserControl.Resources>
+    <DrawingBrush
+      x:Key="CheckerBackdropBrush"
+      TileMode="Tile"
+      Viewport="0,0,20,20"
+      ViewportUnits="Absolute"
+    >
+      <DrawingBrush.Drawing>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#24262B">
+            <GeometryDrawing.Geometry>
+              <RectangleGeometry Rect="0,0,20,20" />
+            </GeometryDrawing.Geometry>
+          </GeometryDrawing>
+          <GeometryDrawing Brush="#2E3138">
+            <GeometryDrawing.Geometry>
+              <GeometryGroup>
+                <RectangleGeometry Rect="0,0,10,10" />
+                <RectangleGeometry Rect="10,10,10,10" />
+              </GeometryGroup>
+            </GeometryDrawing.Geometry>
+          </GeometryDrawing>
+        </DrawingGroup>
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
+  </UserControl.Resources>
+
+  <Border
+    Padding="18"
+    Background="{DynamicResource ControlFillColorDefaultBrush}"
+    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+    BorderThickness="1"
+    CornerRadius="12"
+  >
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- Header: Title + Dynamic Light + Backdrop Switcher -->
+      <Grid Grid.Row="0" Margin="0,0,0,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
+          <TextBlock
+            FontSize="16"
+            FontWeight="SemiBold"
+            Text="{DynamicResource Loc_ShotEffects_LivePreview}"
+          />
+          <Border
+            Margin="12,0,0,0"
+            Padding="8,3"
+            VerticalAlignment="Center"
+            Background="{DynamicResource ControlFillColorSecondaryBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+          >
+            <StackPanel Orientation="Horizontal">
+              <Border
+                Width="10"
+                Height="10"
+                Margin="0,0,6,0"
+                Background="{Binding PrimarySwatchBrush}"
+                CornerRadius="5"
+              />
+              <TextBlock
+                FontFamily="Consolas"
+                FontSize="11"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                Text="{Binding DynamicLightHex, StringFormat=Light: {0}}"
+              />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <ui:Button
+            Margin="0,0,4,0"
+            Padding="9,5"
+            Command="{Binding SetBackdropCommand}"
+            CommandParameter="Dark"
+            Content="Dark"
+            FontSize="11"
+          >
+            <ui:Button.Style>
+              <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                <Setter Property="Appearance" Value="Secondary" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsDarkBackdrop}" Value="True">
+                    <Setter Property="Appearance" Value="Primary" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ui:Button.Style>
+          </ui:Button>
+          <ui:Button
+            Margin="0,0,4,0"
+            Padding="9,5"
+            Command="{Binding SetBackdropCommand}"
+            CommandParameter="Checker"
+            Content="Grid"
+            FontSize="11"
+          >
+            <ui:Button.Style>
+              <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                <Setter Property="Appearance" Value="Secondary" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsCheckerBackdrop}" Value="True">
+                    <Setter Property="Appearance" Value="Primary" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ui:Button.Style>
+          </ui:Button>
+          <ui:Button
+            Padding="9,5"
+            Command="{Binding SetBackdropCommand}"
+            CommandParameter="Arena"
+            Content="Arena"
+            FontSize="11"
+          >
+            <ui:Button.Style>
+              <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                <Setter Property="Appearance" Value="Secondary" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsArenaBackdrop}" Value="True">
+                    <Setter Property="Appearance" Value="Primary" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ui:Button.Style>
+          </ui:Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Optional Component Selector -->
+      <StackPanel
+        Grid.Row="1"
+        Margin="0,0,0,12"
+        Orientation="Horizontal"
+      >
+        <StackPanel.Style>
+          <Style TargetType="StackPanel">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding ComponentOptions, ElementName=Root}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </StackPanel.Style>
+        <TextBlock
+          Margin="0,0,10,0"
+          VerticalAlignment="Center"
+          FontSize="12"
+          Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+          Text="Component:"
+        />
+        <ComboBox
+          MinWidth="200"
+          ItemsSource="{Binding ComponentOptions, ElementName=Root}"
+          SelectedItem="{Binding SelectedComponentOption, ElementName=Root, Mode=TwoWay}"
+        />
+      </StackPanel>
+
+      <!-- Stage Canvas -->
+      <Border
+        Grid.Row="2"
+        MinHeight="260"
+        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1"
+        ClipToBounds="True"
+        CornerRadius="10"
+      >
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Background" Value="#101216" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsCheckerBackdrop}" Value="True">
+                <Setter Property="Background" Value="{StaticResource CheckerBackdropBrush}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsArenaBackdrop}" Value="True">
+                <Setter Property="Background">
+                  <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                      <GradientStop Offset="0.0" Color="#1A241C" />
+                      <GradientStop Offset="1.0" Color="#2C3527" />
+                    </LinearGradientBrush>
+                  </Setter.Value>
+                </Setter>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <Image
+          Margin="16"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Center"
+          RenderOptions.BitmapScalingMode="HighQuality"
+          Source="{Binding PreviewImage}"
+          Stretch="Uniform"
+        />
+      </Border>
+
+      <!-- Footer -->
+      <TextBlock
+        Grid.Row="3"
+        Margin="0,10,0,0"
+        FontSize="11"
+        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+        Text="{Binding SubtitleText, ElementName=Root}"
+      />
+    </Grid>
+  </Border>
+</UserControl>

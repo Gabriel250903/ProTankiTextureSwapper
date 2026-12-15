@@ -79,6 +79,36 @@
   },
   {
     "Category": "Turrets",
+    "ItemName": "Firebird",
+    "Name": "Firebird DC Old",
+    "SourceFolder": "Textures/Turrets/Firebird/DC_Old/M3",
+    "PreviewImage": "Textures/Turrets/Firebird/DC_Old/M3/Firebird_DC_Old.png",
+    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8zNC8zMjAyMzUxMDQyMzM2Mi9kZXRhaWxzLmpwZw==",
+    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8zNC8zMjAyMzUxMDQyMzM2Mi9saWdodG1hcC5qcGc=",
+    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8zNC8zMjAyMzUxMDQyMzM2Mi9kZXRhaWxzX2FscGhhLmpwZw==",
+    "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8zNC8zMjAyMzUxMDQyMzM2Mi9vYmplY3QuM2Rz",
+    "Tags": [
+      "Demonic",
+      "Old"
+    ]
+  },
+  {
+    "Category": "Turrets",
+    "ItemName": "Firebird",
+    "Name": "Firebird DC Old on XT",
+    "SourceFolder": "Textures/Turrets/Firebird/DC_Old/M3",
+    "PreviewImage": "Textures/Turrets/Firebird/DC_Old/M3/Firebird_DC_Old.png",
+    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8xNTYvMzIwMjM1MTA0MjUxMDEvZGV0YWlscy5qcGc=",
+    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8xNTYvMzIwMjM1MTA0MjUxMDEvbGlnaHRtYXAuanBn",
+    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8xNTYvMzIwMjM1MTA0MjUxMDEvZGV0YWlsc19hbHBoYS5qcGc=",
+    "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8xNTYvMzIwMjM1MTA0MjUxMDEvb2JqZWN0LjNkcw==",
+    "Tags": [
+      "Demonic",
+      "Old"
+    ]
+  },
+  {
+    "Category": "Turrets",
     "ItemName": "Thunder",
     "Name": "Thunder XT",
     "SourceFolder": "Textures/Turrets/Thunder/XT/M3",

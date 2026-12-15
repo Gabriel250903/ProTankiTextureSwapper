@@ -91,6 +91,20 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public bool ShowCustomPaints => SelectedInGamePaint != null;
         public bool ShowInGamePaints => SelectedInGamePaint == null;
+
+        public bool SwapPaintGaragePreview
+        {
+            get => _mainVM.Settings.SwapPaintGaragePreview;
+            set
+            {
+                if (_mainVM.Settings.SwapPaintGaragePreview != value)
+                {
+                    _mainVM.Settings.SwapPaintGaragePreview = value;
+                    _mainVM.SettingsService.Save(_mainVM.Settings);
+                    OnPropertyChanged();
+                }
+            }
+        }
         public ICommand UploadCustomPaintCommand { get; }
         public ICommand SwapCommand { get; }
         public ICommand GoBackToInGamePaintsCommand { get; }
@@ -101,15 +115,12 @@ namespace TextureSwapper.ViewModels.Tabs
         public PaintsTabViewModel(MainViewModel mainVM)
         {
             _mainVM = mainVM;
-            UploadCustomPaintCommand = new AsyncRelayCommand(
-                ExecuteUploadCustomPaintAsync,
-                _ => !_mainVM.IsLoading
+            UploadCustomPaintCommand = new AsyncRelayCommand(ExecuteUploadCustomPaintAsync, _ =>
+                !_mainVM.IsLoading
             );
-            SwapCommand = new AsyncRelayCommand(
-                ExecuteSwap,
-                _ =>
-                    !_mainVM.IsLoading
-                    && _mainVM.AllSkins.Any(s => s.IsSelected && s.Category == "Paints")
+            SwapCommand = new AsyncRelayCommand(ExecuteSwap, _ =>
+                !_mainVM.IsLoading
+                && _mainVM.AllSkins.Any(s => s.IsSelected && s.Category == "Paints")
             );
             GoBackToInGamePaintsCommand = new RelayCommand(_ => SelectedInGamePaint = null);
             ToggleSkinSelectionCommand = new RelayCommand(ExecuteToggleSkinSelection);
@@ -122,9 +133,13 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public async Task LoadInGamePaintsAsync()
         {
+            bool manageLoading = !_mainVM.IsLoading;
             try
             {
-                _mainVM.IsLoading = true;
+                if (manageLoading)
+                {
+                    _mainVM.IsLoading = true;
+                }
                 List<InGamePaintModel> paints = await Task.Run(() =>
                     _mainVM.SkinSyncService.LoadInGamePaints()
                 );
@@ -137,7 +152,10 @@ namespace TextureSwapper.ViewModels.Tabs
             }
             finally
             {
-                _mainVM.IsLoading = false;
+                if (manageLoading)
+                {
+                    _mainVM.IsLoading = false;
+                }
             }
         }
 
@@ -323,8 +341,12 @@ namespace TextureSwapper.ViewModels.Tabs
                     if (ext is not ".png" and not ".jpg" and not ".jpeg")
                     {
                         await _mainVM.NotificationService.ShowAsync(
-                            "Invalid File Type",
-                            "Only .png, .jpg, and .jpeg files are allowed.",
+                            LocalizationService.Instance.GetString(
+                                "Loc_Paints_InvalidFileTypeTitle"
+                            ),
+                            LocalizationService.Instance.GetString(
+                                "Loc_Paints_InvalidFileTypeDesc"
+                            ),
                             ControlAppearance.Danger
                         );
                         return;
@@ -335,8 +357,8 @@ namespace TextureSwapper.ViewModels.Tabs
                     if (fileInfo.Length > maximumFileLength)
                     {
                         await _mainVM.NotificationService.ShowAsync(
-                            "File Too Large",
-                            "The texture file size must be less than 5 MB.",
+                            LocalizationService.Instance.GetString("Loc_Paints_FileTooLargeTitle"),
+                            LocalizationService.Instance.GetString("Loc_Paints_FileTooLargeDesc"),
                             ControlAppearance.Danger
                         );
                         return;
@@ -372,8 +394,14 @@ namespace TextureSwapper.ViewModels.Tabs
                             $"Invalid texture dimensions {width}x{height}. Must be exactly 256x256."
                         );
                         await _mainVM.NotificationService.ShowAsync(
-                            "Invalid Dimensions",
-                            $"Invalid texture dimensions {width}x{height}. Must be exactly 256x256.",
+                            LocalizationService.Instance.GetString(
+                                "Loc_Paints_InvalidDimensionsTitle"
+                            ),
+                            LocalizationService.Instance.GetString(
+                                "Loc_Paints_InvalidDimensionsDesc",
+                                width,
+                                height
+                            ),
                             ControlAppearance.Danger
                         );
                         return;
@@ -462,8 +490,11 @@ namespace TextureSwapper.ViewModels.Tabs
 
                     await _mainVM.LoadSkinsAsync();
                     await _mainVM.NotificationService.ShowAsync(
-                        "Upload Success",
-                        $"Custom paint '{skinName}' was successfully uploaded!",
+                        LocalizationService.Instance.GetString("Loc_Paints_UploadSuccessTitle"),
+                        LocalizationService.Instance.GetString(
+                            "Loc_Paints_UploadSuccessDesc",
+                            skinName
+                        ),
                         ControlAppearance.Success
                     );
                 }
@@ -471,8 +502,11 @@ namespace TextureSwapper.ViewModels.Tabs
                 {
                     Log.Error(ex, $"Failed to process custom paint upload from {filePath}");
                     await _mainVM.NotificationService.ShowAsync(
-                        "Upload Error",
-                        $"Failed to process custom paint: {ex.Message}",
+                        LocalizationService.Instance.GetString("Loc_Paints_UploadErrorTitle"),
+                        LocalizationService.Instance.GetString(
+                            "Loc_Paints_UploadErrorDesc",
+                            ex.Message
+                        ),
                         ControlAppearance.Danger
                     );
                 }
@@ -537,8 +571,11 @@ namespace TextureSwapper.ViewModels.Tabs
                         )
                         .Select(s => s.Name);
                     await _mainVM.NotificationService.ShowAsync(
-                        "Premium Required",
-                        $"The following paint(s) require an active Premium license:\n- {string.Join("\n- ", premiumSkinNames)}\n\nPlease activate Premium in Settings to use them.",
+                        LocalizationService.Instance.GetString("Loc_Skins_PremiumRequiredTitle"),
+                        LocalizationService.Instance.GetString(
+                            "Loc_Paints_PremiumRequiredDesc",
+                            string.Join("\n- ", premiumSkinNames)
+                        ),
                         ControlAppearance.Caution
                     );
                     return;
@@ -556,6 +593,9 @@ namespace TextureSwapper.ViewModels.Tabs
                             Name = skin.Name,
                             SourceFolder = skin.SourceFolder,
                             DetailsTarget = SelectedInGamePaint.TargetUrl,
+                            PreviewResourceId = SelectedInGamePaint.PreviewResourceId,
+                            PreviewTargetUrl = SelectedInGamePaint.PreviewTargetUrl,
+                            SwapPaintGaragePreview = SwapPaintGaragePreview,
                             PreviewImage = skin.PreviewImage,
                         }
                     );

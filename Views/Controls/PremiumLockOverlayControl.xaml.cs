@@ -114,7 +114,7 @@ namespace TextureSwapper.Views.Controls
         public ICommand EnterKeyCommand { get; }
         public ICommand StartTrialCommand { get; }
 
-        private const string GumroadSubscriptionUrl = Constants.GumroadBuyUrl;
+        private const string PayhipBuyUrl = Constants.PayhipBuyUrl;
 
         public PremiumLockOverlayControl()
         {
@@ -122,9 +122,8 @@ namespace TextureSwapper.Views.Controls
 
             BuyCommand = new RelayCommand(_ => ExecuteBuy());
             EnterKeyCommand = new RelayCommand(_ => ExecuteEnterKey());
-            StartTrialCommand = new AsyncRelayCommand(
-                ExecuteStartTrialAsync,
-                _ => !IsTrialStarting && CanStartTrial
+            StartTrialCommand = new AsyncRelayCommand(ExecuteStartTrialAsync, _ =>
+                !IsTrialStarting && CanStartTrial
             );
 
             Loaded += (_, _) => RefreshTrialState();

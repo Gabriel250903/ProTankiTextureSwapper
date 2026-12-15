@@ -10,6 +10,30 @@ namespace TextureSwapper.Services
 {
     public sealed class TaraService : ITaraService
     {
+        private const uint MaxTaraEntryBytes = 64 * 1024 * 1024;
+        private const long MaxTaraTotalBytes = 512L * 1024 * 1024;
+
+        private static void ValidatePackLimits(List<TaraEntry> entries)
+        {
+            long totalBytes = 0;
+            foreach (TaraEntry entry in entries)
+            {
+                long len = entry.Data.Length;
+                if (len > MaxTaraEntryBytes)
+                {
+                    throw new InvalidDataException(
+                        $"Tara entry '{entry.FileName}' payload size too large: {len}"
+                    );
+                }
+                totalBytes += len;
+                if (totalBytes > MaxTaraTotalBytes)
+                {
+                    throw new InvalidDataException(
+                        $"Tara total payload size too large: {totalBytes}"
+                    );
+                }
+            }
+        }
         public List<TaraEntry> Unpack(string taraFilePath)
         {
             if (!File.Exists(taraFilePath))
@@ -102,11 +126,47 @@ namespace TextureSwapper.Services
                     }
                 }
 
+                const uint MaxTaraEntryBytes = 64 * 1024 * 1024;
+                const long MaxTaraTotalBytes = 512L * 1024 * 1024;
+                long totalDeclared = 0;
+                foreach ((_, uint payloadSize) in headers)
+                {
+                    if (payloadSize > MaxTaraEntryBytes)
+                    {
+                        throw new InvalidDataException(
+                            $"Tara entry payload size too large: {payloadSize}"
+                        );
+                    }
+                    totalDeclared += payloadSize;
+                    if (totalDeclared > MaxTaraTotalBytes)
+                    {
+                        throw new InvalidDataException(
+                            $"Tara total payload size too large: {totalDeclared}"
+                        );
+                    }
+                }
+                if (
+                    sourceStream.CanSeek
+                    && totalDeclared > sourceStream.Length - sourceStream.Position
+                )
+                {
+                    throw new InvalidDataException(
+                        "Tara payload size exceeds remaining stream length."
+                    );
+                }
+
                 List<TaraEntry> entries = new((int)fileCount);
                 foreach ((string? fileName, uint payloadSize) in headers)
                 {
                     byte[] payload = new byte[payloadSize];
-                    sourceStream.ReadExactly(payload.AsSpan(0, (int)payloadSize));
+                    try
+                    {
+                        sourceStream.ReadExactly(payload.AsSpan(0, (int)payloadSize));
+                    }
+                    catch (EndOfStreamException ex)
+                    {
+                        throw new InvalidDataException("Truncated Tara entry payload.", ex);
+                    }
                     entries.Add(new TaraEntry { FileName = fileName, Data = payload });
                 }
 
@@ -170,12 +230,51 @@ namespace TextureSwapper.Services
                     }
                 }
 
+                const uint MaxTaraEntryBytes = 64 * 1024 * 1024;
+                const long MaxTaraTotalBytes = 512L * 1024 * 1024;
+                long totalDeclared = 0;
+                foreach ((_, uint payloadSize) in headers)
+                {
+                    if (payloadSize > MaxTaraEntryBytes)
+                    {
+                        throw new InvalidDataException(
+                            $"Tara entry payload size too large: {payloadSize}"
+                        );
+                    }
+                    totalDeclared += payloadSize;
+                    if (totalDeclared > MaxTaraTotalBytes)
+                    {
+                        throw new InvalidDataException(
+                            $"Tara total payload size too large: {totalDeclared}"
+                        );
+                    }
+                }
+                if (
+                    sourceStream.CanSeek
+                    && totalDeclared > sourceStream.Length - sourceStream.Position
+                )
+                {
+                    throw new InvalidDataException(
+                        "Tara payload size exceeds remaining stream length."
+                    );
+                }
+
                 List<TaraEntry> entries = new((int)fileCount);
                 foreach ((string? fileName, uint payloadSize) in headers)
                 {
                     ct.ThrowIfCancellationRequested();
                     byte[] payload = new byte[payloadSize];
-                    await sourceStream.ReadExactlyAsync(payload.AsMemory(0, (int)payloadSize), ct);
+                    try
+                    {
+                        await sourceStream.ReadExactlyAsync(
+                            payload.AsMemory(0, (int)payloadSize),
+                            ct
+                        );
+                    }
+                    catch (EndOfStreamException ex)
+                    {
+                        throw new InvalidDataException("Truncated Tara entry payload.", ex);
+                    }
                     entries.Add(new TaraEntry { FileName = fileName, Data = payload });
                 }
 
@@ -251,6 +350,7 @@ namespace TextureSwapper.Services
 
         public void PackStream(List<TaraEntry> entries, Stream destStream)
         {
+            ValidatePackLimits(entries);
             byte[] headerBuffer = ArrayPool<byte>.Shared.Rent(4);
             try
             {
@@ -294,6 +394,7 @@ namespace TextureSwapper.Services
             CancellationToken ct = default
         )
         {
+            ValidatePackLimits(entries);
             byte[] headerBuffer = ArrayPool<byte>.Shared.Rent(4);
             try
             {

@@ -12,7 +12,7 @@ using Wpf.Ui.Controls;
 
 namespace TextureSwapper.ViewModels.Tabs
 {
-    public class ThunderShotViewModel : ViewModelBase
+    public class ThunderShotViewModel : ShotEditorViewModelBase
     {
         private readonly IThunderShotComposer _composer;
         private readonly MainViewModel _mainVM;
@@ -54,77 +54,6 @@ namespace TextureSwapper.ViewModels.Tabs
             };
 
         private int _previewGeneration;
-        private double _hue;
-        public double Hue
-        {
-            get => _hue;
-            set
-            {
-                if (SetProperty(ref _hue, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _saturation = 100.0;
-        public double Saturation
-        {
-            get => _saturation;
-            set
-            {
-                if (SetProperty(ref _saturation, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _brightness = 0.0;
-        public double Brightness
-        {
-            get => _brightness;
-            set
-            {
-                if (SetProperty(ref _brightness, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _contrast = 1.0;
-        public double Contrast
-        {
-            get => _contrast;
-            set
-            {
-                if (SetProperty(ref _contrast, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private bool _invert;
-        public bool Invert
-        {
-            get => _invert;
-            set
-            {
-                if (SetProperty(ref _invert, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private BitmapSource? _previewImage;
-        public BitmapSource? PreviewImage
-        {
-            get => _previewImage;
-            set => SetProperty(ref _previewImage, value);
-        }
 
         public ICommand SaveCommand { get; }
         public ICommand RestoreCommand { get; }
@@ -146,16 +75,14 @@ namespace TextureSwapper.ViewModels.Tabs
             UpdatePreview();
         }
 
+        protected override string TurretKey => "Thunder";
+        protected override void OnColorOptionsChanged() => UpdatePreview();
+
         public ThunderShotRenderOptions ToRenderOptions()
         {
-            return new ThunderShotRenderOptions
-            {
-                Hue = Hue,
-                Saturation = Saturation,
-                Brightness = Brightness,
-                Contrast = Contrast,
-                Invert = Invert,
-            };
+            ThunderShotRenderOptions opts = new();
+            PopulateColorOptions(opts);
+            return opts;
         }
 
         private void UpdatePreview()
@@ -184,16 +111,6 @@ namespace TextureSwapper.ViewModels.Tabs
         {
             if (!await _mainVM.EnsureSafeToOperate())
             {
-                return;
-            }
-
-            if (!_mainVM.Settings.IsPremiumUnlocked)
-            {
-                await _mainVM.NotificationService.ShowAsync(
-                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
-                    _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequiredDesc"),
-                    ControlAppearance.Danger
-                );
                 return;
             }
 

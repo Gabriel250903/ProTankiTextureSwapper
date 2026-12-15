@@ -1,8 +1,14 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
-  "changelog": "ProTanki Mobile v1.0.1 Alpha — Floating PT Icon modes (Visible / Hidden Clickable / Hidden), 3-finger tap toggle, Camera-Relative Joystick fix, free LiveSwapEngine (premium skins still require a license), and PTPack menu header flicker fix + close button.",
-  "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.0.1-alpha/app-release.apk",
+  "versionCode": 3,
+  "versionName": "1.1.0",
+  "changelog": "ProTanki Mobile v1.1.0 Alpha — Swapped Texture Max Size (downscaling), In-Battle FPS Limiter (up to 144 FPS), Auto Battery Saver (<20%), Static Animated Paint fallback, Gyro Smoothing, radial gamepad deadzone, IME-safe search & chat bar, notch shortEdges support, patched JS cache, and major proxy/FFmpeg/TextureSwapper stability fixes.",
+  "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.1.0-alpha/app-release.apk",
+  "pack": {
+    "version": 2,
+    "minAppVersionCode": 3,
+    "sha256": "551e717bd2a7cccf824dfd091982552c1d849b6e40041241377b3ee062922163",
+    "url": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.1.0-alpha/protanki_pack_android.js"
+  },
   "ffmpegPlugin": {
     "versionCode": 1,
     "versionName": "1.0.0",

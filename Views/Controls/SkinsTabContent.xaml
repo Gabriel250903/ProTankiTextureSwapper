@@ -176,7 +176,7 @@
               Command="{Binding SetGarageTierCommand}"
               CommandParameter="M3"
               Content="M3"
-              ToolTip="Target M3 turrets &amp; hulls in your garage"
+              ToolTip="{DynamicResource Loc_Skins_TargetM3Tooltip}"
             >
               <Button.Style>
                 <Style BasedOn="{StaticResource GarageTierPillButtonStyle}" TargetType="Button">
@@ -196,7 +196,6 @@
               Command="{Binding SetGarageTierCommand}"
               CommandParameter="M2"
               Content="M2"
-              IsEnabled="{Binding IsM2TierEnabled}"
               ToolTip="{Binding M2TierToolTip}"
             >
               <Button.Style>
@@ -319,7 +318,7 @@
                 Content="{Binding GiftedSkinsButtonText}"
                 FontSize="12"
                 FontWeight="SemiBold"
-                ToolTip="Show only skins unlocked from gifts"
+                ToolTip="{DynamicResource Loc_Skins_FilterGiftedTooltip}"
                 Visibility="{Binding HasGiftedSkins, Converter={StaticResource BooleanToVisibilityConverter}}"
               >
                 <ui:Button.Style>
@@ -541,7 +540,7 @@
                                       FontSize="9"
                                       FontWeight="Bold"
                                       Foreground="White"
-                                      Text="EXPERIMENTAL"
+                                      Text="{DynamicResource Loc_Skins_Experimental}"
                                     />
                                   </StackPanel>
                                 </Border>
@@ -581,7 +580,7 @@
                                     FontSize="10"
                                     FontWeight="Bold"
                                     Foreground="Black"
-                                    Text="PREMIUM"
+                                    Text="{DynamicResource Loc_Skins_Premium}"
                                   />
                                 </StackPanel>
                               </Border>
@@ -600,7 +599,7 @@
                                   FontSize="10"
                                   FontWeight="Bold"
                                   Foreground="White"
-                                  Text="🎁 GIFTED"
+                                  Text="{DynamicResource Loc_Common_Gifted}"
                                 />
                               </Border>
                             </Grid>

@@ -12,75 +12,11 @@ using Wpf.Ui.Controls;
 
 namespace TextureSwapper.ViewModels.Tabs
 {
-    public class RailgunShotViewModel : ViewModelBase
+    public class RailgunShotViewModel : ShotEditorViewModelBase
     {
         private readonly IRailgunShotComposer _composer;
         private readonly MainViewModel _mainVM;
         private int _previewGeneration;
-        private double _hue;
-        public double Hue
-        {
-            get => _hue;
-            set
-            {
-                if (SetProperty(ref _hue, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _saturation = 100.0;
-        public double Saturation
-        {
-            get => _saturation;
-            set
-            {
-                if (SetProperty(ref _saturation, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _brightness = 0.0;
-        public double Brightness
-        {
-            get => _brightness;
-            set
-            {
-                if (SetProperty(ref _brightness, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private double _contrast = 1.0;
-        public double Contrast
-        {
-            get => _contrast;
-            set
-            {
-                if (SetProperty(ref _contrast, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
-
-        private bool _invert;
-        public bool Invert
-        {
-            get => _invert;
-            set
-            {
-                if (SetProperty(ref _invert, value))
-                {
-                    UpdatePreview();
-                }
-            }
-        }
 
         private double _chargeSize = 1.6;
         public double ChargeSize
@@ -93,13 +29,6 @@ namespace TextureSwapper.ViewModels.Tabs
                     UpdatePreview();
                 }
             }
-        }
-
-        private BitmapSource? _previewImage;
-        public BitmapSource? PreviewImage
-        {
-            get => _previewImage;
-            set => SetProperty(ref _previewImage, value);
         }
 
         public ICommand SaveCommand { get; }
@@ -127,6 +56,13 @@ namespace TextureSwapper.ViewModels.Tabs
             UpdatePreview();
         }
 
+        protected override string TurretKey => "Railgun";
+
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
+
         private async Task ApplyClassic2010Async()
         {
             if (!await _mainVM.EnsureSafeToOperate())
@@ -134,7 +70,7 @@ namespace TextureSwapper.ViewModels.Tabs
                 return;
             }
 
-            if (!_mainVM.Settings.IsPremiumUnlocked)
+            if (!_mainVM.PremiumService.IsPremiumUnlocked)
             {
                 await _mainVM.NotificationService.ShowAsync(
                     _mainVM.LocalizationService.GetString("Loc_Msg_PremiumRequired"),
@@ -243,15 +179,9 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public RailgunShotRenderOptions ToRenderOptions()
         {
-            return new RailgunShotRenderOptions
-            {
-                Hue = Hue,
-                Saturation = Saturation,
-                Brightness = Brightness,
-                Contrast = Contrast,
-                Invert = Invert,
-                ChargeSize = ChargeSize,
-            };
+            RailgunShotRenderOptions opts = new() { ChargeSize = ChargeSize };
+            PopulateColorOptions(opts);
+            return opts;
         }
 
         private void UpdatePreview()
@@ -321,6 +251,16 @@ namespace TextureSwapper.ViewModels.Tabs
                     Constants.RailgunBeamSpiralTarget,
                     Constants.RailgunBeamSpiralAlphaTarget,
                 ];
+
+                if (
+                    _mainVM.SwapService.IsTargetCached(
+                        _mainVM.CachePath,
+                        Constants.RailgunPowTarget
+                    )
+                )
+                {
+                    targetList.Add(Constants.RailgunPowTarget);
+                }
 
                 if (
                     _mainVM.SwapService.IsTargetCached(

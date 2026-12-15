@@ -10,8 +10,11 @@ namespace TextureSwapper.Services
 {
     public partial class Html5CacheService
     {
-        private const string ShotLightBattleMarker = "/*__TS_SHOT_LIGHT_V2__*/";
-        private const string LegacyShotLightBattleMarkerV1 = "/*__TS_SHOT_LIGHT_V1__*/";
+        private const string ShotLightBattleMarker = "/*__TS_SHOT_LIGHT__*/";
+
+        [GeneratedRegex(@"/\*__TS_SHOT_LIGHT(?:_V(?<ver>\d+))?__\*/")]
+        private static partial Regex ShotLightBattleMarkerRegex();
+
         private const string ShotLightCoreMarker = "/*__TS_SHOT_LIGHT_CORE_V1__*/";
         private const string ShotLightCfgStartMarker = "/*__TS_SHOT_LIGHT_CFG_START_V1__*/";
         private const string ShotLightCfgEndMarker = "/*__TS_SHOT_LIGHT_CFG_END_V1__*/";
@@ -21,6 +24,12 @@ namespace TextureSwapper.Services
         private const string ShotLightMpEnd = "/*__TS_SL_MP_E__*/";
         private const string ShotLightBcshStart = "/*__TS_SL_BCSH_S__*/";
         private const string ShotLightBcshEnd = "/*__TS_SL_BCSH_E__*/";
+        private const string ShotLightDarkBlendStart = "/*__TS_SL_DB_S__*/";
+        private const string ShotLightDarkBlendEnd = "/*__TS_SL_DB_E__*/";
+        private const string ShotLightSfxDarkStart = "/*__TS_SL_SFX_S__*/";
+        private const string ShotLightSfxDarkEnd = "/*__TS_SL_SFX_E__*/";
+        private const string ShotLightSmokyXkStart = "/*__TS_SL_XK_S__*/";
+        private const string ShotLightSmokyXkEnd = "/*__TS_SL_XK_E__*/";
 
         private const string BkGroundOrig = @"base\x20+\x20albedo\x20*\x20flashDynamicLight()";
         private const string BkGroundPatched =
@@ -53,7 +62,7 @@ namespace TextureSwapper.Services
         private static partial Regex ShotLightP986OrigRegex();
 
         [GeneratedRegex(
-            @"let\s+(?<sfxVar>[A-Za-z0-9_$]+)=(?<dataVar>[A-Za-z0-9_$]+)\?(?<turretEntry>[A-Za-z0-9_$]+)\['sfx'\]\(\k<dataVar>\):null;this\['lightSources'\]\['[A-Za-z0-9_$]+'\]\((?<kindVar>[A-Za-z0-9_$]+),"
+            @"let\s+(?<sfxVar>[A-Za-z0-9_$]+)=(?<dataVar>[A-Za-z0-9_$]+)\?(?<turretEntry>[A-Za-z0-9_$]+)\['sfx'\]\(\k<dataVar>\):null;this\['lightSources'\]\['[A-Za-z0-9_$]+'\]\((?<kindVar>[A-Za-z0-9_$]+),.*?\[(?<resVar>[A-Za-z0-9_$]+)\]=await\s+Promise\['all'\]\(\[(?<loadCall>\k<turretEntry>\['[A-Za-z0-9_$]+'\]\([^)]+\))"
         )]
         private static partial Regex ShotLightZySfxOrigRegex();
 
@@ -82,268 +91,201 @@ namespace TextureSwapper.Services
         )]
         private static partial Regex ShotLightFmPatchedRegex();
 
+        [GeneratedRegex(
+            @"function\s+(?<fn>[A-Za-z0-9_$]+)\((?<tex>[A-Za-z0-9_$]+),(?<blend>[A-Za-z0-9_$]+)=(?<def>[A-Za-z0-9_$]+)\)\{let\s+(?<mat>[A-Za-z0-9_$]+)=new\s+(?<cls>[A-Za-z0-9_$]+)\(\{'map':\k<tex>,'transparent':!!\[\],'depthWrite':!\[\],'blending':\k<blend>,'toneMapped':!\[\]\}\);"
+        )]
+        private static partial Regex ShotLightSeOrigRegex();
+
+        [GeneratedRegex(
+            @"function\s+(?<fn>[A-Za-z0-9_$]+)\((?<tex>[A-Za-z0-9_$]+),(?<blend>[A-Za-z0-9_$]+)=(?<def>[A-Za-z0-9_$]+)\)\{let\s+(?<mat>[A-Za-z0-9_$]+)=new\s+(?<cls>[A-Za-z0-9_$]+)\(\{'map':\k<tex>,'transparent':!!\[\],'depthWrite':!\[\],'side':[A-Za-z0-9_$]+,'forceSinglePass':!!\[\],'blending':\k<blend>,'toneMapped':!\[\]\}\);"
+        )]
+        private static partial Regex ShotLightFeOrigRegex();
+
+        [GeneratedRegex(
+            @"function\s+(?<fn>[A-Za-z0-9_$]+)\((?<tex>[A-Za-z0-9_$]+)\)\{let\s+(?<mat>[A-Za-z0-9_$]+)=(?<ut>[A-Za-z0-9_$]+)\(\k<tex>\);return\s+(?<wrap>[A-Za-z0-9_$]+)\(\k<mat>,\{'flag':'smokyMuzzleAlpha'"
+        )]
+        private static partial Regex ShotLightSmokyXkOrigRegex();
+
         public void SyncShotDynamicLighting(string cacheRootPath)
         {
-            if (string.IsNullOrWhiteSpace(cacheRootPath))
+            lock (_cacheWriteLock)
             {
-                return;
-            }
-
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
-            {
-                return;
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                return;
-            }
-
-            try
-            {
-                EnsureCacheUnlocked(cacheDataDir);
-            }
-            catch (IOException ex)
-            {
-                Log.Warning(
-                    ex,
-                    "Shot Dynamic Lighting sync skipped because ProTanki cache is locked."
-                );
-                RecordAndSavePatchReport(
-                    cacheDataDir,
-                    [
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = "(shot-lighting)",
-                            BundleKind = "Battle/Core",
-                            Feature = "ShotLighting",
-                            Status = "Failed",
-                            Reason = ex.Message,
-                        },
-                    ],
-                    replaceAll: false
-                );
-                return;
-            }
-
-            ISettingsService? svc =
-                settingsService
-                ?? App.ServiceProvider?.GetService(typeof(ISettingsService)) as ISettingsService;
-            AppSettings settings = svc?.Load() ?? new AppSettings();
-
-            string cfgJson = BuildShotLightConfigJson(
-                settings,
-                out bool shouldPatchBattle,
-                out bool shouldPatchCore
-            );
-            string cfgBlock =
-                $"{ShotLightCfgStartMarker}\n;globalThis['__tsShotLightCfg']={cfgJson};\n{ShotLightCfgEndMarker}";
-
-            string originalsCacheDataDir = GetOriginalsCacheDataDir();
-
-            _ = EnsureCacheDataBundlesIndexed(cacheDataDir);
-            List<string> battlePaths =
-            [
-                .. _bundleIndexCache
-                    .Where(kv => kv.Value.IsBattleLighting && File.Exists(kv.Key))
-                    .Select(kv => kv.Key),
-            ];
-            List<string> corePaths =
-            [
-                .. _bundleIndexCache
-                    .Where(kv => kv.Value.IsCore && File.Exists(kv.Key))
-                    .Select(kv => kv.Key),
-            ];
-
-            bool anyModified = false;
-            int battleSucceeded = 0;
-            List<string> skippedBattleFiles = [];
-            List<BundlePatchDiagnostic> diagnostics = [];
-
-            foreach (string battlePath in battlePaths)
-            {
-                if (!TryReadZstdBundle(battlePath, out byte[] rawBytes, out string jsText))
+                if (string.IsNullOrWhiteSpace(cacheRootPath))
                 {
-                    continue;
+                    return;
                 }
 
-                string fileName = Path.GetFileName(battlePath);
-                if (shouldPatchBattle)
+                if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
                 {
-                    string bodyWithoutCfg = RemoveMarkerSpan(
-                            jsText,
-                            ShotLightCfgStartMarker,
-                            ShotLightCfgEndMarker
-                        )
-                        .TrimEnd('\r', '\n');
+                    return;
+                }
 
-                    bool hasLegacyV1 = bodyWithoutCfg.Contains(
-                        LegacyShotLightBattleMarkerV1,
-                        StringComparison.Ordinal
+                string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+                if (!Directory.Exists(cacheDataDir))
+                {
+                    return;
+                }
+
+                try
+                {
+                    EnsureCacheUnlocked(cacheDataDir);
+                }
+                catch (IOException ex)
+                {
+                    Log.Warning(
+                        ex,
+                        "Shot Dynamic Lighting sync skipped because ProTanki cache is locked."
                     );
-                    string sourceBody = bodyWithoutCfg;
-                    string fingerprint = ComputeBuildFingerprint(sourceBody);
-                    if (hasLegacyV1)
+                    RecordAndSavePatchReport(
+                        cacheDataDir,
+                        [
+                            new BundlePatchDiagnostic
+                            {
+                                FileName = "(shot-lighting)",
+                                BundleKind = "Battle/Core",
+                                Feature = "ShotLighting",
+                                Status = "Failed",
+                                Reason = ex.Message,
+                            },
+                        ],
+                        replaceAll: false
+                    );
+                    return;
+                }
+
+                ISettingsService? svc = settingsService
+                    ?? App.ServiceProvider?.GetService(typeof(ISettingsService))
+                        as ISettingsService;
+                AppSettings settings = svc?.Load() ?? new AppSettings();
+
+                string cfgJson = BuildShotLightConfigJson(
+                    settings,
+                    out bool shouldPatchBattle,
+                    out bool shouldPatchCore
+                );
+                string cfgBlock =
+                    $"{ShotLightCfgStartMarker}\n;globalThis['__tsShotLightCfg']={cfgJson};\n{ShotLightCfgEndMarker}";
+
+                string originalsCacheDataDir = GetOriginalsCacheDataDir();
+
+                List<string> battlePaths = GetIndexedBundlePaths(cacheDataDir, e =>
+                    e.IsBattleLighting
+                );
+                List<string> corePaths = GetIndexedBundlePaths(cacheDataDir, e => e.IsCore);
+
+                bool anyModified = false;
+                int battleSucceeded = 0;
+                List<string> skippedBattleFiles = [];
+                List<BundlePatchDiagnostic> diagnostics = [];
+
+                foreach (string battlePath in battlePaths)
+                {
+                    if (!TryReadZstdBundle(battlePath, out byte[] rawBytes, out string jsText))
                     {
-                        sourceBody = RemoveBattleShotLightingPatch(
-                            bodyWithoutCfg,
-                            out bool migrated
-                        );
-                        if (!migrated)
+                        continue;
+                    }
+
+                    string fileName = Path.GetFileName(battlePath);
+                    if (shouldPatchBattle)
+                    {
+                        string bodyWithoutCfg = RemoveMarkerSpan(
+                                jsText,
+                                ShotLightCfgStartMarker,
+                                ShotLightCfgEndMarker
+                            )
+                            .TrimEnd('\r', '\n');
+
+                        bool hasExistingPatch = ShotLightBattleMarkerRegex()
+                            .IsMatch(bodyWithoutCfg);
+                        string sourceBody = bodyWithoutCfg;
+                        string fingerprint = string.Empty;
+                        List<string> matchedSigs = [];
+                        string patchedBody;
+
+                        if (
+                            hasExistingPatch
+                            && bodyWithoutCfg.Contains(ShotLightBattleMarker, StringComparison.Ordinal)
+                        )
                         {
-                            Log.Warning(
-                                "Could not migrate legacy HTML5 Shot Dynamic Lighting patch in bundle {File}.",
-                                fileName
+                            patchedBody = bodyWithoutCfg;
+                        }
+                        else
+                        {
+                            fingerprint = ComputeBuildFingerprint(sourceBody);
+                            if (hasExistingPatch)
+                            {
+                                sourceBody = RemoveBattleShotLightingPatch(
+                                    bodyWithoutCfg,
+                                    out bool strippedOk
+                                );
+                                if (!strippedOk)
+                                {
+                                    Log.Warning(
+                                        "Could not strip existing HTML5 Shot Dynamic Lighting patch in bundle {File}.",
+                                        fileName
+                                    );
+                                    diagnostics.Add(
+                                        new BundlePatchDiagnostic
+                                        {
+                                            FileName = fileName,
+                                            BundleKind = "Battle",
+                                            Feature = "ShotLighting",
+                                            Status = "Skipped",
+                                            BuildFingerprint = fingerprint,
+                                            Reason = "Existing ShotLighting patch strip failed.",
+                                        }
+                                    );
+                                    continue;
+                                }
+
+                                fingerprint = ComputeBuildFingerprint(sourceBody);
+                            }
+
+                            List<string> missingSigs = [];
+                            patchedBody = ApplyBattleShotLightingPatch(
+                                sourceBody,
+                                out bool ok,
+                                missingSigs,
+                                matchedSigs
                             );
+                            if (!ok)
+                            {
+                                skippedBattleFiles.Add(fileName);
+                                diagnostics.Add(
+                                    new BundlePatchDiagnostic
+                                    {
+                                        FileName = fileName,
+                                        BundleKind = "Battle",
+                                        Feature = "ShotLighting",
+                                        Status = "Skipped",
+                                        BuildFingerprint = fingerprint,
+                                        Reason = "ShotLighting battle signatures did not match.",
+                                        MissingSignatures = missingSigs,
+                                        MatchedHooks = matchedSigs,
+                                    }
+                                );
+                                continue;
+                            }
+                        }
+
+                        battleSucceeded++;
+                        string finalJs = patchedBody + "\n" + cfgBlock;
+                        if (string.Equals(jsText, finalJs, StringComparison.Ordinal))
+                        {
                             diagnostics.Add(
                                 new BundlePatchDiagnostic
                                 {
                                     FileName = fileName,
                                     BundleKind = "Battle",
                                     Feature = "ShotLighting",
-                                    Status = "Skipped",
+                                    Status = "AlreadyPatched",
                                     BuildFingerprint = fingerprint,
-                                    Reason = "Legacy ShotLighting V1 migration failed.",
+                                    MatchedHooks = matchedSigs,
                                 }
                             );
                             continue;
                         }
-                    }
 
-                    bool hasPatch = sourceBody.Contains(
-                        ShotLightBattleMarker,
-                        StringComparison.Ordinal
-                    );
-                    bool ok = true;
-                    List<string> missingSigs = [];
-                    string patchedBody = hasPatch
-                        ? sourceBody
-                        : ApplyBattleShotLightingPatch(sourceBody, out ok, missingSigs);
-                    if (!ok)
-                    {
-                        skippedBattleFiles.Add(fileName);
-                        diagnostics.Add(
-                            new BundlePatchDiagnostic
-                            {
-                                FileName = fileName,
-                                BundleKind = "Battle",
-                                Feature = "ShotLighting",
-                                Status = "Skipped",
-                                BuildFingerprint = fingerprint,
-                                Reason = "ShotLighting battle signatures did not match.",
-                                MissingSignatures = missingSigs,
-                            }
-                        );
-                        continue;
-                    }
-
-                    battleSucceeded++;
-                    string finalJs = patchedBody + "\n" + cfgBlock;
-                    if (string.Equals(jsText, finalJs, StringComparison.Ordinal))
-                    {
-                        diagnostics.Add(
-                            new BundlePatchDiagnostic
-                            {
-                                FileName = fileName,
-                                BundleKind = "Battle",
-                                Feature = "ShotLighting",
-                                Status = "AlreadyPatched",
-                                BuildFingerprint = fingerprint,
-                            }
-                        );
-                        continue;
-                    }
-
-                    WritePatchedZstdBundle(
-                        cacheDataDir,
-                        originalsCacheDataDir,
-                        battlePath,
-                        fileName,
-                        rawBytes,
-                        rawBytes.Length,
-                        finalJs,
-                        saveBackup: !hasPatch
-                            && !hasLegacyV1
-                            && !HasOtherCustomPatchesForShotLight(sourceBody),
-                        patchName: "ShotLighting",
-                        cleanOriginalJsForFingerprint: sourceBody
-                    );
-                    anyModified = true;
-                    diagnostics.Add(
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = fileName,
-                            BundleKind = "Battle",
-                            Feature = "ShotLighting",
-                            Status = "Patched",
-                            BuildFingerprint = fingerprint,
-                        }
-                    );
-                    Log.Information(
-                        "Synced HTML5 Shot Dynamic Lighting in Battle bundle {File}.",
-                        fileName
-                    );
-                }
-                else
-                {
-                    bool hasAnyShotLight =
-                        jsText.Contains(ShotLightBattleMarker, StringComparison.Ordinal)
-                        || jsText.Contains(LegacyShotLightBattleMarkerV1, StringComparison.Ordinal)
-                        || jsText.Contains(ShotLightCfgStartMarker, StringComparison.Ordinal);
-                    if (!hasAnyShotLight)
-                    {
-                        continue;
-                    }
-
-                    string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-                    if (
-                        !HasOtherCustomPatchesForShotLight(jsText)
-                        && File.Exists(backupFile)
-                        && TryRestoreCleanOriginalBundle(
-                            cacheDataDir,
-                            battlePath,
-                            fileName,
-                            rawBytes.Length,
-                            backupFile
-                        )
-                    )
-                    {
-                        anyModified = true;
-                        Log.Information(
-                            "Restored original HTML5 Battle bundle {File} for Shot Dynamic Lighting.",
-                            fileName
-                        );
-                        continue;
-                    }
-
-                    string stripped = RemoveMarkerSpan(
-                            jsText,
-                            ShotLightCfgStartMarker,
-                            ShotLightCfgEndMarker
-                        )
-                        .TrimEnd('\r', '\n');
-                    bool hasBattleMarker =
-                        stripped.Contains(ShotLightBattleMarker, StringComparison.Ordinal)
-                        || stripped.Contains(
-                            LegacyShotLightBattleMarkerV1,
-                            StringComparison.Ordinal
-                        );
-                    bool ok = true;
-                    string reverted = hasBattleMarker
-                        ? RemoveBattleShotLightingPatch(stripped, out ok)
-                        : stripped;
-                    if (!ok)
-                    {
-                        Log.Warning(
-                            "Could not cleanly remove HTML5 Shot Dynamic Lighting patch from {File}.",
-                            fileName
-                        );
-                        continue;
-                    }
-
-                    if (!string.Equals(jsText, reverted, StringComparison.Ordinal))
-                    {
                         WritePatchedZstdBundle(
                             cacheDataDir,
                             originalsCacheDataDir,
@@ -351,180 +293,287 @@ namespace TextureSwapper.Services
                             fileName,
                             rawBytes,
                             rawBytes.Length,
-                            reverted,
+                            finalJs,
+                            saveBackup: !hasExistingPatch
+                                && !HasOtherCustomPatches(
+                                    sourceBody,
+                                    BundlePatchFlags.ShotLighting
+                                ),
+                            patchName: "ShotLighting",
+                            cleanOriginalJsForFingerprint: sourceBody
+                        );
+                        anyModified = true;
+                        diagnostics.Add(
+                            new BundlePatchDiagnostic
+                            {
+                                FileName = fileName,
+                                BundleKind = "Battle",
+                                Feature = "ShotLighting",
+                                Status = "Patched",
+                                BuildFingerprint = fingerprint,
+                                MatchedHooks = matchedSigs,
+                            }
+                        );
+                        Log.Information(
+                            "Synced HTML5 Shot Dynamic Lighting in Battle bundle {File}.",
+                            fileName
+                        );
+                    }
+                    else
+                    {
+                        bool hasAnyShotLight =
+                            ShotLightBattleMarkerRegex().IsMatch(jsText)
+                            || jsText.Contains(ShotLightCfgStartMarker, StringComparison.Ordinal);
+                        if (!hasAnyShotLight)
+                        {
+                            continue;
+                        }
+
+                        string stripped = RemoveMarkerSpan(
+                                jsText,
+                                ShotLightCfgStartMarker,
+                                ShotLightCfgEndMarker
+                            )
+                            .TrimEnd('\r', '\n');
+                        string cleanForFp = RemoveBattleShotLightingPatch(
+                            stripped,
+                            out bool batCleanOk
+                        );
+                        string? expectedFp = batCleanOk
+                            ? ComputeBuildFingerprint(cleanForFp)
+                            : null;
+
+                        string backupFile = Path.Combine(originalsCacheDataDir, fileName);
+                        if (
+                            !HasOtherCustomPatches(jsText, BundlePatchFlags.ShotLighting)
+                            && File.Exists(backupFile)
+                            && TryRestoreCleanOriginalBundle(
+                                cacheDataDir,
+                                battlePath,
+                                fileName,
+                                rawBytes.Length,
+                                backupFile,
+                                expectedBuildFingerprint: expectedFp
+                            )
+                        )
+                        {
+                            anyModified = true;
+                            Log.Information(
+                                "Restored original HTML5 Battle bundle {File} for Shot Dynamic Lighting.",
+                                fileName
+                            );
+                            continue;
+                        }
+
+                        bool hasBattleMarker = ShotLightBattleMarkerRegex().IsMatch(stripped);
+                        bool ok = true;
+                        string reverted = hasBattleMarker
+                            ? RemoveBattleShotLightingPatch(stripped, out ok)
+                            : stripped;
+                        if (!ok)
+                        {
+                            Log.Warning(
+                                "Could not cleanly remove HTML5 Shot Dynamic Lighting patch from {File}.",
+                                fileName
+                            );
+                            continue;
+                        }
+
+                        if (!string.Equals(jsText, reverted, StringComparison.Ordinal))
+                        {
+                            WritePatchedZstdBundle(
+                                cacheDataDir,
+                                originalsCacheDataDir,
+                                battlePath,
+                                fileName,
+                                rawBytes,
+                                rawBytes.Length,
+                                reverted,
+                                saveBackup: false
+                            );
+                            anyModified = true;
+                            Log.Information(
+                                "Removed HTML5 Shot Dynamic Lighting patch from Battle bundle {File}.",
+                                fileName
+                            );
+                        }
+                    }
+                }
+
+                if (skippedBattleFiles.Count > 0)
+                {
+                    string skippedList = string.Join(", ", skippedBattleFiles);
+                    if (battleSucceeded > 0)
+                    {
+                        Log.Debug(
+                            "Skipped legacy/unmatched HTML5 Shot Dynamic Lighting bundle(s): {Files}.",
+                            skippedList
+                        );
+                    }
+                    else
+                    {
+                        Log.Warning(
+                            "Could not safely apply HTML5 Shot Dynamic Lighting patch in bundle(s): {Files}.",
+                            skippedList
+                        );
+                    }
+                }
+
+                foreach (string corePath in corePaths)
+                {
+                    if (!TryReadZstdBundle(corePath, out byte[] rawBytes, out string jsText))
+                    {
+                        continue;
+                    }
+
+                    string fileName = Path.GetFileName(corePath);
+                    string fingerprint = ComputeBuildFingerprint(jsText);
+                    bool hasCorePatch = jsText.Contains(
+                        ShotLightCoreMarker,
+                        StringComparison.Ordinal
+                    );
+
+                    if (shouldPatchCore)
+                    {
+                        if (hasCorePatch)
+                        {
+                            diagnostics.Add(
+                                new BundlePatchDiagnostic
+                                {
+                                    FileName = fileName,
+                                    BundleKind = "Core",
+                                    Feature = "ShotLightingCore",
+                                    Status = "AlreadyPatched",
+                                    BuildFingerprint = fingerprint,
+                                    MatchedHooks = ["ShotLightFm"],
+                                }
+                            );
+                            continue;
+                        }
+
+                        List<string> missingCoreSigs = [];
+                        string patchedCore = ApplyCoreShotLightingPatch(
+                            jsText,
+                            out bool ok,
+                            missingCoreSigs
+                        );
+                        if (!ok)
+                        {
+                            Log.Warning(
+                                "Could not safely apply HTML5 Shot Dynamic Lighting Core patch in bundle {File}.",
+                                fileName
+                            );
+                            diagnostics.Add(
+                                new BundlePatchDiagnostic
+                                {
+                                    FileName = fileName,
+                                    BundleKind = "Core",
+                                    Feature = "ShotLightingCore",
+                                    Status = "Skipped",
+                                    BuildFingerprint = fingerprint,
+                                    Reason = "ShotLighting core signature did not match.",
+                                    MissingSignatures = missingCoreSigs,
+                                }
+                            );
+                            continue;
+                        }
+
+                        WritePatchedZstdBundle(
+                            cacheDataDir,
+                            originalsCacheDataDir,
+                            corePath,
+                            fileName,
+                            rawBytes,
+                            rawBytes.Length,
+                            patchedCore,
+                            saveBackup: !HasOtherCustomPatches(
+                                jsText,
+                                BundlePatchFlags.ShotLighting
+                            ),
+                            patchName: "ShotLightingCore",
+                            cleanOriginalJsForFingerprint: jsText
+                        );
+                        anyModified = true;
+                        diagnostics.Add(
+                            new BundlePatchDiagnostic
+                            {
+                                FileName = fileName,
+                                BundleKind = "Core",
+                                Feature = "ShotLightingCore",
+                                Status = "Patched",
+                                BuildFingerprint = fingerprint,
+                                MatchedHooks = ["ShotLightFm"],
+                            }
+                        );
+                        Log.Information(
+                            "Applied HTML5 Shot Dynamic Lighting Core patch to {File}.",
+                            fileName
+                        );
+                    }
+                    else if (hasCorePatch)
+                    {
+                        string revertedCore = RemoveCoreShotLightingPatch(jsText, out bool ok);
+                        string backupFile = Path.Combine(originalsCacheDataDir, fileName);
+                        if (
+                            !HasOtherCustomPatches(jsText, BundlePatchFlags.ShotLighting)
+                            && File.Exists(backupFile)
+                            && TryRestoreCleanOriginalBundle(
+                                cacheDataDir,
+                                corePath,
+                                fileName,
+                                rawBytes.Length,
+                                backupFile,
+                                expectedBuildFingerprint: ok
+                                    ? ComputeBuildFingerprint(revertedCore)
+                                    : null
+                            )
+                        )
+                        {
+                            anyModified = true;
+                            Log.Information(
+                                "Restored original HTML5 Core bundle {File} for Shot Dynamic Lighting.",
+                                fileName
+                            );
+                            continue;
+                        }
+
+                        if (!ok)
+                        {
+                            Log.Warning(
+                                "Could not cleanly remove HTML5 Shot Dynamic Lighting Core patch from {File}.",
+                                fileName
+                            );
+                            continue;
+                        }
+
+                        WritePatchedZstdBundle(
+                            cacheDataDir,
+                            originalsCacheDataDir,
+                            corePath,
+                            fileName,
+                            rawBytes,
+                            rawBytes.Length,
+                            revertedCore,
                             saveBackup: false
                         );
                         anyModified = true;
                         Log.Information(
-                            "Removed HTML5 Shot Dynamic Lighting patch from Battle bundle {File}.",
+                            "Removed HTML5 Shot Dynamic Lighting Core patch from {File}.",
                             fileName
                         );
                     }
                 }
-            }
 
-            if (skippedBattleFiles.Count > 0)
-            {
-                string skippedList = string.Join(", ", skippedBattleFiles);
-                if (battleSucceeded > 0)
+                if (diagnostics.Count > 0)
                 {
-                    Log.Debug(
-                        "Skipped legacy/unmatched HTML5 Shot Dynamic Lighting bundle(s): {Files}.",
-                        skippedList
-                    );
-                }
-                else
-                {
-                    Log.Warning(
-                        "Could not safely apply HTML5 Shot Dynamic Lighting patch in bundle(s): {Files}.",
-                        skippedList
-                    );
-                }
-            }
-
-            foreach (string corePath in corePaths)
-            {
-                if (!TryReadZstdBundle(corePath, out byte[] rawBytes, out string jsText))
-                {
-                    continue;
+                    RecordAndSavePatchReport(cacheDataDir, diagnostics, replaceAll: false);
                 }
 
-                string fileName = Path.GetFileName(corePath);
-                string fingerprint = ComputeBuildFingerprint(jsText);
-                bool hasCorePatch = jsText.Contains(ShotLightCoreMarker, StringComparison.Ordinal);
-
-                if (shouldPatchCore)
+                if (anyModified)
                 {
-                    if (hasCorePatch)
-                    {
-                        diagnostics.Add(
-                            new BundlePatchDiagnostic
-                            {
-                                FileName = fileName,
-                                BundleKind = "Core",
-                                Feature = "ShotLightingCore",
-                                Status = "AlreadyPatched",
-                                BuildFingerprint = fingerprint,
-                            }
-                        );
-                        continue;
-                    }
-
-                    List<string> missingCoreSigs = [];
-                    string patchedCore = ApplyCoreShotLightingPatch(
-                        jsText,
-                        out bool ok,
-                        missingCoreSigs
-                    );
-                    if (!ok)
-                    {
-                        Log.Warning(
-                            "Could not safely apply HTML5 Shot Dynamic Lighting Core patch in bundle {File}.",
-                            fileName
-                        );
-                        diagnostics.Add(
-                            new BundlePatchDiagnostic
-                            {
-                                FileName = fileName,
-                                BundleKind = "Core",
-                                Feature = "ShotLightingCore",
-                                Status = "Skipped",
-                                BuildFingerprint = fingerprint,
-                                Reason = "ShotLighting core signature did not match.",
-                                MissingSignatures = missingCoreSigs,
-                            }
-                        );
-                        continue;
-                    }
-
-                    WritePatchedZstdBundle(
-                        cacheDataDir,
-                        originalsCacheDataDir,
-                        corePath,
-                        fileName,
-                        rawBytes,
-                        rawBytes.Length,
-                        patchedCore,
-                        saveBackup: !HasOtherCustomPatchesForShotLight(jsText),
-                        patchName: "ShotLightingCore",
-                        cleanOriginalJsForFingerprint: jsText
-                    );
-                    anyModified = true;
-                    diagnostics.Add(
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = fileName,
-                            BundleKind = "Core",
-                            Feature = "ShotLightingCore",
-                            Status = "Patched",
-                            BuildFingerprint = fingerprint,
-                        }
-                    );
-                    Log.Information(
-                        "Applied HTML5 Shot Dynamic Lighting Core patch to {File}.",
-                        fileName
-                    );
+                    ClearCodeCacheJs(rootDir);
+                    InvalidateCache();
                 }
-                else if (hasCorePatch)
-                {
-                    string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-                    if (
-                        !HasOtherCustomPatchesForShotLight(jsText)
-                        && File.Exists(backupFile)
-                        && TryRestoreCleanOriginalBundle(
-                            cacheDataDir,
-                            corePath,
-                            fileName,
-                            rawBytes.Length,
-                            backupFile
-                        )
-                    )
-                    {
-                        anyModified = true;
-                        Log.Information(
-                            "Restored original HTML5 Core bundle {File} for Shot Dynamic Lighting.",
-                            fileName
-                        );
-                        continue;
-                    }
-
-                    string revertedCore = RemoveCoreShotLightingPatch(jsText, out bool ok);
-                    if (!ok)
-                    {
-                        Log.Warning(
-                            "Could not cleanly remove HTML5 Shot Dynamic Lighting Core patch from {File}.",
-                            fileName
-                        );
-                        continue;
-                    }
-
-                    WritePatchedZstdBundle(
-                        cacheDataDir,
-                        originalsCacheDataDir,
-                        corePath,
-                        fileName,
-                        rawBytes,
-                        rawBytes.Length,
-                        revertedCore,
-                        saveBackup: false
-                    );
-                    anyModified = true;
-                    Log.Information(
-                        "Removed HTML5 Shot Dynamic Lighting Core patch from {File}.",
-                        fileName
-                    );
-                }
-            }
-
-            if (diagnostics.Count > 0)
-            {
-                RecordAndSavePatchReport(cacheDataDir, diagnostics, replaceAll: false);
-            }
-
-            if (anyModified)
-            {
-                ClearCodeCacheJs(rootDir);
-                InvalidateCache();
             }
         }
 
@@ -580,7 +629,8 @@ namespace TextureSwapper.Services
         internal static string ApplyBattleShotLightingPatch(
             string jsText,
             out bool ok,
-            List<string>? missingSignatures = null
+            List<string>? missingSignatures = null,
+            List<string>? matchedHooks = null
         )
         {
             ok = false;
@@ -590,10 +640,41 @@ namespace TextureSwapper.Services
             bool matchZy = ShotLightZySfxOrigRegex().Matches(jsText).Count == 1;
             bool matchMp = ShotLightMpOrigRegex().Matches(jsText).Count == 1;
             bool matchJt = ShotLightJtOrigRegex().Matches(jsText).Count == 1;
+            bool matchSe = ShotLightSeOrigRegex().Matches(jsText).Count == 1;
+            bool matchFe = ShotLightFeOrigRegex().Matches(jsText).Count == 1;
+            bool matchXk = ShotLightSmokyXkOrigRegex().Matches(jsText).Count == 1;
             bool matchBk = CountOccurrences(jsText, BkGroundOrig) == 1;
             bool matchWk = CountOccurrences(jsText, WkSpriteOrig) == 1;
             bool matchUvLim = CountOccurrences(jsText, UvLimitOrig) == 1;
             bool matchUvOut = CountOccurrences(jsText, UvOutOrig) == 1;
+
+            if (matchedHooks != null)
+            {
+                if (matchFr)
+                    matchedHooks.Add("ShotLightFr");
+                if (matchP986)
+                    matchedHooks.Add("ShotLightP986");
+                if (matchZy)
+                    matchedHooks.Add("ShotLightZySfx");
+                if (matchMp)
+                    matchedHooks.Add("ShotLightMp");
+                if (matchJt)
+                    matchedHooks.Add("ShotLightJt");
+                if (matchSe)
+                    matchedHooks.Add("ShotLightSe");
+                if (matchFe)
+                    matchedHooks.Add("ShotLightFe");
+                if (matchXk)
+                    matchedHooks.Add("ShotLightSmokyXk");
+                if (matchBk)
+                    matchedHooks.Add("BkGround");
+                if (matchWk)
+                    matchedHooks.Add("WkSprite");
+                if (matchUvLim)
+                    matchedHooks.Add("UvLimit");
+                if (matchUvOut)
+                    matchedHooks.Add("UvOut");
+            }
 
             if (
                 !matchFr
@@ -601,6 +682,9 @@ namespace TextureSwapper.Services
                 || !matchZy
                 || !matchMp
                 || !matchJt
+                || !matchSe
+                || !matchFe
+                || !matchXk
                 || !matchBk
                 || !matchWk
                 || !matchUvLim
@@ -619,6 +703,12 @@ namespace TextureSwapper.Services
                         missingSignatures.Add("ShotLightMpOrig");
                     if (!matchJt)
                         missingSignatures.Add("ShotLightJtOrig");
+                    if (!matchSe)
+                        missingSignatures.Add("ShotLightSeOrig");
+                    if (!matchFe)
+                        missingSignatures.Add("ShotLightFeOrig");
+                    if (!matchXk)
+                        missingSignatures.Add("ShotLightSmokyXkOrig");
                     if (!matchBk)
                         missingSignatures.Add("BkGroundOrig");
                     if (!matchWk)
@@ -646,12 +736,117 @@ namespace TextureSwapper.Services
                     {
                         string dataVar = m.Groups["dataVar"].Value;
                         string kindVar = m.Groups["kindVar"].Value;
-                        string inject =
+                        string loadCall = m.Groups["loadCall"].Value;
+                        string injectBefore =
                             $"{ShotLightBcshStart}if({dataVar}&&globalThis['__tsShotLightCfg']?.['map']?.[{kindVar}])"
                             + $"{{{dataVar}=Object['assign']({{}},{dataVar},{{'bcsh':null}});"
                             + $"if({dataVar}['flamethrower']){dataVar}['flamethrower']=Object['assign']({{}},{dataVar}['flamethrower'],{{'colorTransform':[]}});}}"
                             + $"{ShotLightBcshEnd}";
-                        return inject + m.Value;
+                        string injectAfterLoad =
+                            $"{ShotLightSfxDarkStart}['then'](function(__tsS){{"
+                            + $"var __tsCfg=__tsS&&globalThis['__tsShotLightCfg']?.['map']?.[{kindVar}];"
+                            + $"if(__tsCfg){{"
+                            + $"var __tsIsDark=(__tsCfg['p']<0||__tsCfg['s']<0),__tsCol=__tsCfg['p'],__tsSecCol=(__tsCfg['s']>=0?__tsCfg['s']:__tsCol),__tsIsIsida=({kindVar}==='isida');"
+                            + $"var __tsRecol=function(__tsT,__tsC){{"
+                            + $"if(!__tsT||!__tsT['image']||__tsT['__tsRecolP']===__tsC)return;"
+                            + $"var __tsImg=__tsT['__tsOrigImg']||__tsT['image'];"
+                            + $"var __tsW0=__tsImg['width']||0,__tsH0=__tsImg['height']||0;"
+                            + $"if(__tsW0<=0||__tsH0<=0)return;"
+                            + $"__tsT['__tsOrigImg']=__tsImg;"
+                            + $"try{{var __tsCv=document['createElement']('canvas');__tsCv['width']=__tsW0;__tsCv['height']=__tsH0;"
+                            + $"var __tsCx=__tsCv['getContext']('2d');if(!__tsCx)return;__tsCx['drawImage'](__tsImg,0,0);"
+                            + $"var __tsId=__tsCx['getImageData'](0,0,__tsW0,__tsH0),__tsD=__tsId['data'];"
+                            + $"var __tsR=(__tsC>>16)&0xff,__tsG=(__tsC>>8)&0xff,__tsB=__tsC&0xff;"
+                            + $"for(var __tsI=0;__tsI<__tsD['length'];__tsI+=4){{"
+                            + $"var __tsL=Math['max'](__tsD[__tsI],__tsD[__tsI+1],__tsD[__tsI+2])/255;"
+                            + $"var __tsMin=Math['min'](__tsD[__tsI],__tsD[__tsI+1],__tsD[__tsI+2])/255;"
+                            + $"var __tsWht=__tsMin>0.82?(__tsMin-0.82)/0.18:0;"
+                            + $"__tsD[__tsI]=__tsR*__tsL+(255-__tsR*__tsL)*__tsWht;"
+                            + $"__tsD[__tsI+1]=__tsG*__tsL+(255-__tsG*__tsL)*__tsWht;"
+                            + $"__tsD[__tsI+2]=__tsB*__tsL+(255-__tsB*__tsL)*__tsWht;"
+                            + $"}}"
+                            + $"__tsCx['putImageData'](__tsId,0,0);"
+                            + $"if(__tsT['source']&&__tsT['source']['constructor']){{__tsT['source']=new __tsT['source']['constructor'](__tsCv);}}"
+                            + $"__tsT['image']=__tsCv;__tsT['needsUpdate']=true;__tsT['__tsRecolP']=__tsC;"
+                            + $"}}catch(__tsE){{}}}};"
+                            + $"if(__tsIsIsida&&!__tsIsDark&&__tsS['resources']&&__tsS['resources']['materials']){{"
+                            + $"var __tsM=__tsS['resources']['materials'];"
+                            + $"if(__tsM['$p2138']&&__tsM['$p2138']['texture']&&(__tsM['$p2138']===__tsM['$p2233']||__tsM['$p2138']['texture']===__tsM['$p2233']?.['texture'])){{var __tsHC=Object['assign']({{}},__tsM['$p2138'],{{'texture':__tsM['$p2138']['texture']['clone']()}});__tsM['$p2138']=__tsHC;__tsM['$p2139']=__tsHC;}}"
+                            + $"if(__tsM['$p2233']&&__tsM['$p2233']['texture']&&__tsM['$p5127']&&__tsM['$p2233']['texture']===__tsM['$p5127']['map']){{__tsM['$p2233']=Object['assign']({{}},__tsM['$p2233'],{{'texture':__tsM['$p2233']['texture']['clone']()}});}}"
+                            + $"}}"
+                            + $"var __tsSeen=new Set(),__tsSkip={{'sfx':1,'runner':1,'platform':1,'context':1,'scene':1,'turret':1,'hull':1,'controller':1,'targeting':1,'callback':1,'lightSources':1,'sounds':1,'warmups':1}},__tsW=function(__tsO,__tsD,__tsInHit,__tsRole){{"
+                            + $"if(!__tsO||typeof __tsO!=='object'||__tsD>6||__tsSeen['has'](__tsO))return;"
+                            + $"__tsSeen['add'](__tsO);"
+                            + $"var __tsRC=__tsRole===1?__tsCol:__tsRole===2?__tsSecCol:__tsRole===3?0xffffff:__tsCol;"
+                            + $"if(__tsO['isTexture']){{if(__tsIsDark)__tsO['__tsDarkShot']=true;else if(__tsRole>0&&__tsRC>=0)__tsRecol(__tsO,__tsRC);return;}}"
+                            + $"if(__tsO['isMaterial']){{if(__tsIsDark){{if(__tsO['map'])__tsO['map']['__tsDarkShot']=true;if(__tsO['blending']===2){{__tsO['blending']=1;__tsO['needsUpdate']=true;}}if(__tsO['color']&&__tsO['color']['setRGB'])__tsO['color']['setRGB'](0,0,0);}}else if((__tsInHit||__tsRole>0)&&__tsRC>=0&&__tsO['map']){{__tsRecol(__tsO['map'],__tsRC);}}return;}}"
+                            + $"for(var __tsK in __tsO){{if(!__tsSkip[__tsK]&&Object['prototype']['hasOwnProperty']['call'](__tsO,__tsK)){{"
+                            + $"var __tsNR=__tsRole;"
+                            + $"if(__tsIsIsida){{if(__tsK==='damagingRay'||__tsK==='damagingBall'||__tsK==='$p1271'||__tsK==='$p1272')__tsNR=1;else if(__tsK==='healingRay'||__tsK==='healingBall'||__tsK==='$p2138'||__tsK==='$p2139')__tsNR=2;else if(__tsK==='$p2233'||__tsK==='$p5127')__tsNR=3;}}"
+                            + $"__tsW(__tsO[__tsK],__tsD+1,__tsInHit||__tsK==='hit',__tsNR);}}}}"
+                            + $"}};__tsW(__tsS,0,false,0);}}return __tsS;}}){ShotLightSfxDarkEnd}";
+                        return injectBefore + m.Value + injectAfterLoad;
+                    },
+                    1
+                );
+
+            result = ShotLightSeOrigRegex()
+                .Replace(
+                    result,
+                    m =>
+                    {
+                        string tex = m.Groups["tex"].Value;
+                        string blend = m.Groups["blend"].Value;
+                        string def = m.Groups["def"].Value;
+                        string mat = m.Groups["mat"].Value;
+                        string inject =
+                            $"{ShotLightDarkBlendStart}if({tex}?.['__tsDarkShot']){blend}={def};{ShotLightDarkBlendEnd}";
+                        return Regex.Replace(
+                            m.Value,
+                            $@"\blet\s+{Regex.Escape(mat)}\s*=",
+                            match => $"{inject}{match.Value}",
+                            RegexOptions.CultureInvariant
+                        );
+                    },
+                    1
+                );
+
+            result = ShotLightFeOrigRegex()
+                .Replace(
+                    result,
+                    m =>
+                    {
+                        string tex = m.Groups["tex"].Value;
+                        string blend = m.Groups["blend"].Value;
+                        string def = m.Groups["def"].Value;
+                        string mat = m.Groups["mat"].Value;
+                        string inject =
+                            $"{ShotLightDarkBlendStart}if({tex}?.['__tsDarkShot']){blend}={def};{ShotLightDarkBlendEnd}";
+                        return Regex.Replace(
+                            m.Value,
+                            $@"\blet\s+{Regex.Escape(mat)}\s*=",
+                            match => $"{inject}{match.Value}",
+                            RegexOptions.CultureInvariant
+                        );
+                    },
+                    1
+                );
+
+            result = ShotLightSmokyXkOrigRegex()
+                .Replace(
+                    result,
+                    m =>
+                    {
+                        string mat = m.Groups["mat"].Value;
+                        string wrap = m.Groups["wrap"].Value;
+                        string inject =
+                            $"{ShotLightSmokyXkStart}if(globalThis['__tsShotLightCfg']?.['map']?.['smoky']?.['p']<0){{{mat}['blending']=1;return {mat};}}{ShotLightSmokyXkEnd}";
+                        return Regex.Replace(
+                            m.Value,
+                            $@"\breturn\s+{Regex.Escape(wrap)}\(",
+                            match => $"{inject}{match.Value}",
+                            RegexOptions.CultureInvariant
+                        );
                     },
                     1
                 );
@@ -730,12 +925,27 @@ namespace TextureSwapper.Services
         internal static string RemoveBattleShotLightingPatch(string jsText, out bool ok)
         {
             ok = false;
-            bool hasV2 = jsText.Contains(ShotLightBattleMarker, StringComparison.Ordinal);
+            Match markerMatch = ShotLightBattleMarkerRegex().Match(jsText);
+            int ver = markerMatch.Success
+                ? (
+                    markerMatch.Groups["ver"].Success
+                        ? int.Parse(markerMatch.Groups["ver"].Value)
+                        : int.MaxValue
+                )
+                : 0;
 
             if (
                 ShotLightFrPatchedRegex().Matches(jsText).Count != 1
                 || !jsText.Contains(ShotLightP986Start, StringComparison.Ordinal)
-                || (hasV2 && !jsText.Contains(ShotLightBcshStart, StringComparison.Ordinal))
+                || (ver >= 2 && !jsText.Contains(ShotLightBcshStart, StringComparison.Ordinal))
+                || (
+                    ver >= 3
+                    && (
+                        !jsText.Contains(ShotLightDarkBlendStart, StringComparison.Ordinal)
+                        || !jsText.Contains(ShotLightSfxDarkStart, StringComparison.Ordinal)
+                        || !jsText.Contains(ShotLightSmokyXkStart, StringComparison.Ordinal)
+                    )
+                )
                 || !jsText.Contains(ShotLightMpStart, StringComparison.Ordinal)
                 || ShotLightJtPatchedRegex().Matches(jsText).Count != 1
                 || CountOccurrences(jsText, BkGroundPatched) != 1
@@ -754,6 +964,9 @@ namespace TextureSwapper.Services
             );
             result = RemoveMarkerSpan(result, ShotLightP986Start, ShotLightP986End);
             result = RemoveMarkerSpan(result, ShotLightBcshStart, ShotLightBcshEnd);
+            result = RemoveMarkerSpan(result, ShotLightSfxDarkStart, ShotLightSfxDarkEnd);
+            result = RemoveMarkerSpan(result, ShotLightSmokyXkStart, ShotLightSmokyXkEnd);
+            result = RemoveAllMarkerSpans(result, ShotLightDarkBlendStart, ShotLightDarkBlendEnd);
             result = RemoveMarkerSpan(result, ShotLightMpStart, ShotLightMpEnd);
 
             result = ShotLightFrPatchedRegex()
@@ -834,13 +1047,14 @@ namespace TextureSwapper.Services
             string destPath,
             string fileName,
             int currentDiskSize,
-            string backupFile
+            string backupFile,
+            string? expectedBuildFingerprint = null
         )
         {
             try
             {
-                string originalsCacheDataDir =
-                    Path.GetDirectoryName(backupFile) ?? GetOriginalsCacheDataDir();
+                string originalsCacheDataDir = Path.GetDirectoryName(backupFile)
+                    ?? GetOriginalsCacheDataDir();
                 return TryRestoreVerifiedBackupAtomic(
                     cacheDataDir,
                     originalsCacheDataDir,
@@ -850,33 +1064,18 @@ namespace TextureSwapper.Services
                     backupFile,
                     out _,
                     backupJs =>
-                        !backupJs.Contains(ShotLightBattleMarker, StringComparison.Ordinal)
-                        && !backupJs.Contains(
-                            LegacyShotLightBattleMarkerV1,
-                            StringComparison.Ordinal
-                        )
+                        !ShotLightBattleMarkerRegex().IsMatch(backupJs)
                         && !backupJs.Contains(ShotLightCoreMarker, StringComparison.Ordinal)
                         && !backupJs.Contains(ShotLightCfgStartMarker, StringComparison.Ordinal)
                         && !backupJs.Contains(ShadersStartMarker, StringComparison.Ordinal)
-                        && !backupJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
+                        && !backupJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal),
+                    expectedBuildFingerprint: expectedBuildFingerprint
                 );
             }
             catch
             {
                 return false;
             }
-        }
-
-        private static bool HasOtherCustomPatchesForShotLight(string jsText)
-        {
-            return jsText.Contains(ShadersStartMarker, StringComparison.Ordinal)
-                || jsText.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
-                || jsText.Contains(AnimPaintMarker, StringComparison.Ordinal)
-                || jsText.Contains("__tsGarageStage", StringComparison.Ordinal)
-                || jsText.Contains(RepairCooldownMarker, StringComparison.Ordinal)
-                || jsText.Contains(LegacyRepairCooldownMarkerV2, StringComparison.Ordinal)
-                || jsText.Contains(LegacyRepairCooldownMarkerV1, StringComparison.Ordinal)
-                || ContainsChatTranslatorMarkers(jsText);
         }
 
         private static string RemoveMarkerSpan(string text, string startMarker, string endMarker)
@@ -891,6 +1090,25 @@ namespace TextureSwapper.Services
             return endIdx < 0
                 ? text
                 : string.Concat(text.AsSpan(0, startIdx), text.AsSpan(endIdx + endMarker.Length));
+        }
+
+        private static string RemoveAllMarkerSpans(
+            string text,
+            string startMarker,
+            string endMarker
+        )
+        {
+            string current = text;
+            while (current.Contains(startMarker, StringComparison.Ordinal))
+            {
+                string next = RemoveMarkerSpan(current, startMarker, endMarker);
+                if (ReferenceEquals(next, current) || next.Length == current.Length)
+                {
+                    break;
+                }
+                current = next;
+            }
+            return current;
         }
 
         private static int CountOccurrences(string haystack, string needle)

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
@@ -15,7 +16,8 @@ namespace TextureSwapper.Services
 {
     public partial class Html5CacheService(
         IBntArchiveService bntArchiveService,
-        ISettingsService? settingsService = null
+        ISettingsService? settingsService = null,
+        IPremiumService? premiumService = null
     ) : IHtml5CacheService
     {
         private const string LevelDbFolderName = "https_play-protanki.com_0.indexeddb.leveldb";
@@ -60,12 +62,118 @@ namespace TextureSwapper.Services
             (byte)'B',
         ];
         private static readonly byte[] ObjectTrailer = [0x7B, 0x08];
+        private static readonly byte[] ChecksumFieldTag =
+        [
+            0x22,
+            0x08,
+            (byte)'c',
+            (byte)'h',
+            (byte)'e',
+            (byte)'c',
+            (byte)'k',
+            (byte)'s',
+            (byte)'u',
+            (byte)'m',
+        ];
         private static readonly byte[] WrapperMimeUtf16Be = Encoding.BigEndianUnicode.GetBytes(
             "application/vnd.blink-idb-value-wrapper"
         );
 
         private readonly IBntArchiveService _bntArchiveService = bntArchiveService;
+        private readonly IPremiumService? _premiumService = premiumService;
         private readonly object _syncLock = new();
+        private readonly object _cacheWriteLock = new();
+
+        private bool IsBattleReplayAllowed => _premiumService?.IsPremiumUnlocked ?? false;
+
+        [Flags]
+        internal enum BundlePatchFlags
+        {
+            None = 0,
+            Shaders = 1 << 0,
+            SkinAnimations = 1 << 1,
+            AnimPaint = 1 << 2,
+            GarageStage = 1 << 3,
+            ShotLighting = 1 << 5,
+            ComboManager = 1 << 6,
+            FavoritePaints = 1 << 7,
+            BattleListSort = 1 << 8,
+            BattleFeatures = 1 << 9,
+            BattleReplay = 1 << 10,
+            ChatTranslator = 1 << 11,
+            OtherPlayerFilters = 1 << 12,
+            MouseControlsNoFullscreen = 1 << 13,
+            LiveSwap = 1 << 14,
+        }
+
+        internal static BundlePatchFlags DetectAppliedPatches(string jsText)
+        {
+            BundlePatchFlags flags = BundlePatchFlags.None;
+            if (jsText.Contains(ShadersStartMarker, StringComparison.Ordinal))
+                flags |= BundlePatchFlags.Shaders;
+            if (jsText.Contains(SkinAnimStartMarker, StringComparison.Ordinal))
+                flags |= BundlePatchFlags.SkinAnimations;
+            if (jsText.Contains("__tsAnimPaint", StringComparison.Ordinal))
+                flags |= BundlePatchFlags.AnimPaint;
+            if (
+                jsText.Contains("__tsGarageStage", StringComparison.Ordinal)
+                || jsText.Contains("f0=0x64,b0=0x64", StringComparison.Ordinal)
+            )
+                flags |= BundlePatchFlags.GarageStage;
+            if (
+                jsText.Contains(ShotLightCoreMarker, StringComparison.Ordinal)
+                || ShotLightBattleMarkerRegex().IsMatch(jsText)
+                || jsText.Contains(ShotLightCfgStartMarker, StringComparison.Ordinal)
+            )
+                flags |= BundlePatchFlags.ShotLighting;
+            if (
+                jsText.Contains(ComboManagerStartMarker, StringComparison.Ordinal)
+                || jsText.Contains(ComboHookNgStart, StringComparison.Ordinal)
+                || jsText.Contains(ComboHookTabsStart, StringComparison.Ordinal)
+                || jsText.Contains(ComboHookSelStart, StringComparison.Ordinal)
+            )
+                flags |= BundlePatchFlags.ComboManager;
+            if (
+                jsText.Contains(FavPaintsStartMarker, StringComparison.Ordinal)
+                || jsText.Contains(FavPaintsSortHookStart, StringComparison.Ordinal)
+                || jsText.Contains(FavPaintsRenderHookStart, StringComparison.Ordinal)
+                || jsText.Contains(FavPaintsGarageHookStart, StringComparison.Ordinal)
+            )
+                flags |= BundlePatchFlags.FavoritePaints;
+            if (ContainsBattleListSortMarkers(jsText))
+                flags |= BundlePatchFlags.BattleListSort;
+            if (
+                jsText.Contains(BfSpawnHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfListHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfTakenHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfRemHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfEndHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfInitHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfFinHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfHistDspHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfHistUidHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BfPanelNickHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BtlCamHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BtlRecHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BtlPickHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BtlRemHookStart, StringComparison.Ordinal)
+            )
+                flags |= BundlePatchFlags.BattleFeatures;
+            if (HasBattleReplayHooks(jsText))
+                flags |= BundlePatchFlags.BattleReplay;
+            if (ContainsChatTranslatorMarkers(jsText))
+                flags |= BundlePatchFlags.ChatTranslator;
+            if (ContainsOtherPlayerFilterMarkers(jsText))
+                flags |= BundlePatchFlags.OtherPlayerFilters;
+            if (ContainsMouseNoFsMarkers(jsText))
+                flags |= BundlePatchFlags.MouseControlsNoFullscreen;
+            if (ContainsLiveSwapMarkers(jsText))
+                flags |= BundlePatchFlags.LiveSwap;
+            return flags;
+        }
+
+        internal static bool HasOtherCustomPatches(string jsText, BundlePatchFlags ignoreFlags) =>
+            (DetectAppliedPatches(jsText) & ~ignoreFlags) != BundlePatchFlags.None;
 
         private string? _cachedLevelDbDir;
         private string? _cachedLevelDbSnapshot;
@@ -73,23 +181,36 @@ namespace TextureSwapper.Services
         private ulong _maxSequenceNumber;
         private string? _activeLogFilePath;
 
+        private sealed class BundleIndexEntry
+        {
+            public long Length { get; set; }
+            public long LastWriteTicks { get; set; }
+            public bool IsCore { get; set; }
+            public bool IsGarage { get; set; }
+            public bool IsHud { get; set; }
+            public bool IsBattleLighting { get; set; }
+            public bool IsBattleCore { get; set; }
+            public bool IsBattleRender { get; set; }
+            public bool IsBattleChat { get; set; }
+            public bool IsLobbyChat { get; set; }
+        }
+
         private string? _cachedCacheDataDir;
         private string? _cachedCacheDataSnapshot;
         private string? _cachedCoreBundlePath;
         private string? _cachedGarageBundlePath;
         private string? _cachedHudBundlePath;
-        private readonly Dictionary<
-            string,
-            (
-                long Length,
-                long LastWriteTicks,
-                bool IsCore,
-                bool IsGarage,
-                bool IsHud,
-                bool IsBattleLighting
-            )
-        > _bundleIndexCache = new(StringComparer.OrdinalIgnoreCase);
+        private bool _persistedBundleIndexLoaded;
+        private readonly Dictionary<string, BundleIndexEntry> _bundleIndexCache = new(
+            StringComparer.OrdinalIgnoreCase
+        );
 
+        private readonly object _payloadCacheLock = new();
+        private string? _cachedShaderPayloadKey;
+        private string? _cachedShaderPayload;
+        private string _cachedShaderHashMarker = string.Empty;
+
+        private const string BundleIndexCacheFileName = "bundle_index_cache.json";
         private const string BackupManifestFileName = "manifest.json";
         private const string LastPatchReportFileName = "last_patch_report.json";
         private static readonly JsonSerializerOptions DiagnosticJsonOptions = new()
@@ -124,7 +245,14 @@ namespace TextureSwapper.Services
                 _cachedCoreBundlePath = null;
                 _cachedGarageBundlePath = null;
                 _cachedHudBundlePath = null;
+                _persistedBundleIndexLoaded = false;
                 _bundleIndexCache.Clear();
+            }
+            lock (_payloadCacheLock)
+            {
+                _cachedShaderPayloadKey = null;
+                _cachedShaderPayload = null;
+                _cachedShaderHashMarker = string.Empty;
             }
         }
 
@@ -329,16 +457,17 @@ namespace TextureSwapper.Services
             ReadOnlySpan<byte> bntBytes
         )
         {
-            if (
-                !TryResolveHtml5Paths(cacheRootPath, out string levelDbDir, out string blobDir)
-                || IsLevelDbLocked(levelDbDir)
-            )
+            if (!TryResolveHtml5Paths(cacheRootPath, out string levelDbDir, out string blobDir))
             {
                 return false;
             }
 
             lock (_syncLock)
             {
+                if (IsLevelDbLocked(levelDbDir))
+                {
+                    return false;
+                }
                 EnsureIndexLoaded(levelDbDir);
                 string key = $"{resourceId}:default";
                 if (
@@ -592,11 +721,85 @@ namespace TextureSwapper.Services
             int middleLen = dataTagIdx + DataFieldTag.Length - updatedAtIdx;
             ms.Write(existingV8, updatedAtIdx, middleLen);
 
+            int origDataPos = dataTagIdx + DataFieldTag.Length;
+            int trailerOffset = -1;
+            if (
+                TryReadVarint(existingV8, ref origDataPos, out ulong origBntLen)
+                && origBntLen <= (ulong)(existingV8.Length - origDataPos)
+            )
+            {
+                trailerOffset = origDataPos + (int)origBntLen;
+            }
+
             WriteVarint(ms, (ulong)newBntBytes.Length);
             ms.Write(newBntBytes);
-            ms.Write(ObjectTrailer);
+            if (trailerOffset >= 0 && trailerOffset < existingV8.Length)
+            {
+                WriteUpdatedTrailer(ms, existingV8, trailerOffset, ComputeFnv1a32(newBntBytes));
+            }
+            else if (trailerOffset < 0)
+            {
+                ms.Write(ObjectTrailer);
+            }
 
             return ms.ToArray();
+        }
+
+        private static uint ComputeFnv1a32(ReadOnlySpan<byte> data)
+        {
+            uint hash = 2166136261u;
+            for (int i = 0; i < data.Length; i++)
+            {
+                hash ^= data[i];
+                hash *= 16777619u;
+            }
+
+            return hash;
+        }
+
+        private static void WriteUpdatedTrailer(
+            MemoryStream ms,
+            byte[] existingV8,
+            int trailerOffset,
+            uint newChecksum
+        )
+        {
+            int checksumTagIdx = IndexOfBytes(existingV8, ChecksumFieldTag, trailerOffset);
+            if (checksumTagIdx < 0)
+            {
+                ms.Write(existingV8, trailerOffset, existingV8.Length - trailerOffset);
+                return;
+            }
+
+            int valuePos = checksumTagIdx + ChecksumFieldTag.Length;
+            ms.Write(existingV8, trailerOffset, valuePos - trailerOffset);
+
+            if (
+                valuePos < existingV8.Length
+                && existingV8[valuePos] == (byte)'N'
+                && valuePos + 9 <= existingV8.Length
+            )
+            {
+                valuePos += 9;
+                ms.WriteByte((byte)'N');
+                Span<byte> dblBytes = stackalloc byte[8];
+                BinaryPrimitives.WriteDoubleLittleEndian(dblBytes, (double)newChecksum);
+                ms.Write(dblBytes);
+            }
+            else if (valuePos < existingV8.Length && existingV8[valuePos] == (byte)'I')
+            {
+                valuePos++;
+                _ = TryReadVarint(existingV8, ref valuePos, out _);
+                ms.WriteByte((byte)'N');
+                Span<byte> dblBytes = stackalloc byte[8];
+                BinaryPrimitives.WriteDoubleLittleEndian(dblBytes, (double)newChecksum);
+                ms.Write(dblBytes);
+            }
+
+            if (valuePos < existingV8.Length)
+            {
+                ms.Write(existingV8, valuePos, existingV8.Length - valuePos);
+            }
         }
 
         private void EnsureIndexLoaded(string levelDbDir)
@@ -782,8 +985,7 @@ namespace TextureSwapper.Services
                 return;
             }
 
-            string logPath =
-                _activeLogFilePath
+            string logPath = _activeLogFilePath
                 ?? Directory.GetFiles(levelDbDir, "*.log").OrderBy(f => f).LastOrDefault()
                 ?? Path.Combine(levelDbDir, "000012.log");
 
@@ -1591,6 +1793,92 @@ namespace TextureSwapper.Services
             }
         }
 
+        private void TryLoadPersistedBundleIndex(string cacheDataDir)
+        {
+            if (_persistedBundleIndexLoaded)
+            {
+                return;
+            }
+            _persistedBundleIndexLoaded = true;
+            try
+            {
+                string indexPath = Path.Combine(
+                    GetOriginalsCacheDataDir(),
+                    BundleIndexCacheFileName
+                );
+                if (!File.Exists(indexPath))
+                {
+                    return;
+                }
+                string json = File.ReadAllText(indexPath, Encoding.UTF8);
+                Dictionary<string, BundleIndexEntry>? map = JsonSerializer.Deserialize<
+                    Dictionary<string, BundleIndexEntry>
+                >(json);
+                if (map == null || map.Count == 0)
+                {
+                    return;
+                }
+                foreach (KeyValuePair<string, BundleIndexEntry> kv in map)
+                {
+                    string fullPath = Path.Combine(cacheDataDir, kv.Key);
+                    _bundleIndexCache[fullPath] = kv.Value;
+                }
+            }
+            catch
+            {
+                // Non-fatal: cold scan will rebuild index.
+            }
+        }
+
+        private void SavePersistedBundleIndex()
+        {
+            try
+            {
+                string dir = GetOriginalsCacheDataDir();
+                _ = Directory.CreateDirectory(dir);
+                Dictionary<string, BundleIndexEntry> byFileName = new(
+                    StringComparer.OrdinalIgnoreCase
+                );
+                foreach (KeyValuePair<string, BundleIndexEntry> kv in _bundleIndexCache)
+                {
+                    string fileName = Path.GetFileName(kv.Key);
+                    if (!string.IsNullOrEmpty(fileName))
+                    {
+                        byFileName[fileName] = kv.Value;
+                    }
+                }
+                string json = JsonSerializer.Serialize(byFileName);
+                WriteAllBytesAtomic(
+                    Path.Combine(dir, BundleIndexCacheFileName),
+                    Encoding.UTF8.GetBytes(json)
+                );
+            }
+            catch
+            {
+                // Non-fatal.
+            }
+        }
+
+        private List<string> GetIndexedBundlePaths(
+            string cacheDataDir,
+            Func<BundleIndexEntry, bool> predicate
+        )
+        {
+            lock (_syncLock)
+            {
+                _ = EnsureCacheDataBundlesIndexed(cacheDataDir);
+                List<string> results = [];
+                foreach (KeyValuePair<string, BundleIndexEntry> kv in _bundleIndexCache)
+                {
+                    if (predicate(kv.Value) && File.Exists(kv.Key))
+                    {
+                        results.Add(kv.Key);
+                    }
+                }
+                return results;
+            }
+        }
+
         private (
             string? CorePath,
             string? GaragePath,
@@ -1625,89 +1913,103 @@ namespace TextureSwapper.Services
                 )
                 {
                     _bundleIndexCache.Clear();
+                    _persistedBundleIndexLoaded = false;
                 }
 
-                string? corePath = null;
-                string? garagePath = null;
-                string? hudPath = null;
+                TryLoadPersistedBundleIndex(cacheDataDir);
 
                 HashSet<string> seenFiles = new(StringComparer.OrdinalIgnoreCase);
+                List<(string Path, long Length, long Ticks)> uncachedFiles = [];
 
                 foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
                 {
+                    string fileName = Path.GetFileName(filePath);
+                    if (fileName.Contains('.'))
+                    {
+                        continue;
+                    }
                     _ = seenFiles.Add(filePath);
                     FileInfo fi = new(filePath);
                     long len = fi.Length;
                     long ticks = fi.LastWriteTimeUtc.Ticks;
 
-                    bool isCore;
-                    bool isGarage;
-                    bool isHud;
-                    bool isBattleLighting;
-
                     if (
-                        _bundleIndexCache.TryGetValue(
-                            filePath,
-                            out (
-                                long Length,
-                                long LastWriteTicks,
-                                bool IsCore,
-                                bool IsGarage,
-                                bool IsHud,
-                                bool IsBattleLighting
-                            ) cached
-                        )
-                        && cached.Length == len
-                        && cached.LastWriteTicks == ticks
+                        !_bundleIndexCache.TryGetValue(filePath, out BundleIndexEntry? cached)
+                        || cached.Length != len
+                        || cached.LastWriteTicks != ticks
                     )
                     {
-                        isCore = cached.IsCore;
-                        isGarage = cached.IsGarage;
-                        isHud = cached.IsHud;
-                        isBattleLighting = cached.IsBattleLighting;
+                        uncachedFiles.Add((filePath, len, ticks));
                     }
-                    else
-                    {
-                        if (!TryReadZstdBundle(filePath, out _, out string jsText))
+                }
+
+                bool indexDirty = false;
+                if (uncachedFiles.Count > 0)
+                {
+                    ConcurrentDictionary<string, BundleIndexEntry> scanned = new(
+                        StringComparer.OrdinalIgnoreCase
+                    );
+                    Parallel.ForEach(
+                        uncachedFiles,
+                        new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount },
+                        item =>
                         {
-                            _bundleIndexCache[filePath] = (len, ticks, false, false, false, false);
-                            continue;
+                            if (!TryReadZstdBundle(item.Path, out _, out string jsText))
+                            {
+                                return;
+                            }
+
+                            bool isCore = jsText.Contains(
+                                "TankPaintMaterial",
+                                StringComparison.Ordinal
+                            );
+                            bool isGarage = jsText.Contains(
+                                "app-garage-tank-preview",
+                                StringComparison.Ordinal
+                            );
+                            bool isHud =
+                                !isCore
+                                && jsText.Contains("app-inventory-panel", StringComparison.Ordinal)
+                                && jsText.Contains("cooldownStartTime", StringComparison.Ordinal);
+                            bool isBattleLighting =
+                                jsText.Contains("flashDynamicLight", StringComparison.Ordinal)
+                                && jsText.Contains("lightSources", StringComparison.Ordinal);
+                            bool isBattleCore = jsText.Contains(
+                                "[battlefield]\\x20Battle\\x20finished.",
+                                StringComparison.Ordinal
+                            );
+                            bool isBattleRender =
+                                jsText.Contains("pickupSoundResource", StringComparison.Ordinal)
+                                && jsText.Contains("multiplyMatrices", StringComparison.Ordinal);
+                            bool isBattleChat = jsText.Contains(
+                                "app-battle-chat",
+                                StringComparison.Ordinal
+                            );
+                            bool isLobbyChat =
+                                jsText.Contains("app-chat-output", StringComparison.Ordinal)
+                                && jsText.Contains("app-chat-view", StringComparison.Ordinal);
+
+                            scanned[item.Path] = new BundleIndexEntry
+                            {
+                                Length = item.Length,
+                                LastWriteTicks = item.Ticks,
+                                IsCore = isCore,
+                                IsGarage = isGarage,
+                                IsHud = isHud,
+                                IsBattleLighting = isBattleLighting,
+                                IsBattleCore = isBattleCore,
+                                IsBattleRender = isBattleRender,
+                                IsBattleChat = isBattleChat,
+                                IsLobbyChat = isLobbyChat,
+                            };
                         }
+                    );
 
-                        isCore = jsText.Contains("TankPaintMaterial", StringComparison.Ordinal);
-                        isGarage = jsText.Contains(
-                            "app-garage-tank-preview",
-                            StringComparison.Ordinal
-                        );
-                        isHud =
-                            !isCore
-                            && jsText.Contains("app-inventory-panel", StringComparison.Ordinal)
-                            && jsText.Contains("cooldownStartTime", StringComparison.Ordinal);
-                        isBattleLighting =
-                            jsText.Contains("flashDynamicLight", StringComparison.Ordinal)
-                            && jsText.Contains("lightSources", StringComparison.Ordinal);
-                        _bundleIndexCache[filePath] = (
-                            len,
-                            ticks,
-                            isCore,
-                            isGarage,
-                            isHud,
-                            isBattleLighting
-                        );
-                    }
-
-                    if (corePath == null && isCore)
+                    foreach (KeyValuePair<string, BundleIndexEntry> kv in scanned)
                     {
-                        corePath = filePath;
+                        _bundleIndexCache[kv.Key] = kv.Value;
                     }
-                    if (garagePath == null && isGarage)
-                    {
-                        garagePath = filePath;
-                    }
-                    if (hudPath == null && isHud)
-                    {
-                        hudPath = filePath;
-                    }
+                    indexDirty = true;
                 }
 
                 foreach (
@@ -1717,6 +2019,31 @@ namespace TextureSwapper.Services
                 )
                 {
                     _ = _bundleIndexCache.Remove(stale);
+                    indexDirty = true;
+                }
+
+                string? corePath = null;
+                string? garagePath = null;
+                string? hudPath = null;
+                foreach (KeyValuePair<string, BundleIndexEntry> kv in _bundleIndexCache)
+                {
+                    if (corePath == null && kv.Value.IsCore)
+                    {
+                        corePath = kv.Key;
+                    }
+                    if (garagePath == null && kv.Value.IsGarage)
+                    {
+                        garagePath = kv.Key;
+                    }
+                    if (hudPath == null && kv.Value.IsHud)
+                    {
+                        hudPath = kv.Key;
+                    }
+                }
+
+                if (indexDirty)
+                {
+                    SavePersistedBundleIndex();
                 }
 
                 _cachedCacheDataDir = cacheDataDir;
@@ -1743,13 +2070,31 @@ namespace TextureSwapper.Services
                 return (false, false);
             }
 
-            (string? corePath, _, _) = EnsureCacheDataBundlesIndexed(cacheDataDir);
-            string coreJs = string.Empty;
-            bool coreRead = corePath != null && TryReadZstdBundle(corePath, out _, out coreJs);
-            bool shadersEnabled =
-                coreRead && coreJs.Contains(ShadersStartMarker, StringComparison.Ordinal);
-            bool skinAnimationsEnabled =
-                coreRead && coreJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal);
+            List<string> corePaths = GetIndexedBundlePaths(cacheDataDir, e => e.IsCore);
+            bool shadersEnabled = false;
+            bool skinAnimationsEnabled = false;
+            foreach (string corePath in corePaths)
+            {
+                if (!TryReadZstdBundle(corePath, out _, out string coreJs))
+                {
+                    continue;
+                }
+
+                if (!coreJs.Contains("TankPaintMaterial", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (coreJs.Contains(ShadersStartMarker, StringComparison.Ordinal))
+                {
+                    shadersEnabled = true;
+                }
+
+                if (coreJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal))
+                {
+                    skinAnimationsEnabled = true;
+                }
+            }
             return (shadersEnabled, skinAnimationsEnabled);
         }
 
@@ -1766,405 +2111,425 @@ namespace TextureSwapper.Services
 
         public bool EnsureAnimatedPaintEnginePatched(string cacheRootPath)
         {
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
+            lock (_cacheWriteLock)
             {
-                return false;
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                Log.Warning("HTML5 Cache_Data directory not found at {Dir}", cacheDataDir);
-                return false;
-            }
-
-            string originalsCacheDataDir = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory,
-                "Backups",
-                "Html5",
-                "Originals",
-                "Cache_Data"
-            );
-
-            bool anyCorePatchedOrReady = false;
-            bool anyModified = false;
-
-            foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
-            {
-                string fileName = Path.GetFileName(filePath);
-                if (fileName.Contains('.'))
+                if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
                 {
-                    continue;
+                    return false;
                 }
 
-                byte[] rawBytes;
-                try
+                string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+                if (!Directory.Exists(cacheDataDir))
                 {
-                    using FileStream fs = new(
-                        filePath,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.ReadWrite
-                    );
-                    if (fs.Length < 4)
-                    {
-                        continue;
-                    }
-
-                    byte[] magic = new byte[4];
-                    if (fs.Read(magic, 0, 4) != 4 || !magic.AsSpan().SequenceEqual(ZstdMagic))
-                    {
-                        continue;
-                    }
-
-                    fs.Position = 0;
-                    rawBytes = new byte[fs.Length];
-                    fs.ReadExactly(rawBytes);
-                }
-                catch
-                {
-                    continue;
+                    Log.Warning("HTML5 Cache_Data directory not found at {Dir}", cacheDataDir);
+                    return false;
                 }
 
-                byte[] decompressed;
-                try
-                {
-                    decompressed = DecompressZstdStream(rawBytes);
-                }
-                catch
-                {
-                    continue;
-                }
-
-                string jsText = Encoding.UTF8.GetString(decompressed);
-                bool isCore = jsText.Contains("TankPaintMaterial", StringComparison.Ordinal);
-                bool isGarage = jsText.Contains(
-                    "app-garage-tank-preview",
-                    StringComparison.Ordinal
+                string originalsCacheDataDir = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    "Backups",
+                    "Html5",
+                    "Originals",
+                    "Cache_Data"
                 );
 
-                if (!isCore && !isGarage)
-                {
-                    continue;
-                }
+                bool anyCorePatchedOrReady = false;
+                bool anyModified = false;
 
-                if (isCore)
+                foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
                 {
-                    if (jsText.Contains(AnimPaintMarker, StringComparison.Ordinal))
-                    {
-                        anyCorePatchedOrReady = true;
-                    }
-                }
-
-                string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-                bool hadShaders = jsText.Contains(ShadersStartMarker, StringComparison.Ordinal);
-                string? existingShaderBlock = null;
-                if (hadShaders)
-                {
-                    jsText = StripShadersBlock(jsText, out existingShaderBlock);
-                }
-
-                bool hasOldOrCurrentPatch =
-                    jsText.Contains("__tsAnimPaint", StringComparison.Ordinal)
-                    || jsText.Contains("f0=0x64,b0=0x64", StringComparison.Ordinal)
-                    || jsText.Contains("__tsGarageStage", StringComparison.Ordinal);
-
-                if (hasOldOrCurrentPatch && File.Exists(backupFile))
-                {
-                    bool coreUpToDate =
-                        !isCore || jsText.Contains(AnimPaintMarker, StringComparison.Ordinal);
-                    bool garageUpToDate =
-                        !isGarage
-                        || (
-                            !jsText.Contains("f0=0x2710,b0=0x64", StringComparison.Ordinal)
-                            && jsText.Contains("__tsGarageStage", StringComparison.Ordinal)
-                        );
-                    if (coreUpToDate && garageUpToDate)
+                    string fileName = Path.GetFileName(filePath);
+                    if (fileName.Contains('.'))
                     {
                         continue;
                     }
 
+                    byte[] rawBytes;
                     try
                     {
-                        byte[] origBytes = File.ReadAllBytes(backupFile);
-                        if (
-                            TryVerifyBackupManifest(
-                                originalsCacheDataDir,
-                                cacheDataDir,
-                                fileName,
-                                origBytes,
-                                out _
-                            )
-                        )
+                        using FileStream fs = new(
+                            filePath,
+                            FileMode.Open,
+                            FileAccess.Read,
+                            FileShare.ReadWrite
+                        );
+                        if (fs.Length < 4)
                         {
-                            byte[] origDecompressed = DecompressZstdStream(origBytes);
-                            string origJs = Encoding.UTF8.GetString(origDecompressed);
+                            continue;
+                        }
+
+                        byte[] magic = new byte[4];
+                        if (fs.Read(magic, 0, 4) != 4 || !magic.AsSpan().SequenceEqual(ZstdMagic))
+                        {
+                            continue;
+                        }
+
+                        fs.Position = 0;
+                        rawBytes = new byte[fs.Length];
+                        fs.ReadExactly(rawBytes);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    byte[] decompressed;
+                    try
+                    {
+                        decompressed = DecompressZstdStream(rawBytes);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    string jsText = Encoding.UTF8.GetString(decompressed);
+                    bool isCore = jsText.Contains("TankPaintMaterial", StringComparison.Ordinal);
+                    bool isGarage = jsText.Contains(
+                        "app-garage-tank-preview",
+                        StringComparison.Ordinal
+                    );
+
+                    if (!isCore && !isGarage)
+                    {
+                        continue;
+                    }
+
+                    if (isCore)
+                    {
+                        if (jsText.Contains(AnimPaintMarker, StringComparison.Ordinal))
+                        {
+                            anyCorePatchedOrReady = true;
+                        }
+                    }
+
+                    string backupFile = Path.Combine(originalsCacheDataDir, fileName);
+                    bool hadShaders = jsText.Contains(ShadersStartMarker, StringComparison.Ordinal);
+                    string? existingShaderBlock = null;
+                    if (hadShaders)
+                    {
+                        jsText = StripShadersBlock(jsText, out existingShaderBlock);
+                    }
+
+                    bool hasOldOrCurrentPatch =
+                        jsText.Contains("__tsAnimPaint", StringComparison.Ordinal)
+                        || jsText.Contains("f0=0x64,b0=0x64", StringComparison.Ordinal)
+                        || jsText.Contains("__tsGarageStage", StringComparison.Ordinal);
+
+                    if (hasOldOrCurrentPatch && File.Exists(backupFile))
+                    {
+                        bool coreUpToDate =
+                            !isCore || jsText.Contains(AnimPaintMarker, StringComparison.Ordinal);
+                        bool garageUpToDate =
+                            !isGarage
+                            || (
+                                !jsText.Contains("f0=0x2710,b0=0x64", StringComparison.Ordinal)
+                                && jsText.Contains("__tsGarageStage", StringComparison.Ordinal)
+                            );
+                        if (coreUpToDate && garageUpToDate)
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
+                            byte[] origBytes = File.ReadAllBytes(backupFile);
                             if (
-                                (
-                                    isCore
-                                    && origJs.Contains(
-                                        "TankPaintMaterial",
-                                        StringComparison.Ordinal
-                                    )
-                                )
-                                || (
-                                    isGarage
-                                    && origJs.Contains(
-                                        "app-garage-tank-preview",
-                                        StringComparison.Ordinal
-                                    )
+                                TryVerifyBackupManifest(
+                                    originalsCacheDataDir,
+                                    cacheDataDir,
+                                    fileName,
+                                    origBytes,
+                                    out _
                                 )
                             )
                             {
-                                jsText = origJs;
+                                byte[] origDecompressed = DecompressZstdStream(origBytes);
+                                string origJs = Encoding.UTF8.GetString(origDecompressed);
+                                if (
+                                    (
+                                        isCore
+                                        && origJs.Contains(
+                                            "TankPaintMaterial",
+                                            StringComparison.Ordinal
+                                        )
+                                    )
+                                    || (
+                                        isGarage
+                                        && origJs.Contains(
+                                            "app-garage-tank-preview",
+                                            StringComparison.Ordinal
+                                        )
+                                    )
+                                )
+                                {
+                                    jsText = origJs;
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
+                    string patchedJs = jsText;
+                    bool fileNeedsWrite = false;
+
+                    if (isCore && !patchedJs.Contains(AnimPaintMarker, StringComparison.Ordinal))
+                    {
+                        Match m = YDollarRegex().Match(patchedJs);
+                        if (m.Success)
+                        {
+                            string argName = m.Groups["arg"].Value;
+                            string hookCall =
+                                $"{argName}&&window.{AnimPaintMarker}&&window.{AnimPaintMarker}({argName});";
+                            int bracePos = m.Value.IndexOf('{');
+                            string replacement =
+                                AnimPaintHelperJs
+                                + m.Value[..(bracePos + 1)]
+                                + hookCall
+                                + m.Value[(bracePos + 1)..];
+
+                            patchedJs = string.Concat(
+                                patchedJs.AsSpan(0, m.Index),
+                                replacement,
+                                patchedJs.AsSpan(m.Index + m.Length)
+                            );
+                            fileNeedsWrite = true;
+                        }
+                        else
+                        {
+                            Log.Warning(
+                                "Could not locate Y$ material helper in HTML5 core bundle {File}",
+                                fileName
+                            );
+                        }
+                    }
+
+                    if (isGarage)
+                    {
+                        if (patchedJs.Contains("f0=0x2710,b0=0x64", StringComparison.Ordinal))
+                        {
+                            patchedJs = patchedJs.Replace("f0=0x2710,b0=0x64", "f0=0x64,b0=0x64");
+                            fileNeedsWrite = true;
+                        }
+
+                        if (!patchedJs.Contains("__tsGarageStage", StringComparison.Ordinal))
+                        {
+                            string nextJs = Regex.Replace(
+                                patchedJs,
+                                @"\['render'\]\(\)\{(?<guard>this\['shown'\]&&\()?this\['(?<fn>\$p\d+)'\]\(\),this\['renderer'\]\['render'\]\(this\['scene'\],this\['camera'\]\)(?<close>\))?;\}",
+                                "['render'](){window.__tsGarageStage=this;${guard}this['${fn}'](),this['renderer']['render'](this['scene'],this['camera'])${close};}"
+                            );
+                            if (!string.Equals(nextJs, patchedJs, StringComparison.Ordinal))
+                            {
+                                patchedJs = nextJs;
+                                fileNeedsWrite = true;
                             }
                         }
                     }
-                    catch { }
-                }
 
-                string patchedJs = jsText;
-                bool fileNeedsWrite = false;
-
-                if (isCore && !patchedJs.Contains(AnimPaintMarker, StringComparison.Ordinal))
-                {
-                    Match m = YDollarRegex().Match(patchedJs);
-                    if (m.Success)
+                    if (!fileNeedsWrite)
                     {
-                        string argName = m.Groups["arg"].Value;
-                        string hookCall =
-                            $"{argName}&&window.{AnimPaintMarker}&&window.{AnimPaintMarker}({argName});";
-                        int bracePos = m.Value.IndexOf('{');
-                        string replacement =
-                            AnimPaintHelperJs
-                            + m.Value[..(bracePos + 1)]
-                            + hookCall
-                            + m.Value[(bracePos + 1)..];
-
-                        patchedJs = string.Concat(
-                            patchedJs.AsSpan(0, m.Index),
-                            replacement,
-                            patchedJs.AsSpan(m.Index + m.Length)
-                        );
-                        fileNeedsWrite = true;
+                        continue;
                     }
-                    else
+
+                    if (!string.IsNullOrEmpty(existingShaderBlock))
+                    {
+                        patchedJs = existingShaderBlock + patchedJs;
+                    }
+
+                    byte[] cleanBackupBytes = hadShaders
+                        ? CompressZstdRaw(Encoding.UTF8.GetBytes(jsText))
+                        : rawBytes;
+                    bool saveCleanBackup = !HasOtherCustomPatches(
+                        jsText,
+                        BundlePatchFlags.Shaders
+                            | BundlePatchFlags.AnimPaint
+                            | BundlePatchFlags.GarageStage
+                    );
+
+                    try
+                    {
+                        WritePatchedZstdBundle(
+                            cacheDataDir,
+                            originalsCacheDataDir,
+                            filePath,
+                            fileName,
+                            cleanBackupBytes,
+                            rawBytes.Length,
+                            patchedJs,
+                            saveBackup: saveCleanBackup,
+                            patchName: "AnimatedPaints",
+                            cleanOriginalJsForFingerprint: jsText
+                        );
+                    }
+                    catch (IOException ex)
                     {
                         Log.Warning(
-                            "Could not locate Y$ material helper in HTML5 core bundle {File}",
+                            ex,
+                            "Aborted Animated Paints patch on {File} due to cache lock/IO error.",
                             fileName
                         );
+                        return false;
                     }
-                }
 
-                if (isGarage)
-                {
-                    if (patchedJs.Contains("f0=0x2710,b0=0x64", StringComparison.Ordinal))
+                    if (isCore)
                     {
-                        patchedJs = patchedJs.Replace("f0=0x2710,b0=0x64", "f0=0x64,b0=0x64");
-                        fileNeedsWrite = true;
+                        if (
+                            TryReadZstdBundle(filePath, out _, out string verifyJs)
+                            && verifyJs.Contains(AnimPaintMarker, StringComparison.Ordinal)
+                        )
+                        {
+                            anyCorePatchedOrReady = true;
+                        }
                     }
-
-                    const string renderTarget =
-                        "['render'](){this['$p562'](),this['renderer']['render'](this['scene'],this['camera']);}";
-                    const string renderReplacement =
-                        "['render'](){window.__tsGarageStage=this;this['$p562'](),this['renderer']['render'](this['scene'],this['camera']);}";
-                    if (
-                        !patchedJs.Contains("__tsGarageStage", StringComparison.Ordinal)
-                        && patchedJs.Contains(renderTarget, StringComparison.Ordinal)
-                    )
-                    {
-                        patchedJs = patchedJs.Replace(renderTarget, renderReplacement);
-                        fileNeedsWrite = true;
-                    }
+                    anyModified = true;
+                    Log.Information(
+                        "Patched HTML5 cached JS bundle {File} for Animated Paints.",
+                        fileName
+                    );
                 }
 
-                if (!fileNeedsWrite)
+                if (anyModified)
                 {
-                    continue;
+                    ClearCodeCacheJs(rootDir);
+                    InvalidateCache();
                 }
 
-                if (!string.IsNullOrEmpty(existingShaderBlock))
+                return anyCorePatchedOrReady;
+            }
+        }
+
+        public bool RestoreAnimatedPaintEngine(string cacheRootPath)
+        {
+            lock (_cacheWriteLock)
+            {
+                if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
                 {
-                    patchedJs = existingShaderBlock + patchedJs;
+                    return false;
                 }
 
-                byte[] cleanBackupBytes = hadShaders
-                    ? CompressZstdRaw(Encoding.UTF8.GetBytes(jsText))
-                    : rawBytes;
-                bool saveCleanBackup =
-                    !jsText.Contains(ShotLightCoreMarker, StringComparison.Ordinal)
-                    && !jsText.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
-                    && !jsText.Contains("__tsAnimPaint", StringComparison.Ordinal);
+                string originalsCacheDataDir = GetOriginalsCacheDataDir();
+                if (!Directory.Exists(originalsCacheDataDir))
+                {
+                    return false;
+                }
+
+                string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+                if (!Directory.Exists(cacheDataDir))
+                {
+                    return false;
+                }
 
                 try
                 {
-                    WritePatchedZstdBundle(
-                        cacheDataDir,
-                        originalsCacheDataDir,
-                        filePath,
-                        fileName,
-                        cleanBackupBytes,
-                        rawBytes.Length,
-                        patchedJs,
-                        saveBackup: saveCleanBackup,
-                        patchName: "AnimatedPaints",
-                        cleanOriginalJsForFingerprint: jsText
-                    );
+                    EnsureCacheUnlocked(cacheDataDir);
                 }
                 catch (IOException ex)
                 {
                     Log.Warning(
                         ex,
-                        "Aborted Animated Paints patch on {File} due to cache lock/IO error.",
-                        fileName
+                        "Cannot restore Animated Paints while ProTanki cache is locked."
                     );
                     return false;
                 }
 
-                if (isCore)
-                {
-                    if (
-                        TryReadZstdBundle(filePath, out _, out string verifyJs)
-                        && verifyJs.Contains(AnimPaintMarker, StringComparison.Ordinal)
-                    )
-                    {
-                        anyCorePatchedOrReady = true;
-                    }
-                }
-                anyModified = true;
-                Log.Information(
-                    "Patched HTML5 cached JS bundle {File} for Animated Paints.",
-                    fileName
+                List<string> targetBundles = GetIndexedBundlePaths(cacheDataDir, e =>
+                    e.IsCore || e.IsGarage
                 );
-            }
 
-            if (anyModified)
-            {
-                ClearCodeCacheJs(rootDir);
-            }
-
-            return anyCorePatchedOrReady;
-        }
-
-        public bool RestoreAnimatedPaintEngine(string cacheRootPath)
-        {
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
-            {
-                return false;
-            }
-
-            string originalsCacheDataDir = GetOriginalsCacheDataDir();
-            if (!Directory.Exists(originalsCacheDataDir))
-            {
-                return false;
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                return false;
-            }
-
-            try
-            {
-                EnsureCacheUnlocked(cacheDataDir);
-            }
-            catch (IOException ex)
-            {
-                Log.Warning(ex, "Cannot restore Animated Paints while ProTanki cache is locked.");
-                return false;
-            }
-
-            (string? corePath, string? garagePath, _) = EnsureCacheDataBundlesIndexed(cacheDataDir);
-            string?[] targetBundles = [corePath, garagePath];
-
-            bool restoredAny = false;
-            foreach (string? destPath in targetBundles)
-            {
-                if (string.IsNullOrEmpty(destPath) || !File.Exists(destPath))
+                bool restoredAny = false;
+                foreach (string destPath in targetBundles)
                 {
-                    continue;
-                }
-
-                string fileName = Path.GetFileName(destPath);
-                string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-                if (!File.Exists(backupFile))
-                {
-                    continue;
-                }
-
-                if (!TryReadZstdBundle(destPath, out byte[] currentBytes, out string currentJs))
-                {
-                    continue;
-                }
-
-                bool hasAnimOrGaragePatch =
-                    currentJs.Contains("__tsAnimPaint", StringComparison.Ordinal)
-                    || currentJs.Contains("f0=0x64,b0=0x64", StringComparison.Ordinal)
-                    || currentJs.Contains("__tsGarageStage", StringComparison.Ordinal);
-                if (!hasAnimOrGaragePatch)
-                {
-                    continue;
-                }
-
-                if (
-                    currentJs.Contains(ShadersStartMarker, StringComparison.Ordinal)
-                    && TryReadZstdBundle(backupFile, out byte[] backupRawBytes, out string backupJs)
-                    && TryVerifyBackupManifest(
-                        originalsCacheDataDir,
-                        cacheDataDir,
-                        fileName,
-                        backupRawBytes,
-                        out string verifyErr
-                    )
-                )
-                {
-                    _ = StripShadersBlock(currentJs, out string? activeShaderBlock);
-                    if (!string.IsNullOrEmpty(activeShaderBlock))
+                    if (string.IsNullOrEmpty(destPath) || !File.Exists(destPath))
                     {
-                        WritePatchedZstdBundle(
+                        continue;
+                    }
+
+                    string fileName = Path.GetFileName(destPath);
+                    string backupFile = Path.Combine(originalsCacheDataDir, fileName);
+                    if (!File.Exists(backupFile))
+                    {
+                        continue;
+                    }
+
+                    if (!TryReadZstdBundle(destPath, out byte[] currentBytes, out string currentJs))
+                    {
+                        continue;
+                    }
+
+                    bool hasAnimOrGaragePatch =
+                        currentJs.Contains("__tsAnimPaint", StringComparison.Ordinal)
+                        || currentJs.Contains("f0=0x64,b0=0x64", StringComparison.Ordinal)
+                        || currentJs.Contains("__tsGarageStage", StringComparison.Ordinal);
+                    if (!hasAnimOrGaragePatch)
+                    {
+                        continue;
+                    }
+
+                    if (
+                        currentJs.Contains(ShadersStartMarker, StringComparison.Ordinal)
+                        && TryReadZstdBundle(
+                            backupFile,
+                            out byte[] backupRawBytes,
+                            out string backupJs
+                        )
+                        && TryVerifyBackupManifest(
+                            originalsCacheDataDir,
+                            cacheDataDir,
+                            fileName,
+                            backupRawBytes,
+                            out string verifyErr
+                        )
+                    )
+                    {
+                        _ = StripShadersBlock(currentJs, out string? activeShaderBlock);
+                        if (!string.IsNullOrEmpty(activeShaderBlock))
+                        {
+                            WritePatchedZstdBundle(
+                                cacheDataDir,
+                                originalsCacheDataDir,
+                                destPath,
+                                fileName,
+                                currentBytes,
+                                currentBytes.Length,
+                                activeShaderBlock + StripShadersBlock(backupJs, out _),
+                                saveBackup: false
+                            );
+                            restoredAny = true;
+                            continue;
+                        }
+                    }
+
+                    if (
+                        TryRestoreVerifiedBackupAtomic(
                             cacheDataDir,
                             originalsCacheDataDir,
                             destPath,
                             fileName,
-                            currentBytes,
                             currentBytes.Length,
-                            activeShaderBlock + StripShadersBlock(backupJs, out _),
-                            saveBackup: false
-                        );
+                            backupFile,
+                            out _
+                        )
+                    )
+                    {
                         restoredAny = true;
-                        continue;
                     }
                 }
 
-                if (
-                    TryRestoreVerifiedBackupAtomic(
-                        cacheDataDir,
-                        originalsCacheDataDir,
-                        destPath,
-                        fileName,
-                        currentBytes.Length,
-                        backupFile,
-                        out _
-                    )
-                )
+                if (restoredAny)
                 {
-                    restoredAny = true;
+                    ClearCodeCacheJs(rootDir);
+                    InvalidateCache();
+                    Log.Information(
+                        "Restored original HTML5 Cache_Data JS bundles for Animated Paints."
+                    );
+                    SyncShotDynamicLighting(cacheRootPath);
+                    SyncOtherPlayerVisualFilters(cacheRootPath);
+                    SyncMouseControlsWithoutFullscreen(cacheRootPath);
                 }
-            }
 
-            if (restoredAny)
-            {
-                ClearCodeCacheJs(rootDir);
-                InvalidateCache();
-                Log.Information(
-                    "Restored original HTML5 Cache_Data JS bundles for Animated Paints."
-                );
-                SyncShotDynamicLighting(cacheRootPath);
+                return restoredAny;
             }
-
-            return restoredAny;
         }
 
         private static string ComputeShortHash(string content)
@@ -2180,9 +2545,6 @@ namespace TextureSwapper.Services
 
         private const string SkinAnimStartMarker = "/*__TS_SKIN_ANIM_START_V1__*/";
         private const string SkinAnimEndMarker = "/*__TS_SKIN_ANIM_END_V1__*/";
-        private const string RepairCooldownMarker = "/*__TS_REPAIR_COOLDOWN_V3__*/";
-        private const string LegacyRepairCooldownMarkerV2 = "/*__TS_REPAIR_COOLDOWN_V2__*/";
-        private const string LegacyRepairCooldownMarkerV1 = "/*__TS_REPAIR_COOLDOWN_V1__*/";
         private const string SkinAnimHashMarkerPrefix = "/*__TS_SKIN_ANIM_HASH:";
         private const string SkinAnimHashMarkerSuffix = "__*/";
 
@@ -2193,263 +2555,107 @@ namespace TextureSwapper.Services
 
         public (bool Success, string? ErrorMessage) ApplyShaders(
             string cacheRootPath,
-            string toggleHotkey = "F8"
+            string toggleHotkey = "F8",
+            Action<string>? onStatus = null
         )
         {
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
+            lock (_cacheWriteLock)
             {
-                return (false, "HTML5 cache root directory not found.");
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                return (false, "HTML5 Cache_Data directory not found.");
-            }
-
-            try
-            {
-                EnsureCacheUnlocked(cacheDataDir);
-            }
-            catch (IOException ex)
-            {
-                return (false, ex.Message);
-            }
-
-            string? shaderBlock = LoadShaderScriptPayload(toggleHotkey);
-            if (string.IsNullOrEmpty(shaderBlock))
-            {
-                return (false, "ProTanki Pack script asset (Scripts/protanki_pack.js) not found.");
-            }
-
-            string originalsCacheDataDir = GetOriginalsCacheDataDir();
-
-            bool foundCoreBundle = false;
-            bool anyModified = false;
-            List<BundlePatchDiagnostic> diagnostics = [];
-
-            foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
-            {
-                string fileName = Path.GetFileName(filePath);
-                if (!TryReadZstdBundle(filePath, out byte[] rawBytes, out string jsText))
+                if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
                 {
-                    continue;
+                    return (false, "HTML5 cache root directory not found.");
                 }
 
-                if (!jsText.Contains("TankPaintMaterial", StringComparison.Ordinal))
+                string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+                if (!Directory.Exists(cacheDataDir))
                 {
-                    continue;
+                    return (false, "HTML5 Cache_Data directory not found.");
                 }
 
-                foundCoreBundle = true;
-                string cleanJs = StripShadersBlock(jsText, out string? existingBlock);
-                bool hadLegacySkinAnim = cleanJs.Contains(
-                    SkinAnimStartMarker,
-                    StringComparison.Ordinal
-                );
-                if (hadLegacySkinAnim)
-                {
-                    cleanJs = StripSkinAnimBlock(cleanJs, out _);
-                }
-                string fingerprint = ComputeBuildFingerprint(cleanJs);
-
-                if (
-                    !hadLegacySkinAnim
-                    && string.Equals(existingBlock, shaderBlock, StringComparison.Ordinal)
-                )
-                {
-                    diagnostics.Add(
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = fileName,
-                            BundleKind = "Core",
-                            Feature = "ProTankiPack",
-                            Status = "AlreadyPatched",
-                            BuildFingerprint = fingerprint,
-                        }
-                    );
-                    continue;
-                }
-
-                byte[] backupRawBytes = rawBytes;
-                string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-                if (
-                    !File.Exists(backupFile)
-                    && (!string.IsNullOrEmpty(existingBlock) || hadLegacySkinAnim)
-                )
-                {
-                    backupRawBytes = CompressZstdRaw(Encoding.UTF8.GetBytes(cleanJs));
-                }
-
-                string patchedJs = shaderBlock + cleanJs;
                 try
                 {
-                    WritePatchedZstdBundle(
-                        cacheDataDir,
-                        originalsCacheDataDir,
-                        filePath,
-                        fileName,
-                        backupRawBytes,
-                        rawBytes.Length,
-                        patchedJs,
-                        saveBackup: !cleanJs.Contains("__tsAnimPaint", StringComparison.Ordinal)
-                            && !cleanJs.Contains(ShotLightCoreMarker, StringComparison.Ordinal),
-                        patchName: "ProTankiPack",
-                        cleanOriginalJsForFingerprint: cleanJs
-                    );
+                    EnsureCacheUnlocked(cacheDataDir);
                 }
                 catch (IOException ex)
                 {
-                    diagnostics.Add(
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = fileName,
-                            BundleKind = "Core",
-                            Feature = "ProTankiPack",
-                            Status = "Failed",
-                            BuildFingerprint = fingerprint,
-                            Reason = ex.Message,
-                        }
-                    );
-                    RecordAndSavePatchReport(cacheDataDir, diagnostics, replaceAll: true);
                     return (false, ex.Message);
                 }
 
-                anyModified = true;
-                diagnostics.Add(
-                    new BundlePatchDiagnostic
-                    {
-                        FileName = fileName,
-                        BundleKind = "Core",
-                        Feature = "ProTankiPack",
-                        Status = "Patched",
-                        BuildFingerprint = fingerprint,
-                    }
-                );
-                Log.Information("Applied ProTanki Pack to cached bundle {File}.", fileName);
-            }
-
-            if (anyModified)
-            {
-                ClearCodeCacheJs(rootDir);
-            }
-
-            if (!foundCoreBundle)
-            {
-                diagnostics.Add(
-                    new BundlePatchDiagnostic
-                    {
-                        FileName = "(none)",
-                        BundleKind = "Core",
-                        Feature = "ProTankiPack",
-                        Status = "Failed",
-                        Reason =
-                            "Core 3D engine bundle (TankPaintMaterial) not found in Cache_Data.",
-                        MissingSignatures = ["TankPaintMaterial"],
-                    }
-                );
-                RecordAndSavePatchReport(cacheDataDir, diagnostics, replaceAll: true);
-                return (
-                    false,
-                    "Core 3D engine bundle not found in cache yet. Please launch ProTanki once to cache the game files."
-                );
-            }
-
-            ApplyGarageFeatureHooks(cacheRootPath, diagnostics);
-            ApplyBattleFeatureHooks(cacheRootPath, diagnostics);
-            if (ChatService.IsAdminDevice)
-            {
-                ApplyChatTranslatorHooks(cacheRootPath, diagnostics);
-            }
-            else
-            {
-                RestoreChatTranslatorHooks(cacheRootPath);
-            }
-            SyncRepairCooldown(cacheRootPath, enabled: true, diagnostics);
-            RecordAndSavePatchReport(cacheDataDir, diagnostics, replaceAll: true);
-
-            return (true, null);
-        }
-
-        public (bool Success, string? ErrorMessage) RestoreDefaultShaders(string cacheRootPath)
-        {
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
-            {
-                return (true, null);
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                return (true, null);
-            }
-
-            try
-            {
-                EnsureCacheUnlocked(cacheDataDir);
-            }
-            catch (IOException ex)
-            {
-                return (false, ex.Message);
-            }
-
-            string originalsCacheDataDir = GetOriginalsCacheDataDir();
-
-            bool anyModified = false;
-
-            foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
-            {
-                string fileName = Path.GetFileName(filePath);
-                if (!TryReadZstdBundle(filePath, out byte[] rawBytes, out string jsText))
+                string? shaderBlock = LoadShaderScriptPayload(toggleHotkey);
+                if (string.IsNullOrEmpty(shaderBlock))
                 {
-                    continue;
+                    return (
+                        false,
+                        "ProTanki Pack script asset (Scripts/protanki_pack.js) not found."
+                    );
                 }
 
-                if (!jsText.Contains(ShadersStartMarker, StringComparison.Ordinal))
+                string originalsCacheDataDir = GetOriginalsCacheDataDir();
+
+                bool foundCoreBundle = false;
+                bool anyModified = false;
+                List<BundlePatchDiagnostic> diagnostics = [];
+
+                List<string> corePaths = GetIndexedBundlePaths(cacheDataDir, e => e.IsCore);
+                int coreTotal = corePaths.Count;
+                int coreIndex = 0;
+                foreach (string filePath in corePaths)
                 {
-                    continue;
-                }
-
-                string strippedJs = StripShadersBlock(jsText, out _);
-                bool hasAnimPaint = strippedJs.Contains("__tsAnimPaint", StringComparison.Ordinal);
-                bool hasSkinAnim = strippedJs.Contains(
-                    SkinAnimStartMarker,
-                    StringComparison.Ordinal
-                );
-                bool hasShotLight = strippedJs.Contains(
-                    ShotLightCoreMarker,
-                    StringComparison.Ordinal
-                );
-
-                string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-                bool restoredFromBackup = false;
-
-                if (!hasAnimPaint && !hasSkinAnim && !hasShotLight && File.Exists(backupFile))
-                {
-                    try
+                    coreIndex++;
+                    string fileName = Path.GetFileName(filePath);
+                    if (!TryReadZstdBundle(filePath, out byte[] rawBytes, out string jsText))
                     {
-                        restoredFromBackup = TryRestoreVerifiedBackupAtomic(
-                            cacheDataDir,
-                            originalsCacheDataDir,
-                            filePath,
-                            fileName,
-                            rawBytes.Length,
-                            backupFile,
-                            out _,
-                            backupJs =>
-                                backupJs.Contains("TankPaintMaterial", StringComparison.Ordinal)
-                                && !backupJs.Contains(ShadersStartMarker, StringComparison.Ordinal)
+                        continue;
+                    }
+
+                    if (!jsText.Contains("TankPaintMaterial", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    foundCoreBundle = true;
+                    string cleanJs = StripShadersBlock(jsText, out string? existingBlock);
+                    bool hadLegacySkinAnim = cleanJs.Contains(
+                        SkinAnimStartMarker,
+                        StringComparison.Ordinal
+                    );
+                    if (hadLegacySkinAnim)
+                    {
+                        cleanJs = StripSkinAnimBlock(cleanJs, out _);
+                    }
+                    string fingerprint = ComputeBuildFingerprint(cleanJs);
+
+                    if (
+                        !hadLegacySkinAnim
+                        && string.Equals(existingBlock, shaderBlock, StringComparison.Ordinal)
+                    )
+                    {
+                        diagnostics.Add(
+                            new BundlePatchDiagnostic
+                            {
+                                FileName = fileName,
+                                BundleKind = "Core",
+                                Feature = "ProTankiPack",
+                                Status = "AlreadyPatched",
+                                BuildFingerprint = fingerprint,
+                                MatchedHooks = ["TankPaintMaterial"],
+                            }
                         );
+                        continue;
                     }
-                    catch (IOException ex)
-                    {
-                        return (false, ex.Message);
-                    }
-                    catch { }
-                }
 
-                if (!restoredFromBackup)
-                {
+                    onStatus?.Invoke($"Patching ProTanki Pack ({coreIndex}/{coreTotal}) — keep ProTanki closed...");
+                    byte[] backupRawBytes = rawBytes;
+                    string backupFile = Path.Combine(originalsCacheDataDir, fileName);
+                    if (
+                        !File.Exists(backupFile)
+                        && (!string.IsNullOrEmpty(existingBlock) || hadLegacySkinAnim)
+                    )
+                    {
+                        backupRawBytes = CompressZstdRaw(Encoding.UTF8.GetBytes(cleanJs));
+                    }
+
+                    string patchedJs = shaderBlock + cleanJs;
                     try
                     {
                         WritePatchedZstdBundle(
@@ -2457,33 +2663,223 @@ namespace TextureSwapper.Services
                             originalsCacheDataDir,
                             filePath,
                             fileName,
-                            rawBytes,
+                            backupRawBytes,
                             rawBytes.Length,
-                            strippedJs,
-                            saveBackup: false
+                            patchedJs,
+                            saveBackup: !HasOtherCustomPatches(
+                                cleanJs,
+                                BundlePatchFlags.Shaders | BundlePatchFlags.SkinAnimations
+                            ),
+                            patchName: "ProTankiPack",
+                            cleanOriginalJsForFingerprint: cleanJs
                         );
                     }
-                    catch (IOException ex)
+                    catch (Exception ex) when (
+                        ex is IOException or InvalidOperationException or InvalidDataException
+                    )
                     {
+                        if (anyModified)
+                        {
+                            ClearCodeCacheJs(rootDir);
+                            InvalidateCache();
+                        }
+                        diagnostics.Add(
+                            new BundlePatchDiagnostic
+                            {
+                                FileName = fileName,
+                                BundleKind = "Core",
+                                Feature = "ProTankiPack",
+                                Status = "Failed",
+                                BuildFingerprint = fingerprint,
+                                Reason = ex.Message,
+                            }
+                        );
+                        RecordAndSavePatchReport(cacheDataDir, diagnostics, replaceAll: true);
                         return (false, ex.Message);
                     }
+
+                    anyModified = true;
+                    diagnostics.Add(
+                        new BundlePatchDiagnostic
+                        {
+                            FileName = fileName,
+                            BundleKind = "Core",
+                            Feature = "ProTankiPack",
+                            Status = "Patched",
+                            BuildFingerprint = fingerprint,
+                            MatchedHooks = ["TankPaintMaterial"],
+                        }
+                    );
+                    Log.Information("Applied ProTanki Pack to cached bundle {File}.", fileName);
                 }
 
-                anyModified = true;
-                Log.Information("Removed ProTanki Pack from cached bundle {File}.", fileName);
-            }
+                if (anyModified)
+                {
+                    ClearCodeCacheJs(rootDir);
+                    InvalidateCache();
+                }
 
-            if (anyModified)
+                if (!foundCoreBundle)
+                {
+                    diagnostics.Add(
+                        new BundlePatchDiagnostic
+                        {
+                            FileName = "(none)",
+                            BundleKind = "Core",
+                            Feature = "ProTankiPack",
+                            Status = "Failed",
+                            Reason =
+                                "Core 3D engine bundle (TankPaintMaterial) not found in Cache_Data.",
+                            MissingSignatures = ["TankPaintMaterial"],
+                        }
+                    );
+                    RecordAndSavePatchReport(cacheDataDir, diagnostics, replaceAll: true);
+                    return (
+                        false,
+                        "Core 3D engine bundle not found in cache yet. Please launch ProTanki once to cache the game files."
+                    );
+                }
+
+                onStatus?.Invoke("Patching garage hooks (keep ProTanki closed)...");
+                ApplyGarageFeatureHooks(cacheRootPath, diagnostics);
+                onStatus?.Invoke("Patching battle hooks (keep ProTanki closed)...");
+                ApplyBattleFeatureHooks(cacheRootPath, diagnostics);
+                onStatus?.Invoke("Patching Chat Translator (keep ProTanki closed)...");
+                ApplyChatTranslatorHooks(cacheRootPath, diagnostics, onStatus);
+                onStatus?.Invoke("Syncing Animated Paints (keep ProTanki closed)...");
+                EnsureAnimatedPaintEnginePatched(cacheRootPath);
+                if (ChatService.IsAdminDevice)
+                {
+                    onStatus?.Invoke("Patching Live Swapper (keep ProTanki closed)...");
+                    ApplyLiveSwapHooks(cacheRootPath, diagnostics);
+                }
+                else
+                {
+                    RestoreLiveSwapHooks(cacheRootPath);
+                }
+                RecordAndSavePatchReport(cacheDataDir, diagnostics, replaceAll: true);
+
+                return (true, null);
+            }
+        }
+
+        public (bool Success, string? ErrorMessage) RestoreDefaultShaders(string cacheRootPath)
+        {
+            lock (_cacheWriteLock)
             {
-                ClearCodeCacheJs(rootDir);
+                if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
+                {
+                    return (true, null);
+                }
+
+                string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+                if (!Directory.Exists(cacheDataDir))
+                {
+                    return (true, null);
+                }
+
+                try
+                {
+                    EnsureCacheUnlocked(cacheDataDir);
+                }
+                catch (IOException ex)
+                {
+                    return (false, ex.Message);
+                }
+
+                string originalsCacheDataDir = GetOriginalsCacheDataDir();
+
+                bool anyModified = false;
+
+                foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
+                {
+                    string fileName = Path.GetFileName(filePath);
+                    if (!TryReadZstdBundle(filePath, out byte[] rawBytes, out string jsText))
+                    {
+                        continue;
+                    }
+
+                    if (!jsText.Contains(ShadersStartMarker, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    string strippedJs = StripShadersBlock(jsText, out _);
+                    bool hasOtherPatches = HasOtherCustomPatches(
+                        strippedJs,
+                        BundlePatchFlags.Shaders
+                    );
+                    string strippedFingerprint = ComputeBuildFingerprint(strippedJs);
+
+                    string backupFile = Path.Combine(originalsCacheDataDir, fileName);
+                    bool restoredFromBackup = false;
+
+                    if (!hasOtherPatches && File.Exists(backupFile))
+                    {
+                        try
+                        {
+                            restoredFromBackup = TryRestoreVerifiedBackupAtomic(
+                                cacheDataDir,
+                                originalsCacheDataDir,
+                                filePath,
+                                fileName,
+                                rawBytes.Length,
+                                backupFile,
+                                out _,
+                                backupJs =>
+                                    backupJs.Contains("TankPaintMaterial", StringComparison.Ordinal)
+                                    && !backupJs.Contains(
+                                        ShadersStartMarker,
+                                        StringComparison.Ordinal
+                                    ),
+                                expectedBuildFingerprint: strippedFingerprint
+                            );
+                        }
+                        catch (IOException ex)
+                        {
+                            return (false, ex.Message);
+                        }
+                        catch { }
+                    }
+
+                    if (!restoredFromBackup)
+                    {
+                        try
+                        {
+                            WritePatchedZstdBundle(
+                                cacheDataDir,
+                                originalsCacheDataDir,
+                                filePath,
+                                fileName,
+                                rawBytes,
+                                rawBytes.Length,
+                                strippedJs,
+                                saveBackup: false
+                            );
+                        }
+                        catch (IOException ex)
+                        {
+                            return (false, ex.Message);
+                        }
+                    }
+
+                    anyModified = true;
+                    Log.Information("Removed ProTanki Pack from cached bundle {File}.", fileName);
+                }
+
+                if (anyModified)
+                {
+                    ClearCodeCacheJs(rootDir);
+                    InvalidateCache();
+                }
+
+                RestoreGarageFeatureHooks(cacheRootPath);
+                RestoreBattleFeatureHooks(cacheRootPath);
+                RestoreChatTranslatorHooks(cacheRootPath);
+                RestoreLiveSwapHooks(cacheRootPath);
+
+                return (true, null);
             }
-
-            RestoreGarageFeatureHooks(cacheRootPath);
-            RestoreBattleFeatureHooks(cacheRootPath);
-            RestoreChatTranslatorHooks(cacheRootPath);
-            SyncRepairCooldown(cacheRootPath, enabled: false);
-
-            return (true, null);
         }
 
         private static string StripShadersBlock(string jsText, out string? extractedBlock)
@@ -2504,377 +2900,6 @@ namespace TextureSwapper.Services
                 SkinAnimEndMarker,
                 out extractedBlock
             );
-        }
-
-        private void SyncRepairCooldown(
-            string cacheRootPath,
-            bool enabled,
-            List<BundlePatchDiagnostic>? diagnostics = null
-        )
-        {
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
-            {
-                return;
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                return;
-            }
-
-            try
-            {
-                EnsureCacheUnlocked(cacheDataDir);
-            }
-            catch (IOException ex)
-            {
-                Log.Warning(ex, "Repair cooldown sync skipped due to cache lock.");
-                diagnostics?.Add(
-                    new BundlePatchDiagnostic
-                    {
-                        FileName = "(hud)",
-                        BundleKind = "HUD",
-                        Feature = "RepairCooldown",
-                        Status = "Failed",
-                        Reason = ex.Message,
-                    }
-                );
-                return;
-            }
-
-            _ = EnsureCacheDataBundlesIndexed(cacheDataDir);
-            List<string> hudPaths =
-            [
-                .. _bundleIndexCache
-                    .Where(kv => kv.Value.IsHud && File.Exists(kv.Key))
-                    .Select(kv => kv.Key),
-            ];
-            if (hudPaths.Count == 0)
-            {
-                if (enabled)
-                {
-                    diagnostics?.Add(
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = "(none)",
-                            BundleKind = "HUD",
-                            Feature = "RepairCooldown",
-                            Status = "Skipped",
-                            Reason = "HUD inventory bundle not found in cache.",
-                            MissingSignatures = ["app-inventory-panel", "cooldownStartTime"],
-                        }
-                    );
-                }
-                return;
-            }
-
-            string originalsCacheDataDir = GetOriginalsCacheDataDir();
-            bool anyModified = false;
-
-            foreach (string hudPath in hudPaths)
-            {
-                if (!TryReadZstdBundle(hudPath, out byte[] rawBytes, out string jsText))
-                {
-                    continue;
-                }
-
-                string fileName = Path.GetFileName(hudPath);
-                string fingerprint = ComputeBuildFingerprint(jsText);
-                bool hasCurrentPatch = jsText.Contains(
-                    RepairCooldownMarker,
-                    StringComparison.Ordinal
-                );
-                bool hasLegacyPatch =
-                    jsText.Contains(LegacyRepairCooldownMarkerV2, StringComparison.Ordinal)
-                    || jsText.Contains(LegacyRepairCooldownMarkerV1, StringComparison.Ordinal);
-                if (enabled && hasCurrentPatch)
-                {
-                    diagnostics?.Add(
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = fileName,
-                            BundleKind = "HUD",
-                            Feature = "RepairCooldown",
-                            Status = "AlreadyPatched",
-                            BuildFingerprint = fingerprint,
-                        }
-                    );
-                    continue;
-                }
-                if (!enabled && !hasCurrentPatch && !hasLegacyPatch)
-                {
-                    continue;
-                }
-
-                bool migrated = false;
-                string sourceJs = hasLegacyPatch
-                    ? RestoreLegacyRepairCooldownPatch(jsText, out migrated)
-                    : jsText;
-                if (hasLegacyPatch && !migrated)
-                {
-                    Log.Warning(
-                        "Could not migrate legacy repair cooldown patch in HTML5 HUD bundle {File}",
-                        fileName
-                    );
-                    diagnostics?.Add(
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = fileName,
-                            BundleKind = "HUD",
-                            Feature = "RepairCooldown",
-                            Status = "Skipped",
-                            BuildFingerprint = fingerprint,
-                            Reason = "Legacy repair cooldown patch migration failed.",
-                        }
-                    );
-                    continue;
-                }
-
-                List<string> missingSigs = [];
-                bool applied = false;
-                string patchedJs =
-                    enabled ? ApplyRepairCooldownPatch(sourceJs, out applied, missingSigs)
-                    : hasCurrentPatch ? RemoveRepairCooldownPatch(sourceJs, out applied)
-                    : sourceJs;
-                if (!enabled && hasLegacyPatch)
-                {
-                    applied = true;
-                }
-                if (!applied)
-                {
-                    Log.Warning(
-                        "Could not safely {Action} repair cooldown patch in HTML5 HUD bundle {File}",
-                        enabled ? "apply" : "remove",
-                        fileName
-                    );
-                    diagnostics?.Add(
-                        new BundlePatchDiagnostic
-                        {
-                            FileName = fileName,
-                            BundleKind = "HUD",
-                            Feature = "RepairCooldown",
-                            Status = "Skipped",
-                            BuildFingerprint = fingerprint,
-                            Reason = "Repair cooldown signatures did not match.",
-                            MissingSignatures = missingSigs,
-                        }
-                    );
-                    continue;
-                }
-                if (string.Equals(jsText, patchedJs, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                WritePatchedZstdBundle(
-                    cacheDataDir,
-                    originalsCacheDataDir,
-                    hudPath,
-                    fileName,
-                    rawBytes,
-                    rawBytes.Length,
-                    patchedJs,
-                    saveBackup: enabled && !hasLegacyPatch,
-                    patchName: "RepairCooldown",
-                    cleanOriginalJsForFingerprint: sourceJs
-                );
-                anyModified = true;
-                diagnostics?.Add(
-                    new BundlePatchDiagnostic
-                    {
-                        FileName = fileName,
-                        BundleKind = "HUD",
-                        Feature = "RepairCooldown",
-                        Status = "Patched",
-                        BuildFingerprint = fingerprint,
-                    }
-                );
-                Log.Information(
-                    "{Action} repair cooldown persistence in HTML5 HUD bundle {File}.",
-                    enabled ? "Applied" : "Removed",
-                    fileName
-                );
-            }
-
-            if (anyModified)
-            {
-                ClearCodeCacheJs(rootDir);
-                InvalidateCache();
-            }
-        }
-
-        private static readonly Regex RepairLockedGuardRegex = new(
-            @"if\((?<mf>[A-Za-z0-9_$]+)\((?<slot>[A-Za-z0-9_$]+)\)\)return (?<assign>[A-Za-z0-9_$]+)\((?<merge>[A-Za-z0-9_$]+)\(\k<merge>\(\{\},\k<slot>\),(?<lI>[A-Za-z0-9_$]+)\)",
-            RegexOptions.Compiled
-        );
-
-        private static readonly Regex RepairFullHealthStateRegex = new(
-            @"return (?<full>[A-Za-z0-9_$]+)\?(?<merge>[A-Za-z0-9_$]+)\(\k<merge>\(\{\},(?<slot>[A-Za-z0-9_$]+)\),(?<lI>[A-Za-z0-9_$]+)\):(?<mf>[A-Za-z0-9_$]+)\(\k<slot>\)\|\|\(\k<slot>\['item'\]\?\.\['cooldownStartTime'\]\?\?-0x1\)>=0x0\?\k<slot>:\k<merge>\(\k<merge>\(\{\},\k<slot>\),(?<qd>[A-Za-z0-9_$]+)\);",
-            RegexOptions.Compiled
-        );
-
-        private static readonly Regex PatchedRepairLockedGuardRegex = new(
-            @"if\((?<mf>[A-Za-z0-9_$]+)\((?<slot>[A-Za-z0-9_$]+)\)&&!\(\k<slot>\['item'\]\['id'\]===0x1&&\(\k<slot>\['lockBits'\]&0x2\)!==0&&\(\k<slot>\['lockBits'\]&0x1\)===0(?:&&\(\k<slot>\['item'\]\['cooldownStartTime'\]\?\?-0x1\)>=0x0)?\)\)return (?<assign>[A-Za-z0-9_$]+)\((?<merge>[A-Za-z0-9_$]+)\(\k<merge>\(\{\},\k<slot>\),(?<lI>[A-Za-z0-9_$]+)\)",
-            RegexOptions.Compiled
-        );
-
-        private static readonly Regex PatchedRepairFullHealthStateRegex = new(
-            @"return (?<full>[A-Za-z0-9_$]+)\?\((?<slot>[A-Za-z0-9_$]+)\['item'\]\?\.\['cooldownStartTime'\]\?\?-0x1\)>=0x0&&\k<slot>\['item'\]\['cooldownTime'\]>0x0&&\(performance\['now'\]\(\)-\k<slot>\['item'\]\['cooldownStartTime'\]\)<\k<slot>\['item'\]\['cooldownTime'\]\?(?<merge>[A-Za-z0-9_$]+)\(\k<merge>\(\{\},\k<slot>\),\{'cooldownVisible':!!\[\],'cooldownStatus':Math\['max'\]\(0x0,Math\['min'\]\(0x1,\(performance\['now'\]\(\)-\k<slot>\['item'\]\['cooldownStartTime'\]\)/\k<slot>\['item'\]\['cooldownTime'\]\)\)\}\):\k<merge>\(\k<merge>\(\{\},\k<slot>\),(?<lI>[A-Za-z0-9_$]+)\):(?<mf>[A-Za-z0-9_$]+)\(\k<slot>\)\|\|\(\k<slot>\['item'\]\?\.\['cooldownStartTime'\]\?\?-0x1\)>=0x0\?\k<slot>:\k<merge>\(\k<merge>\(\{\},\k<slot>\),(?<qd>[A-Za-z0-9_$]+)\);",
-            RegexOptions.Compiled
-        );
-
-        private static readonly Regex LegacyRepairFullHealthStateRegex = new(
-            @"return (?<full>[A-Za-z0-9_$]+)\?(?<merge>[A-Za-z0-9_$]+)\(\k<merge>\(\{\},(?<slot>[A-Za-z0-9_$]+)\),.*?\):(?<mf>[A-Za-z0-9_$]+)\(\k<slot>\)\|\|\(\k<slot>\['item'\]\?\.\['cooldownStartTime'\]\?\?-0x1\)>=0x0\?\k<slot>:\k<merge>\(\k<merge>\(\{\},\k<slot>\),(?<qd>[A-Za-z0-9_$]+)\);",
-            RegexOptions.Compiled
-        );
-
-        private static readonly Regex LegacyRepairFullHealthStateV2Regex = new(
-            @"return (?<full>[A-Za-z0-9_$]+)\?(?<slot>[A-Za-z0-9_$]+)\['item'\]\['cooldownStartTime'\]>=0&&\k<slot>\['item'\]\['cooldownTime'\]>0&&[^?]+\?(?<merge>[A-Za-z0-9_$]+)\(\k<merge>\(\{\},[A-Za-z0-9_$]+\(\k<slot>,[^)]+\)\),\{'lockBits':\k<slot>\['lockBits'\]\|0x2\}\):\k<merge>\(\k<merge>\(\{\},\k<slot>\),(?<lI>[A-Za-z0-9_$]+)\):(?<mf>[A-Za-z0-9_$]+)\(\k<slot>\)\|\|\(\k<slot>\['item'\]\?\.\['cooldownStartTime'\]\?\?-0x1\)>=0x0\?\k<slot>:\k<merge>\(\k<merge>\(\{\},\k<slot>\),(?<qd>[A-Za-z0-9_$]+)\);",
-            RegexOptions.Compiled
-        );
-
-        private static string RestoreLegacyRepairCooldownPatch(string jsText, out bool restored)
-        {
-            restored = false;
-            string? marker =
-                jsText.StartsWith(LegacyRepairCooldownMarkerV2, StringComparison.Ordinal)
-                    ? LegacyRepairCooldownMarkerV2
-                : jsText.StartsWith(LegacyRepairCooldownMarkerV1, StringComparison.Ordinal)
-                    ? LegacyRepairCooldownMarkerV1
-                : null;
-            if (marker == null)
-            {
-                return jsText;
-            }
-
-            string body = jsText[marker.Length..];
-            Match guardMatch = PatchedRepairLockedGuardRegex.Match(body);
-            if (!guardMatch.Success || PatchedRepairLockedGuardRegex.Matches(body).Count != 1)
-            {
-                return jsText;
-            }
-
-            body = PatchedRepairLockedGuardRegex.Replace(
-                body,
-                m =>
-                    $"if({m.Groups["mf"].Value}({m.Groups["slot"].Value}))return {m.Groups["assign"].Value}({m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["lI"].Value})",
-                1
-            );
-
-            if (LegacyRepairFullHealthStateV2Regex.Matches(body).Count == 1)
-            {
-                body = LegacyRepairFullHealthStateV2Regex.Replace(
-                    body,
-                    m =>
-                        $"return {m.Groups["full"].Value}?{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["lI"].Value}):{m.Groups["mf"].Value}({m.Groups["slot"].Value})||({m.Groups["slot"].Value}['item']?.['cooldownStartTime']??-0x1)>=0x0?{m.Groups["slot"].Value}:{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["qd"].Value});",
-                    1
-                );
-                restored = true;
-                return body;
-            }
-
-            if (LegacyRepairFullHealthStateRegex.Matches(body).Count == 1)
-            {
-                const string lIPlaceholder = "lI";
-                body = LegacyRepairFullHealthStateRegex.Replace(
-                    body,
-                    m =>
-                        $"return {m.Groups["full"].Value}?{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{guardMatch.Groups["lI"].Value ?? lIPlaceholder}):{m.Groups["mf"].Value}({m.Groups["slot"].Value})||({m.Groups["slot"].Value}['item']?.['cooldownStartTime']??-0x1)>=0x0?{m.Groups["slot"].Value}:{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["qd"].Value});",
-                    1
-                );
-                restored = true;
-                return body;
-            }
-
-            return jsText;
-        }
-
-        private static string ApplyRepairCooldownPatch(
-            string jsText,
-            out bool applied,
-            List<string>? missingSignatures = null
-        )
-        {
-            applied = false;
-            if (jsText.Contains(RepairCooldownMarker, StringComparison.Ordinal))
-            {
-                return jsText;
-            }
-
-            if (!jsText.Contains("app-inventory-panel", StringComparison.Ordinal))
-            {
-                missingSignatures?.Add("app-inventory-panel");
-                return jsText;
-            }
-
-            MatchCollection guardMatches = RepairLockedGuardRegex.Matches(jsText);
-            MatchCollection stateMatches = RepairFullHealthStateRegex.Matches(jsText);
-            if (guardMatches.Count != 1 || stateMatches.Count != 1)
-            {
-                if (guardMatches.Count != 1)
-                {
-                    missingSignatures?.Add($"RepairLockedGuard(matches={guardMatches.Count})");
-                }
-                if (stateMatches.Count != 1)
-                {
-                    missingSignatures?.Add($"RepairFullHealthState(matches={stateMatches.Count})");
-                }
-                return jsText;
-            }
-
-            string patched = RepairLockedGuardRegex.Replace(
-                jsText,
-                m =>
-                    $"if({m.Groups["mf"].Value}({m.Groups["slot"].Value})&&!({m.Groups["slot"].Value}['item']['id']===0x1&&({m.Groups["slot"].Value}['lockBits']&0x2)!==0&&({m.Groups["slot"].Value}['lockBits']&0x1)===0&&({m.Groups["slot"].Value}['item']['cooldownStartTime']??-0x1)>=0x0))return {m.Groups["assign"].Value}({m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["lI"].Value})",
-                1
-            );
-            patched = RepairFullHealthStateRegex.Replace(
-                patched,
-                m =>
-                    $"return {m.Groups["full"].Value}?({m.Groups["slot"].Value}['item']?.['cooldownStartTime']??-0x1)>=0x0&&{m.Groups["slot"].Value}['item']['cooldownTime']>0x0&&(performance['now']()-{m.Groups["slot"].Value}['item']['cooldownStartTime'])<{m.Groups["slot"].Value}['item']['cooldownTime']?{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{{'cooldownVisible':!![],'cooldownStatus':Math['max'](0x0,Math['min'](0x1,(performance['now']()-{m.Groups["slot"].Value}['item']['cooldownStartTime'])/{m.Groups["slot"].Value}['item']['cooldownTime']))}}):{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["lI"].Value}):{m.Groups["mf"].Value}({m.Groups["slot"].Value})||({m.Groups["slot"].Value}['item']?.['cooldownStartTime']??-0x1)>=0x0?{m.Groups["slot"].Value}:{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["qd"].Value});",
-                1
-            );
-            patched = patched.Insert(0, RepairCooldownMarker);
-            applied = true;
-            return patched;
-        }
-
-        private static string RemoveRepairCooldownPatch(string jsText, out bool removed)
-        {
-            removed = false;
-            if (!jsText.Contains(RepairCooldownMarker, StringComparison.Ordinal))
-            {
-                return jsText;
-            }
-
-            string body = jsText.Replace(
-                RepairCooldownMarker,
-                string.Empty,
-                StringComparison.Ordinal
-            );
-            if (
-                PatchedRepairLockedGuardRegex.Matches(body).Count != 1
-                || PatchedRepairFullHealthStateRegex.Matches(body).Count != 1
-            )
-            {
-                return jsText;
-            }
-
-            string restored = PatchedRepairLockedGuardRegex.Replace(
-                body,
-                m =>
-                    $"if({m.Groups["mf"].Value}({m.Groups["slot"].Value}))return {m.Groups["assign"].Value}({m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["lI"].Value})",
-                1
-            );
-            restored = PatchedRepairFullHealthStateRegex.Replace(
-                restored,
-                m =>
-                    $"return {m.Groups["full"].Value}?{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["lI"].Value}):{m.Groups["mf"].Value}({m.Groups["slot"].Value})||({m.Groups["slot"].Value}['item']?.['cooldownStartTime']??-0x1)>=0x0?{m.Groups["slot"].Value}:{m.Groups["merge"].Value}({m.Groups["merge"].Value}({{}},{m.Groups["slot"].Value}),{m.Groups["qd"].Value});",
-                1
-            );
-            removed = true;
-            return restored;
         }
 
         private static string StripMarkerBlock(
@@ -2916,187 +2941,71 @@ namespace TextureSwapper.Services
             string toggleHotkey = "F9"
         )
         {
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
+            lock (_cacheWriteLock)
             {
-                return (false, "HTML5 cache root directory not found.");
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                return (false, "HTML5 Cache_Data directory not found.");
-            }
-
-            try
-            {
-                EnsureCacheUnlocked(cacheDataDir);
-            }
-            catch (IOException ex)
-            {
-                return (false, ex.Message);
-            }
-
-            string? animBlock = LoadSkinAnimScriptPayload(toggleHotkey, out _);
-            if (string.IsNullOrEmpty(animBlock))
-            {
-                return (
-                    false,
-                    "Skin animations script asset (Scripts/protanki_skin_animations.js) not found."
-                );
-            }
-
-            string originalsCacheDataDir = GetOriginalsCacheDataDir();
-
-            bool foundCoreBundle = false;
-            bool anyModified = false;
-
-            foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
-            {
-                string fileName = Path.GetFileName(filePath);
-                if (!TryReadZstdBundle(filePath, out byte[] rawBytes, out string jsText))
+                if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
                 {
-                    continue;
+                    return (false, "HTML5 cache root directory not found.");
                 }
 
-                if (!jsText.Contains("TankPaintMaterial", StringComparison.Ordinal))
+                string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+                if (!Directory.Exists(cacheDataDir))
                 {
-                    continue;
+                    return (false, "HTML5 Cache_Data directory not found.");
                 }
 
-                foundCoreBundle = true;
-                string cleanJs = StripSkinAnimBlock(jsText, out string? existingBlock);
-                if (string.Equals(existingBlock, animBlock, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                byte[] backupRawBytes = rawBytes;
-                string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-                if (!File.Exists(backupFile) && !string.IsNullOrEmpty(existingBlock))
-                {
-                    backupRawBytes = CompressZstdRaw(Encoding.UTF8.GetBytes(cleanJs));
-                }
-
-                string patchedJs = animBlock + cleanJs;
                 try
                 {
-                    WritePatchedZstdBundle(
-                        cacheDataDir,
-                        originalsCacheDataDir,
-                        filePath,
-                        fileName,
-                        backupRawBytes,
-                        rawBytes.Length,
-                        patchedJs,
-                        saveBackup: !cleanJs.Contains("__tsAnimPaint", StringComparison.Ordinal)
-                            && !cleanJs.Contains(ShotLightCoreMarker, StringComparison.Ordinal)
-                            && !cleanJs.Contains(ShadersStartMarker, StringComparison.Ordinal),
-                        patchName: "SkinAnimations",
-                        cleanOriginalJsForFingerprint: cleanJs
-                    );
+                    EnsureCacheUnlocked(cacheDataDir);
                 }
                 catch (IOException ex)
                 {
                     return (false, ex.Message);
                 }
-                anyModified = true;
-                Log.Information("Applied ProTanki Pack to cached bundle {File}.", fileName);
-            }
 
-            if (anyModified)
-            {
-                ClearCodeCacheJs(rootDir);
-            }
-
-            if (!foundCoreBundle)
-            {
-                return (
-                    false,
-                    "Core 3D engine bundle not found in cache yet. Please launch ProTanki once to cache the game files."
-                );
-            }
-
-            return (true, null);
-        }
-
-        public (bool Success, string? ErrorMessage) RestoreDefaultSkinAnimations(
-            string cacheRootPath
-        )
-        {
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
-            {
-                return (true, null);
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                return (true, null);
-            }
-
-            try
-            {
-                EnsureCacheUnlocked(cacheDataDir);
-            }
-            catch (IOException ex)
-            {
-                return (false, ex.Message);
-            }
-
-            string originalsCacheDataDir = GetOriginalsCacheDataDir();
-
-            bool anyModified = false;
-
-            foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
-            {
-                string fileName = Path.GetFileName(filePath);
-                if (!TryReadZstdBundle(filePath, out byte[] rawBytes, out string jsText))
+                string? animBlock = LoadSkinAnimScriptPayload(toggleHotkey, out _);
+                if (string.IsNullOrEmpty(animBlock))
                 {
-                    continue;
+                    return (
+                        false,
+                        "Skin animations script asset (Scripts/protanki_skin_animations.js) not found."
+                    );
                 }
 
-                if (!jsText.Contains(SkinAnimStartMarker, StringComparison.Ordinal))
+                string originalsCacheDataDir = GetOriginalsCacheDataDir();
+
+                bool foundCoreBundle = false;
+                bool anyModified = false;
+
+                List<string> corePaths = GetIndexedBundlePaths(cacheDataDir, e => e.IsCore);
+                foreach (string filePath in corePaths)
                 {
-                    continue;
-                }
-
-                string strippedJs = StripSkinAnimBlock(jsText, out _);
-                bool hasAnimPaint = strippedJs.Contains("__tsAnimPaint", StringComparison.Ordinal);
-                bool hasShaders = strippedJs.Contains(ShadersStartMarker, StringComparison.Ordinal);
-                bool hasShotLight = strippedJs.Contains(
-                    ShotLightCoreMarker,
-                    StringComparison.Ordinal
-                );
-
-                string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-                bool restoredFromBackup = false;
-
-                if (!hasAnimPaint && !hasShaders && !hasShotLight && File.Exists(backupFile))
-                {
-                    try
+                    string fileName = Path.GetFileName(filePath);
+                    if (!TryReadZstdBundle(filePath, out byte[] rawBytes, out string jsText))
                     {
-                        restoredFromBackup = TryRestoreVerifiedBackupAtomic(
-                            cacheDataDir,
-                            originalsCacheDataDir,
-                            filePath,
-                            fileName,
-                            rawBytes.Length,
-                            backupFile,
-                            out _,
-                            backupJs =>
-                                backupJs.Contains("TankPaintMaterial", StringComparison.Ordinal)
-                                && !backupJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
-                        );
+                        continue;
                     }
-                    catch (IOException ex)
-                    {
-                        return (false, ex.Message);
-                    }
-                    catch { }
-                }
 
-                if (!restoredFromBackup)
-                {
+                    if (!jsText.Contains("TankPaintMaterial", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    foundCoreBundle = true;
+                    string cleanJs = StripSkinAnimBlock(jsText, out string? existingBlock);
+                    if (string.Equals(existingBlock, animBlock, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    byte[] backupRawBytes = rawBytes;
+                    string backupFile = Path.Combine(originalsCacheDataDir, fileName);
+                    if (!File.Exists(backupFile) && !string.IsNullOrEmpty(existingBlock))
+                    {
+                        backupRawBytes = CompressZstdRaw(Encoding.UTF8.GetBytes(cleanJs));
+                    }
+
+                    string patchedJs = animBlock + cleanJs;
                     try
                     {
                         WritePatchedZstdBundle(
@@ -3104,31 +3013,160 @@ namespace TextureSwapper.Services
                             originalsCacheDataDir,
                             filePath,
                             fileName,
-                            rawBytes,
+                            backupRawBytes,
                             rawBytes.Length,
-                            strippedJs,
-                            saveBackup: false
+                            patchedJs,
+                            saveBackup: !HasOtherCustomPatches(
+                                cleanJs,
+                                BundlePatchFlags.SkinAnimations
+                            ),
+                            patchName: "SkinAnimations",
+                            cleanOriginalJsForFingerprint: cleanJs
                         );
                     }
                     catch (IOException ex)
                     {
                         return (false, ex.Message);
                     }
+                    anyModified = true;
+                    Log.Information("Applied Skin Animations to cached bundle {File}.", fileName);
                 }
 
-                anyModified = true;
-                Log.Information(
-                    "Removed HTML5 Skin Animations from cached bundle {File}.",
-                    fileName
-                );
-            }
+                if (anyModified)
+                {
+                    ClearCodeCacheJs(rootDir);
+                    InvalidateCache();
+                }
 
-            if (anyModified)
+                if (!foundCoreBundle)
+                {
+                    return (
+                        false,
+                        "Core 3D engine bundle not found in cache yet. Please launch ProTanki once to cache the game files."
+                    );
+                }
+
+                return (true, null);
+            }
+        }
+
+        public (bool Success, string? ErrorMessage) RestoreDefaultSkinAnimations(
+            string cacheRootPath
+        )
+        {
+            lock (_cacheWriteLock)
             {
-                ClearCodeCacheJs(rootDir);
-            }
+                if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
+                {
+                    return (true, null);
+                }
 
-            return (true, null);
+                string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+                if (!Directory.Exists(cacheDataDir))
+                {
+                    return (true, null);
+                }
+
+                try
+                {
+                    EnsureCacheUnlocked(cacheDataDir);
+                }
+                catch (IOException ex)
+                {
+                    return (false, ex.Message);
+                }
+
+                string originalsCacheDataDir = GetOriginalsCacheDataDir();
+
+                bool anyModified = false;
+
+                foreach (string filePath in Directory.EnumerateFiles(cacheDataDir, "f_*"))
+                {
+                    string fileName = Path.GetFileName(filePath);
+                    if (!TryReadZstdBundle(filePath, out byte[] rawBytes, out string jsText))
+                    {
+                        continue;
+                    }
+
+                    if (!jsText.Contains(SkinAnimStartMarker, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    string strippedJs = StripSkinAnimBlock(jsText, out _);
+                    bool hasOtherPatches = HasOtherCustomPatches(
+                        strippedJs,
+                        BundlePatchFlags.SkinAnimations
+                    );
+                    string strippedFingerprint = ComputeBuildFingerprint(strippedJs);
+
+                    string backupFile = Path.Combine(originalsCacheDataDir, fileName);
+                    bool restoredFromBackup = false;
+
+                    if (!hasOtherPatches && File.Exists(backupFile))
+                    {
+                        try
+                        {
+                            restoredFromBackup = TryRestoreVerifiedBackupAtomic(
+                                cacheDataDir,
+                                originalsCacheDataDir,
+                                filePath,
+                                fileName,
+                                rawBytes.Length,
+                                backupFile,
+                                out _,
+                                backupJs =>
+                                    backupJs.Contains("TankPaintMaterial", StringComparison.Ordinal)
+                                    && !backupJs.Contains(
+                                        SkinAnimStartMarker,
+                                        StringComparison.Ordinal
+                                    ),
+                                expectedBuildFingerprint: strippedFingerprint
+                            );
+                        }
+                        catch (IOException ex)
+                        {
+                            return (false, ex.Message);
+                        }
+                        catch { }
+                    }
+
+                    if (!restoredFromBackup)
+                    {
+                        try
+                        {
+                            WritePatchedZstdBundle(
+                                cacheDataDir,
+                                originalsCacheDataDir,
+                                filePath,
+                                fileName,
+                                rawBytes,
+                                rawBytes.Length,
+                                strippedJs,
+                                saveBackup: false
+                            );
+                        }
+                        catch (IOException ex)
+                        {
+                            return (false, ex.Message);
+                        }
+                    }
+
+                    anyModified = true;
+                    Log.Information(
+                        "Removed HTML5 Skin Animations from cached bundle {File}.",
+                        fileName
+                    );
+                }
+
+                if (anyModified)
+                {
+                    ClearCodeCacheJs(rootDir);
+                    InvalidateCache();
+                }
+
+                return (true, null);
+            }
         }
 
         private static string? LoadSkinAnimScriptPayload(string toggleHotkey, out string hashMarker)
@@ -3146,10 +3184,10 @@ namespace TextureSwapper.Services
 
             string cleanKey = Core.Constants.NormalizeShaderHotkey(toggleHotkey);
             string encodedKey = JsonSerializer.Serialize(cleanKey);
-            string safeKeyToken = encodedKey.Trim('"');
 
             string script = File.ReadAllText(scriptPath, Encoding.UTF8)
-                .Replace("__TS_SKIN_ANIM_HOTKEY__", safeKeyToken, StringComparison.Ordinal);
+                .Replace("'__TS_SKIN_ANIM_HOTKEY__'", encodedKey, StringComparison.Ordinal)
+                .Replace("\"__TS_SKIN_ANIM_HOTKEY__\"", encodedKey, StringComparison.Ordinal);
 
             hashMarker =
                 $"{SkinAnimHashMarkerPrefix}{ComputeShortHash(script)}{SkinAnimHashMarkerSuffix}";
@@ -3175,14 +3213,28 @@ namespace TextureSwapper.Services
                 return false;
             }
 
-            (string? corePath, _, _) = EnsureCacheDataBundlesIndexed(cacheDataDir);
-            if (corePath == null || !TryReadZstdBundle(corePath, out _, out string coreJs))
+            foreach (string corePath in GetIndexedBundlePaths(cacheDataDir, e => e.IsCore))
             {
-                return false;
+                if (!TryReadZstdBundle(corePath, out _, out string coreJs))
+                {
+                    continue;
+                }
+
+                if (!coreJs.Contains("TankPaintMaterial", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (
+                    coreJs.Contains(ShadersStartMarker, StringComparison.Ordinal)
+                    && !coreJs.Contains(expectedShadersHash, StringComparison.Ordinal)
+                )
+                {
+                    return true;
+                }
             }
 
-            bool hasShaders = coreJs.Contains(ShadersStartMarker, StringComparison.Ordinal);
-            return hasShaders && !coreJs.Contains(expectedShadersHash, StringComparison.Ordinal);
+            return false;
         }
 
         public void SyncAppliedScripts(
@@ -3190,94 +3242,148 @@ namespace TextureSwapper.Services
             bool shadersEnabled,
             string shaderHotkey,
             bool skinAnimEnabled = false,
-            string skinAnimHotkey = "F9"
+            string skinAnimHotkey = "F9",
+            Action<string>? onStatus = null
         )
         {
-            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
+            lock (_cacheWriteLock)
             {
-                return;
-            }
-
-            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
-            if (!Directory.Exists(cacheDataDir))
-            {
-                return;
-            }
-
-            string? expectedShadersHash = null;
-            if (shadersEnabled)
-            {
-                _ = LoadShaderScriptPayload(shaderHotkey, out expectedShadersHash);
-            }
-            string? expectedSkinAnimHash = null;
-            if (skinAnimEnabled)
-            {
-                _ = LoadSkinAnimScriptPayload(skinAnimHotkey, out expectedSkinAnimHash);
-            }
-
-            (string? corePath, _, _) = EnsureCacheDataBundlesIndexed(cacheDataDir);
-
-            string? coreJs = null;
-            if (corePath != null)
-            {
-                _ = TryReadZstdBundle(corePath, out _, out coreJs);
-            }
-
-            bool needsShadersUpdate =
-                expectedShadersHash != null
-                && coreJs != null
-                && (
-                    !coreJs.Contains(expectedShadersHash, StringComparison.Ordinal)
-                    || coreJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
-                );
-
-            bool needsSkinAnimUpdate =
-                !shadersEnabled
-                && expectedSkinAnimHash != null
-                && coreJs != null
-                && !coreJs.Contains(expectedSkinAnimHash, StringComparison.Ordinal);
-
-            bool needsSkinAnimRemoval =
-                !skinAnimEnabled
-                && !shadersEnabled
-                && coreJs != null
-                && coreJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal);
-
-            if (needsShadersUpdate)
-            {
-                (bool ok, string? err) = ApplyShaders(cacheRootPath, shaderHotkey);
-                if (!ok)
+                if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
                 {
-                    Log.Warning("Auto-sync Shaders failed: {Error}", err);
+                    return;
                 }
-            }
 
-            if (needsSkinAnimUpdate)
-            {
-                (bool ok, string? err) = ApplySkinAnimations(cacheRootPath, skinAnimHotkey);
-                if (!ok)
+                string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+                if (!Directory.Exists(cacheDataDir))
                 {
-                    Log.Warning("Auto-sync Skin Animations failed: {Error}", err);
+                    return;
                 }
-            }
 
-            if (needsSkinAnimRemoval)
-            {
-                (bool ok, string? err) = RestoreDefaultSkinAnimations(cacheRootPath);
-                if (!ok)
+                string? expectedShadersHash = null;
+                if (shadersEnabled)
                 {
-                    Log.Warning("Auto-cleanup Skin Animations failed: {Error}", err);
+                    _ = LoadShaderScriptPayload(shaderHotkey, out expectedShadersHash);
                 }
-            }
+                string? expectedSkinAnimHash = null;
+                if (skinAnimEnabled)
+                {
+                    _ = LoadSkinAnimScriptPayload(skinAnimHotkey, out expectedSkinAnimHash);
+                }
 
-            SyncRepairCooldown(cacheRootPath, shadersEnabled);
-            SyncShotDynamicLighting(cacheRootPath);
+                bool needsShadersUpdate = false;
+                bool needsSkinAnimUpdate = false;
+                bool needsSkinAnimRemoval = false;
+
+                foreach (string corePath in GetIndexedBundlePaths(cacheDataDir, e => e.IsCore))
+                {
+                    if (!TryReadZstdBundle(corePath, out _, out string coreJs))
+                    {
+                        continue;
+                    }
+
+                    if (!coreJs.Contains("TankPaintMaterial", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (
+                        expectedShadersHash != null
+                        && (
+                            !coreJs.Contains(expectedShadersHash, StringComparison.Ordinal)
+                            || coreJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
+                        )
+                    )
+                    {
+                        needsShadersUpdate = true;
+                    }
+
+                    if (
+                        !shadersEnabled
+                        && expectedSkinAnimHash != null
+                        && !coreJs.Contains(expectedSkinAnimHash, StringComparison.Ordinal)
+                    )
+                    {
+                        needsSkinAnimUpdate = true;
+                    }
+
+                    if (
+                        !skinAnimEnabled
+                        && !shadersEnabled
+                        && coreJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
+                    )
+                    {
+                        needsSkinAnimRemoval = true;
+                    }
+                }
+
+                bool appliedShadersThisRun = false;
+                if (needsShadersUpdate)
+                {
+                    onStatus?.Invoke("Patching ProTanki Pack (keep ProTanki closed)...");
+                    (bool ok, string? err) = ApplyShaders(cacheRootPath, shaderHotkey, onStatus);
+                    if (ok)
+                    {
+                        appliedShadersThisRun = true;
+                    }
+                    else
+                    {
+                        Log.Warning("Auto-sync Shaders failed: {Error}", err);
+                    }
+                }
+
+                if (needsSkinAnimUpdate)
+                {
+                    onStatus?.Invoke("Patching Skin Animations (keep ProTanki closed)...");
+                    (bool ok, string? err) = ApplySkinAnimations(cacheRootPath, skinAnimHotkey);
+                    if (!ok)
+                    {
+                        Log.Warning("Auto-sync Skin Animations failed: {Error}", err);
+                    }
+                }
+
+                if (needsSkinAnimRemoval)
+                {
+                    onStatus?.Invoke("Cleaning up Skin Animations (keep ProTanki closed)...");
+                    (bool ok, string? err) = RestoreDefaultSkinAnimations(cacheRootPath);
+                    if (!ok)
+                    {
+                        Log.Warning("Auto-cleanup Skin Animations failed: {Error}", err);
+                    }
+                }
+
+                if (!appliedShadersThisRun)
+                {
+                    if (shadersEnabled)
+                    {
+                        onStatus?.Invoke("Patching garage hooks (keep ProTanki closed)...");
+                        ApplyGarageFeatureHooks(cacheRootPath);
+                        onStatus?.Invoke("Patching battle hooks (keep ProTanki closed)...");
+                        ApplyBattleFeatureHooks(cacheRootPath);
+                        onStatus?.Invoke("Patching Chat Translator (keep ProTanki closed)...");
+                        ApplyChatTranslatorHooks(cacheRootPath);
+                        if (ChatService.IsAdminDevice)
+                        {
+                            onStatus?.Invoke("Patching Live Swapper (keep ProTanki closed)...");
+                            ApplyLiveSwapHooks(cacheRootPath);
+                        }
+                        else
+                        {
+                            RestoreLiveSwapHooks(cacheRootPath);
+                        }
+                    }
+                }
+                onStatus?.Invoke("Syncing Shot Lighting (keep ProTanki closed)...");
+                SyncShotDynamicLighting(cacheRootPath);
+                onStatus?.Invoke("Syncing player visual filters (keep ProTanki closed)...");
+                SyncOtherPlayerVisualFilters(cacheRootPath);
+                onStatus?.Invoke("Syncing mouse controls (keep ProTanki closed)...");
+                SyncMouseControlsWithoutFullscreen(cacheRootPath);
+            }
         }
 
         private string GetPackIpcToken()
         {
-            ISettingsService? svc =
-                settingsService
+            ISettingsService? svc = settingsService
                 ?? App.ServiceProvider?.GetService(typeof(ISettingsService)) as ISettingsService;
             return svc?.Load().PackIpcToken ?? string.Empty;
         }
@@ -3285,7 +3391,13 @@ namespace TextureSwapper.Services
         private static string LoadScriptModule(string fileName)
         {
             string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Scripts", fileName);
-            return File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : string.Empty;
+            if (!File.Exists(path))
+            {
+                Log.Warning("Script module not found: {Path}", path);
+                return string.Empty;
+            }
+
+            return File.ReadAllText(path, Encoding.UTF8);
         }
 
         private string? LoadShaderScriptPayload(string toggleHotkey)
@@ -3296,11 +3408,8 @@ namespace TextureSwapper.Services
         private string? LoadShaderScriptPayload(string toggleHotkey, out string hashMarker)
         {
             hashMarker = string.Empty;
-            string scriptPath = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory,
-                "Scripts",
-                "protanki_pack.js"
-            );
+            string scriptsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Scripts");
+            string scriptPath = Path.Combine(scriptsDir, "protanki_pack.js");
             if (!File.Exists(scriptPath))
             {
                 return null;
@@ -3308,21 +3417,45 @@ namespace TextureSwapper.Services
 
             string cleanKey = Core.Constants.NormalizeShaderHotkey(toggleHotkey);
             string encodedKey = JsonSerializer.Serialize(cleanKey);
-            string safeKeyToken = encodedKey.Trim('"');
-            string safeIpcToken = JsonSerializer.Serialize(GetPackIpcToken()).Trim('"');
+            string encodedIpcToken = JsonSerializer.Serialize(GetPackIpcToken());
+            bool isAdmin = ChatService.IsAdminDevice;
+            bool allowReplay = IsBattleReplayAllowed;
+            AppSettings? appSettings = settingsService?.Load();
+            bool isBanned =
+                appSettings?.LastKnownBanActive == true
+                && !(
+                    appSettings.LastKnownBanIsTemporary
+                    && DateTimeOffset.TryParse(
+                        appSettings.LastKnownBanExpiresAtUtc,
+                        out DateTimeOffset banExp
+                    )
+                    && banExp <= DateTimeOffset.UtcNow
+                );
 
-            string animModuleJs = string.Empty;
-            string animPath = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory,
-                "Scripts",
-                "protanki_skin_animations.js"
-            );
-            if (File.Exists(animPath))
+            string scriptsSnapshot = GetDirectorySnapshotKey(scriptsDir, "*.js");
+            string cacheKey =
+                $"{encodedKey}|{encodedIpcToken}|{isAdmin}|{allowReplay}|{isBanned}|{scriptsSnapshot}";
+
+            lock (_payloadCacheLock)
             {
-                animModuleJs = File.ReadAllText(animPath, Encoding.UTF8);
+                if (
+                    _cachedShaderPayload != null
+                    && string.Equals(_cachedShaderPayloadKey, cacheKey, StringComparison.Ordinal)
+                )
+                {
+                    hashMarker = _cachedShaderHashMarker;
+                    return _cachedShaderPayload;
+                }
             }
 
+            string animModuleJs = LoadScriptModule("protanki_skin_animations.js");
+
             string script = File.ReadAllText(scriptPath, Encoding.UTF8)
+                .Replace(
+                    "/*__TS_BAN_GUARD_MODULE__*/",
+                    LoadScriptModule("BanGuard.js"),
+                    StringComparison.Ordinal
+                )
                 .Replace("/*__TS_SKIN_ANIM_MODULE__*/", animModuleJs, StringComparison.Ordinal)
                 .Replace(
                     "/*__TS_COMBO_MGR_MODULE__*/",
@@ -3336,32 +3469,96 @@ namespace TextureSwapper.Services
                 )
                 .Replace(
                     "/*__TS_SUPPLY_TIMERS_MODULE__*/",
-                    ChatService.IsAdminDevice ? LoadScriptModule("SupplyTimers.js") : string.Empty,
+                    isAdmin ? LoadScriptModule("SupplyTimers.js") : string.Empty,
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_AUTOMATION_MODULE__*/",
+                    LoadScriptModule("Automation.js"),
                     StringComparison.Ordinal
                 )
                 .Replace(
                     "/*__TS_BATTLE_HISTORY_MODULE__*/",
-                    ChatService.IsAdminDevice ? LoadScriptModule("BattleHistory.js") : string.Empty,
+                    LoadScriptModule("BattleHistory.js"),
                     StringComparison.Ordinal
                 )
                 .Replace(
                     "/*__TS_CHAT_TRANSLATOR_MODULE__*/",
-                    ChatService.IsAdminDevice
-                        ? LoadScriptModule("ChatTranslator.js")
-                        : string.Empty,
+                    LoadScriptModule("ChatTranslator.js"),
                     StringComparison.Ordinal
                 )
-                .Replace("__TS_SHADER_HOTKEY__", safeKeyToken, StringComparison.Ordinal)
-                .Replace("__TS_IPC_TOKEN__", safeIpcToken, StringComparison.Ordinal);
+                .Replace(
+                    "/*__TS_BATTLE_SORT_MODULE__*/",
+                    LoadScriptModule("BattleListSort.js"),
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_BATTLE_FILTER_MODULE__*/",
+                    LoadScriptModule("BattleListFilter.js"),
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_BATTLE_PRESETS_MODULE__*/",
+                    LoadScriptModule("BattleCreatePresets.js"),
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_BATTLE_LINK_MODULE__*/",
+                    LoadScriptModule("BattleLinkCopy.js"),
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_BATTLE_REPLAY_MODULE__*/",
+                    allowReplay ? LoadScriptModule("BattleReplay.js") : string.Empty,
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_PROFILE_VIEWER_MODULE__*/",
+                    LoadScriptModule("ProfileViewer.js"),
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_DESKTOP_SWAPPER_MODULE__*/",
+                    isAdmin ? LoadScriptModule("DesktopSwapper.js") : string.Empty,
+                    StringComparison.Ordinal
+                )
+                .Replace("'__TS_SHADER_HOTKEY__'", encodedKey, StringComparison.Ordinal)
+                .Replace("\"__TS_SHADER_HOTKEY__\"", encodedKey, StringComparison.Ordinal)
+                .Replace("'__TS_IPC_TOKEN__'", encodedIpcToken, StringComparison.Ordinal)
+                .Replace("\"__TS_IPC_TOKEN__\"", encodedIpcToken, StringComparison.Ordinal)
+                .Replace("'__TS_IS_ADMIN__'", isAdmin ? "\"1\"" : "\"0\"", StringComparison.Ordinal)
+                .Replace(
+                    "\"__TS_IS_ADMIN__\"",
+                    isAdmin ? "\"1\"" : "\"0\"",
+                    StringComparison.Ordinal
+                )
+                .Replace("'__TS_IS_PREMIUM__'", allowReplay ? "\"1\"" : "\"0\"", StringComparison.Ordinal)
+                .Replace(
+                    "\"__TS_IS_PREMIUM__\"",
+                    allowReplay ? "\"1\"" : "\"0\"",
+                    StringComparison.Ordinal
+                )
+                .Replace("'__TS_BANNED__'", isBanned ? "\"1\"" : "\"0\"", StringComparison.Ordinal)
+                .Replace("\"__TS_BANNED__\"", isBanned ? "\"1\"" : "\"0\"", StringComparison.Ordinal);
 
             hashMarker =
                 $"{ShadersHashMarkerPrefix}{ComputeShortHash(script)}{ShadersHashMarkerSuffix}";
-            return $"{ShadersStartMarker}\n{hashMarker}\n{script}\n{ShadersEndMarker}\n";
+            string fullPayload =
+                $"{ShadersStartMarker}\n{hashMarker}\n{script}\n{ShadersEndMarker}\n";
+
+            lock (_payloadCacheLock)
+            {
+                _cachedShaderPayloadKey = cacheKey;
+                _cachedShaderPayload = fullPayload;
+                _cachedShaderHashMarker = hashMarker;
+            }
+
+            return fullPayload;
         }
 
         private static byte[] CompressZstdRaw(byte[] uncompressed)
         {
-            using Compressor compressor = new(9);
+            using Compressor compressor = new(3);
             return compressor.Wrap(uncompressed).ToArray();
         }
 
@@ -3578,29 +3775,13 @@ namespace TextureSwapper.Services
         {
             _ = Directory.CreateDirectory(originalsCacheDataDir);
             string backupFile = Path.Combine(originalsCacheDataDir, fileName);
-            if (!File.Exists(backupFile) || overwriteExistingBackup)
-            {
-                WriteAllBytesAtomic(backupFile, origRawBytes);
-            }
 
-            string data1Backup = Path.Combine(originalsCacheDataDir, "data_1");
-            string data1Src = Path.Combine(cacheDataDir, "data_1");
-            if (File.Exists(data1Src) && !File.Exists(data1Backup))
-            {
-                WriteAllBytesAtomic(data1Backup, File.ReadAllBytes(data1Src));
-            }
-
-            byte[] manifestBackupBytes = File.Exists(backupFile)
-                ? File.ReadAllBytes(backupFile)
-                : origRawBytes;
             string fingerprintJs = cleanOriginalJsForFingerprint ?? string.Empty;
             if (string.IsNullOrEmpty(fingerprintJs))
             {
                 try
                 {
-                    fingerprintJs = Encoding.UTF8.GetString(
-                        DecompressZstdStream(manifestBackupBytes)
-                    );
+                    fingerprintJs = Encoding.UTF8.GetString(DecompressZstdStream(origRawBytes));
                 }
                 catch
                 {
@@ -3608,13 +3789,59 @@ namespace TextureSwapper.Services
                 }
             }
 
+            string incomingFingerprint = string.IsNullOrEmpty(fingerprintJs)
+                ? string.Empty
+                : ComputeBuildFingerprint(fingerprintJs);
+
             lock (ManifestFileSync)
             {
                 CacheBackupManifest manifest = LoadBackupManifestLocked(originalsCacheDataDir);
+                bool fingerprintChanged =
+                    manifest.Entries.TryGetValue(fileName, out CacheBackupEntry? entry)
+                    && !string.IsNullOrEmpty(entry.BuildFingerprint)
+                    && !string.IsNullOrEmpty(incomingFingerprint)
+                    && !string.Equals(
+                        entry.BuildFingerprint,
+                        incomingFingerprint,
+                        StringComparison.Ordinal
+                    );
+
+                bool shouldWriteBackup =
+                    !File.Exists(backupFile) || overwriteExistingBackup || fingerprintChanged;
+                if (shouldWriteBackup)
+                {
+                    WriteAllBytesAtomic(backupFile, origRawBytes);
+                }
+
+                string data1Backup = Path.Combine(originalsCacheDataDir, "data_1");
+                string data1Src = Path.Combine(cacheDataDir, "data_1");
+                if (File.Exists(data1Src) && (!File.Exists(data1Backup) || fingerprintChanged))
+                {
+                    WriteAllBytesAtomic(data1Backup, File.ReadAllBytes(data1Src));
+                }
+
+                byte[] manifestBackupBytes = File.Exists(backupFile)
+                    ? File.ReadAllBytes(backupFile)
+                    : origRawBytes;
                 if (
-                    !manifest.Entries.TryGetValue(fileName, out CacheBackupEntry? entry)
-                    || overwriteExistingBackup
+                    string.IsNullOrEmpty(incomingFingerprint)
+                    || (!shouldWriteBackup && entry == null && File.Exists(backupFile))
                 )
+                {
+                    try
+                    {
+                        string existingJs = Encoding.UTF8.GetString(
+                            DecompressZstdStream(manifestBackupBytes)
+                        );
+                        incomingFingerprint = ComputeBuildFingerprint(existingJs);
+                    }
+                    catch
+                    {
+                        incomingFingerprint = string.Empty;
+                    }
+                }
+
+                if (entry == null || shouldWriteBackup)
                 {
                     entry = new CacheBackupEntry
                     {
@@ -3622,9 +3849,7 @@ namespace TextureSwapper.Services
                         CacheIdentityHash = ComputeCacheIdentityHash(cacheDataDir),
                         OriginalSha256 = ComputeSha256Hex(manifestBackupBytes),
                         OriginalSize = manifestBackupBytes.Length,
-                        BuildFingerprint = string.IsNullOrEmpty(fingerprintJs)
-                            ? string.Empty
-                            : ComputeBuildFingerprint(fingerprintJs),
+                        BuildFingerprint = incomingFingerprint,
                         PatchSet = [],
                         TimestampUtc = DateTime.UtcNow,
                     };
@@ -3654,7 +3879,8 @@ namespace TextureSwapper.Services
             string cacheDataDir,
             string fileName,
             byte[] backupBytes,
-            out string reason
+            out string reason,
+            string? expectedBuildFingerprint = null
         )
         {
             string manifestPath = Path.Combine(originalsCacheDataDir, BackupManifestFileName);
@@ -3699,6 +3925,21 @@ namespace TextureSwapper.Services
                     reason = $"Backup SHA-256 mismatch for '{fileName}'.";
                     return false;
                 }
+
+                if (
+                    !string.IsNullOrEmpty(expectedBuildFingerprint)
+                    && !string.IsNullOrEmpty(entry.BuildFingerprint)
+                    && !string.Equals(
+                        entry.BuildFingerprint,
+                        expectedBuildFingerprint,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    reason =
+                        $"Backup build fingerprint '{entry.BuildFingerprint}' does not match current bundle '{expectedBuildFingerprint}'.";
+                    return false;
+                }
             }
 
             reason = string.Empty;
@@ -3713,7 +3954,8 @@ namespace TextureSwapper.Services
             int currentDiskSize,
             string backupFile,
             out string backupJs,
-            Func<string, bool>? validateBackupJs = null
+            Func<string, bool>? validateBackupJs = null,
+            string? expectedBuildFingerprint = null
         )
         {
             backupJs = string.Empty;
@@ -3738,7 +3980,8 @@ namespace TextureSwapper.Services
                     cacheDataDir,
                     fileName,
                     backupBytes,
-                    out string reason
+                    out string reason,
+                    expectedBuildFingerprint
                 )
             )
             {
@@ -3765,11 +4008,18 @@ namespace TextureSwapper.Services
                         origData1,
                         fileName,
                         backupBytes.Length,
-                        out updatedData1
+                        out updatedData1,
+                        expectedCurrentSize: currentDiskSize
                     )
                 )
                 {
-                    updateData1 = false;
+                    Log.Warning(
+                        "Could not locate valid data_1 EntryStore record for '{File}' (size {Cur} -> {Next}); refusing backup restore to avoid cache corruption.",
+                        fileName,
+                        currentDiskSize,
+                        backupBytes.Length
+                    );
+                    return false;
                 }
             }
 
@@ -3956,25 +4206,24 @@ namespace TextureSwapper.Services
         {
             EnsureCacheUnlocked(cacheDataDir, filePath);
 
+            const int MaxDecompressedBundleBytes = 64 * 1024 * 1024;
             byte[] patchedUtf8 = Encoding.UTF8.GetBytes(patchedJs);
+            if (patchedUtf8.Length > MaxDecompressedBundleBytes)
+            {
+                throw new InvalidDataException(
+                    $"Patched bundle '{fileName}' exceeds 64 MiB decompressed limit ({patchedUtf8.Length} bytes)."
+                );
+            }
+
             byte[] recompressed = CompressZstdForCache(
                 patchedUtf8,
                 currentDiskSize,
                 out bool exactSizeMatched
             );
 
-            _ = DecompressZstdStream(recompressed);
-
-            if (saveBackup)
+            if (recompressed.Length < 4 || !recompressed.AsSpan(0, 4).SequenceEqual(ZstdMagic))
             {
-                SaveBackupAndManifest(
-                    originalsCacheDataDir,
-                    cacheDataDir,
-                    fileName,
-                    origRawBytes,
-                    patchName,
-                    cleanOriginalJsForFingerprint
-                );
+                throw new InvalidDataException($"Invalid Zstd frame generated for {fileName}.");
             }
 
             string data1Path = Path.Combine(cacheDataDir, "data_1");
@@ -3992,12 +4241,27 @@ namespace TextureSwapper.Services
                         origData1,
                         fileName,
                         recompressed.Length,
-                        out updatedData1
+                        out updatedData1,
+                        expectedCurrentSize: currentDiskSize
                     )
                 )
                 {
-                    updateData1 = false;
+                    throw new InvalidOperationException(
+                        $"Could not locate valid data_1 EntryStore record for '{fileName}' (size {currentDiskSize} -> {recompressed.Length})."
+                    );
                 }
+            }
+
+            if (saveBackup)
+            {
+                SaveBackupAndManifest(
+                    originalsCacheDataDir,
+                    cacheDataDir,
+                    fileName,
+                    origRawBytes,
+                    patchName,
+                    cleanOriginalJsForFingerprint
+                );
             }
 
             string bundleTempPath = $"{filePath}.ts.tmp.{Guid.NewGuid():N}";
@@ -4127,8 +4391,21 @@ namespace TextureSwapper.Services
             out bool exactSizeMatched
         )
         {
-            using Compressor compressor = new(9);
-            byte[] compressed = compressor.Wrap(uncompressed).ToArray();
+            byte[] compressed;
+            using (Compressor compressor = new(3))
+            {
+                compressed = compressor.Wrap(uncompressed).ToArray();
+            }
+
+            if (compressed.Length > targetSize && compressed.Length <= (int)(targetSize * 1.15))
+            {
+                using Compressor tighter = new(7);
+                byte[] candidate = tighter.Wrap(uncompressed).ToArray();
+                if (candidate.Length <= targetSize)
+                {
+                    compressed = candidate;
+                }
+            }
 
             if (compressed.Length == targetSize)
             {
@@ -4161,7 +4438,8 @@ namespace TextureSwapper.Services
             byte[] origData,
             string fileName,
             int newSize,
-            out byte[] updatedData
+            out byte[] updatedData,
+            int expectedCurrentSize = -1
         )
         {
             updatedData = [];
@@ -4179,9 +4457,43 @@ namespace TextureSwapper.Services
             const int headerSize = 8192;
             const int blockSize = 256;
             const int entrySize = 96;
+            const uint blockFileMagic = 0xC104CAC3u;
+            const int allocationMapOffset = 80;
+
+            bool checkAllocationBitmap =
+                origData.Length >= headerSize
+                && BinaryPrimitives.ReadUInt32LittleEndian(origData.AsSpan(0, 4)) == blockFileMagic
+                && BinaryPrimitives.ReadInt32LittleEndian(origData.AsSpan(12, 4)) == blockSize;
 
             for (int off = headerSize; off + entrySize <= origData.Length; off += blockSize)
             {
+                if (checkAllocationBitmap)
+                {
+                    int blockIdx = (off - headerSize) / blockSize;
+                    int mapByteIdx = allocationMapOffset + (blockIdx >> 3);
+                    if (
+                        mapByteIdx < headerSize
+                        && (origData[mapByteIdx] & (1 << (blockIdx & 7))) == 0
+                    )
+                    {
+                        continue;
+                    }
+                }
+
+                int state = BinaryPrimitives.ReadInt32LittleEndian(origData.AsSpan(off + 20, 4));
+                if (state != 0)
+                {
+                    continue;
+                }
+
+                uint existingSelfHash = BinaryPrimitives.ReadUInt32LittleEndian(
+                    origData.AsSpan(off + 92, 4)
+                );
+                if (existingSelfHash != ComputeSuperFastHash(origData.AsSpan(off, 92)))
+                {
+                    continue;
+                }
+
                 for (int stream = 0; stream < 4; stream++)
                 {
                     uint addr = BinaryPrimitives.ReadUInt32LittleEndian(
@@ -4189,6 +4501,17 @@ namespace TextureSwapper.Services
                     );
                     if (addr == targetAddr)
                     {
+                        if (expectedCurrentSize >= 0)
+                        {
+                            int existingSize = BinaryPrimitives.ReadInt32LittleEndian(
+                                origData.AsSpan(off + ((10 + stream) * 4), 4)
+                            );
+                            if (existingSize != expectedCurrentSize)
+                            {
+                                continue;
+                            }
+                        }
+
                         updatedData = (byte[])origData.Clone();
                         BinaryPrimitives.WriteInt32LittleEndian(
                             updatedData.AsSpan(off + ((10 + stream) * 4), 4),
@@ -4207,13 +4530,15 @@ namespace TextureSwapper.Services
             return false;
         }
 
-        private static void UpdateData1FileSize(string data1Path, string fileName, int newSize)
+        private static bool UpdateData1FileSize(string data1Path, string fileName, int newSize)
         {
             byte[] data = File.ReadAllBytes(data1Path);
             if (TryComputeUpdatedData1Bytes(data, fileName, newSize, out byte[] updatedData))
             {
                 WriteAllBytesAtomic(data1Path, updatedData);
+                return true;
             }
+            return false;
         }
 
         private static uint ComputeSuperFastHash(ReadOnlySpan<byte> data)

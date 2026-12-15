@@ -226,6 +226,7 @@ namespace TextureSwapper.ViewModels
 
         public ICommand RefreshChatStatsCommand { get; }
         public ICommand DrawChatRaffleWinnerCommand { get; }
+        public ICommand TestRouletteSpinCommand { get; }
         public ICommand ResetChatEventCommand { get; }
         public ICommand AddSnowflakesCommand { get; }
         public ICommand RemoveSnowflakesCommand { get; }
@@ -449,6 +450,27 @@ namespace TextureSwapper.ViewModels
             set => SetProperty(ref _banReasonInput, value);
         }
 
+        private bool _cascadeBanEnabled = true;
+        public bool CascadeBanEnabled
+        {
+            get => _cascadeBanEnabled;
+            set => SetProperty(ref _cascadeBanEnabled, value);
+        }
+
+        private bool _banIpEnabled = true;
+        public bool BanIpEnabled
+        {
+            get => _banIpEnabled;
+            set => SetProperty(ref _banIpEnabled, value);
+        }
+
+        private string _banLicenseKeyInput = string.Empty;
+        public string BanLicenseKeyInput
+        {
+            get => _banLicenseKeyInput;
+            set => SetProperty(ref _banLicenseKeyInput, value);
+        }
+
         private bool _isDeviceProfileVisible;
         public bool IsDeviceProfileVisible
         {
@@ -489,6 +511,69 @@ namespace TextureSwapper.ViewModels
             get => _isAssignKeyModalVisible;
             set => SetProperty(ref _isAssignKeyModalVisible, value);
         }
+
+        private bool _isCustomKeyModalVisible;
+        public bool IsCustomKeyModalVisible
+        {
+            get => _isCustomKeyModalVisible;
+            set => SetProperty(ref _isCustomKeyModalVisible, value);
+        }
+
+        private string _customKeyInput = string.Empty;
+        public string CustomKeyInput
+        {
+            get => _customKeyInput;
+            set
+            {
+                if (SetProperty(ref _customKeyInput, value))
+                {
+                    OnPropertyChanged(nameof(CanConfirmCreateCustomKey));
+                }
+            }
+        }
+
+        private bool _customKeyIsShared = true;
+        public bool CustomKeyIsShared
+        {
+            get => _customKeyIsShared;
+            set
+            {
+                if (SetProperty(ref _customKeyIsShared, value) && value)
+                {
+                    CustomKeyMobileOnly = true;
+                }
+            }
+        }
+
+        private bool _customKeyMobileOnly = true;
+        public bool CustomKeyMobileOnly
+        {
+            get => _customKeyMobileOnly;
+            set => SetProperty(ref _customKeyMobileOnly, value);
+        }
+
+        private string _customKeyExpiryDays = string.Empty;
+        public string CustomKeyExpiryDays
+        {
+            get => _customKeyExpiryDays;
+            set => SetProperty(ref _customKeyExpiryDays, value);
+        }
+
+        private bool _isCreatingCustomKey;
+        public bool IsCreatingCustomKey
+        {
+            get => _isCreatingCustomKey;
+            set
+            {
+                if (SetProperty(ref _isCreatingCustomKey, value))
+                {
+                    OnPropertyChanged(nameof(CanConfirmCreateCustomKey));
+                }
+            }
+        }
+
+        public bool CanConfirmCreateCustomKey =>
+            !IsCreatingCustomKey && !string.IsNullOrWhiteSpace(CustomKeyInput);
 
         private ServerLicenseKeyItem? _targetAssignKeyItem;
         public ServerLicenseKeyItem? TargetAssignKeyItem
@@ -616,6 +701,9 @@ namespace TextureSwapper.ViewModels
 
         public ICommand RefreshKeysCommand { get; }
         public ICommand GenerateKeyCommand { get; }
+        public ICommand OpenCustomKeyModalCommand { get; }
+        public ICommand CloseCustomKeyModalCommand { get; }
+        public ICommand ConfirmCreateCustomKeyCommand { get; }
         public ICommand ExportCsvCommand { get; }
         public ICommand SortCommand { get; }
         public ICommand PrevKeysPageCommand { get; }
@@ -629,6 +717,7 @@ namespace TextureSwapper.ViewModels
         public ICommand Ban1DayCommand { get; }
         public ICommand Ban7DaysCommand { get; }
         public ICommand BanPermanentCommand { get; }
+        public ICommand BanLicenseKeyCommand { get; }
         public ICommand UnbanDeviceCommand { get; }
 
         public ICommand ViewDeviceProfileCommand { get; }
@@ -705,6 +794,9 @@ namespace TextureSwapper.ViewModels
             );
             DrawChatRaffleWinnerCommand = new AsyncRelayCommand(async _ =>
                 await DrawChatRaffleWinnerAsync()
+            );
+            TestRouletteSpinCommand = new AsyncRelayCommand(async _ =>
+                await TestRouletteSpinAsync()
             );
             ResetChatEventCommand = new AsyncRelayCommand(async _ => await ResetChatEventAsync());
             AddSnowflakesCommand = new AsyncRelayCommand(async _ =>
@@ -788,6 +880,9 @@ namespace TextureSwapper.ViewModels
 
             RefreshKeysCommand = new AsyncRelayCommand(async _ => await RefreshKeysAsync(true));
             GenerateKeyCommand = new AsyncRelayCommand(ExecuteGenerateKey);
+            OpenCustomKeyModalCommand = new RelayCommand(_ => ExecuteOpenCustomKeyModal());
+            CloseCustomKeyModalCommand = new RelayCommand(_ => IsCustomKeyModalVisible = false);
+            ConfirmCreateCustomKeyCommand = new AsyncRelayCommand(ExecuteConfirmCreateCustomKeyAsync);
             ExportCsvCommand = new RelayCommand(ExecuteExportCsv);
             SortCommand = new RelayCommand(ExecuteSort);
             PrevKeysPageCommand = new RelayCommand(_ =>
@@ -815,6 +910,7 @@ namespace TextureSwapper.ViewModels
             Ban1DayCommand = new AsyncRelayCommand(async p => await ExecuteBanAsync(p, 24));
             Ban7DaysCommand = new AsyncRelayCommand(async p => await ExecuteBanAsync(p, 168));
             BanPermanentCommand = new AsyncRelayCommand(async p => await ExecuteBanAsync(p, 0));
+            BanLicenseKeyCommand = new AsyncRelayCommand(async _ => await ExecuteBanLicenseKeyAsync());
             UnbanDeviceCommand = new AsyncRelayCommand(ExecuteUnbanDevice);
 
             ViewDeviceProfileCommand = new RelayCommand(p =>
@@ -840,10 +936,9 @@ namespace TextureSwapper.ViewModels
             SelectMyDeviceForAssignCommand = new RelayCommand(_ =>
             {
                 string myHwid = CurrentHardwareId;
-                AdminDeviceItem myDevice =
-                    _allDevices.FirstOrDefault(d =>
-                        d.Hwid.Equals(myHwid, StringComparison.OrdinalIgnoreCase)
-                    ) ?? new AdminDeviceItem { Hwid = myHwid, IpAddress = "This PC" };
+                AdminDeviceItem myDevice = _allDevices.FirstOrDefault(d =>
+                    d.Hwid.Equals(myHwid, StringComparison.OrdinalIgnoreCase)
+                ) ?? new AdminDeviceItem { Hwid = myHwid, IpAddress = "This PC" };
 
                 AdminDeviceItem? inList = FilteredAssignDevices.FirstOrDefault(d =>
                     d.Hwid.Equals(myHwid, StringComparison.OrdinalIgnoreCase)
@@ -873,9 +968,8 @@ namespace TextureSwapper.ViewModels
             CloseEditNicknameModalCommand = new RelayCommand(_ =>
                 IsEditNicknameModalVisible = false
             );
-            ConfirmEditNicknameCommand = new AsyncRelayCommand(
-                ExecuteConfirmEditNickname,
-                _ => !IsUpdatingNickname
+            ConfirmEditNicknameCommand = new AsyncRelayCommand(ExecuteConfirmEditNickname, _ =>
+                !IsUpdatingNickname
             );
             EditNicknameUseWindowsUsernameCommand = new RelayCommand(_ =>
                 EditNicknameText = Environment.UserName
@@ -980,14 +1074,13 @@ namespace TextureSwapper.ViewModels
 
         private async Task ExecuteLogin(object? parameter)
         {
-            string password =
-                parameter switch
-                {
-                    System.Windows.Controls.PasswordBox pb => pb.Password,
-                    PasswordBox wpb => wpb.Password,
-                    string s => s,
-                    _ => PasswordInput,
-                } ?? string.Empty;
+            string password = parameter switch
+            {
+                System.Windows.Controls.PasswordBox pb => pb.Password,
+                PasswordBox wpb => wpb.Password,
+                string s => s,
+                _ => PasswordInput,
+            } ?? string.Empty;
 
             string trimmedInput = password.Trim();
             if (string.IsNullOrEmpty(trimmedInput))
@@ -1021,6 +1114,14 @@ namespace TextureSwapper.ViewModels
 
                     IsAuthenticated = true;
                     PasswordInput = string.Empty;
+                    if (parameter is System.Windows.Controls.PasswordBox pb)
+                    {
+                        pb.Clear();
+                    }
+                    else if (parameter is PasswordBox wpb)
+                    {
+                        wpb.Clear();
+                    }
                     _mainViewModel.SeasonalThemeService.CheckAndApply(notify: true, force: true);
                     OnPropertyChanged(nameof(IsSeasonalThemeActive));
                     OnPropertyChanged(nameof(IsHalloweenThemeActive));
@@ -1583,6 +1684,83 @@ namespace TextureSwapper.ViewModels
             }
         }
 
+        private void ExecuteOpenCustomKeyModal()
+        {
+            CustomKeyInput = string.Empty;
+            CustomKeyIsShared = true;
+            CustomKeyMobileOnly = true;
+            CustomKeyExpiryDays = string.Empty;
+            IsCustomKeyModalVisible = true;
+        }
+
+        private async Task ExecuteConfirmCreateCustomKeyAsync(object? parameter)
+        {
+            string rawKey = (CustomKeyInput ?? string.Empty).Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(rawKey))
+            {
+                ShowNotificationSafe("Validation", "Please enter a custom license key.", ControlAppearance.Caution);
+                return;
+            }
+
+            string? expiresAtIso = null;
+            string expDaysRaw = (CustomKeyExpiryDays ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(expDaysRaw))
+            {
+                if (!int.TryParse(expDaysRaw, out int days) || days <= 0)
+                {
+                    ShowNotificationSafe("Validation", "Expiry days must be a positive number (or leave blank for no expiry).", ControlAppearance.Caution);
+                    return;
+                }
+                expiresAtIso = DateTime.UtcNow.AddDays(days).ToString("O");
+            }
+
+            List<string> platforms = CustomKeyMobileOnly ? ["mobile"] : [];
+            IsCreatingCustomKey = true;
+            try
+            {
+                bool success = await _mainViewModel.PremiumService.CreateLicenseKeyAsync(
+                    rawKey,
+                    isShared: CustomKeyIsShared,
+                    allowedPlatforms: platforms,
+                    expiresAt: expiresAtIso
+                );
+                if (success)
+                {
+                    _allServerKeys.Insert(
+                        0,
+                        new ServerLicenseKeyItem
+                        {
+                            LicenseKey = rawKey,
+                            Status = "Active",
+                            Nickname = CustomKeyIsShared ? "Alpha Tester" : string.Empty,
+                            ExpiresAt = expiresAtIso ?? string.Empty,
+                            IsShared = CustomKeyIsShared,
+                            AllowedPlatforms = platforms,
+                        }
+                    );
+                    UpdatePagedKeys();
+                    IsCustomKeyModalVisible = false;
+                    ShowNotificationSafe(
+                        "Success",
+                        $"Created custom key: {rawKey}",
+                        ControlAppearance.Success
+                    );
+                }
+                else
+                {
+                    ShowNotificationSafe("Error", "Failed to create custom key on server.", ControlAppearance.Danger);
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowNotificationSafe("Error", ex.Message, ControlAppearance.Danger);
+            }
+            finally
+            {
+                IsCreatingCustomKey = false;
+            }
+        }
+
         private void ExecuteExportCsv(object? parameter)
         {
             try
@@ -1680,10 +1858,9 @@ namespace TextureSwapper.ViewModels
 
                 if (matchesThisPc && !string.IsNullOrEmpty(currentHwid))
                 {
-                    AdminDeviceItem thisPc =
-                        _allDevices.FirstOrDefault(d =>
-                            d.Hwid.Equals(currentHwid, StringComparison.OrdinalIgnoreCase)
-                        ) ?? new AdminDeviceItem { Hwid = currentHwid, IpAddress = "This PC" };
+                    AdminDeviceItem thisPc = _allDevices.FirstOrDefault(d =>
+                        d.Hwid.Equals(currentHwid, StringComparison.OrdinalIgnoreCase)
+                    ) ?? new AdminDeviceItem { Hwid = currentHwid, IpAddress = "This PC" };
 
                     FilteredAssignDevices.Add(thisPc);
                 }
@@ -1719,10 +1896,9 @@ namespace TextureSwapper.ViewModels
             if (targetDevice == null)
             {
                 string myHwid = CurrentHardwareId;
-                targetDevice =
-                    FilteredAssignDevices.FirstOrDefault(d =>
-                        d.Hwid.Equals(myHwid, StringComparison.OrdinalIgnoreCase)
-                    ) ?? new AdminDeviceItem { Hwid = myHwid, IpAddress = "This PC" };
+                targetDevice = FilteredAssignDevices.FirstOrDefault(d =>
+                    d.Hwid.Equals(myHwid, StringComparison.OrdinalIgnoreCase)
+                ) ?? new AdminDeviceItem { Hwid = myHwid, IpAddress = "This PC" };
             }
 
             if (string.IsNullOrWhiteSpace(targetDevice.Hwid))
@@ -1743,8 +1919,8 @@ namespace TextureSwapper.ViewModels
                         : Environment.UserName
                 );
 
-            string key =
-                TargetAssignKeyItem?.LicenseKey ?? $"PRO_{Guid.NewGuid():N}"[..24].ToUpper();
+            string key = TargetAssignKeyItem?.LicenseKey
+                ?? $"PRO_{Guid.NewGuid():N}"[..24].ToUpper();
 
             try
             {
@@ -1881,8 +2057,9 @@ namespace TextureSwapper.ViewModels
             else if (SelectedProfileKey != null)
             {
                 EditNicknameTargetKey = SelectedProfileKey.LicenseKey;
-                EditNicknameTargetHwid =
-                    SelectedProfileKey.Hwid ?? SelectedProfileDevice?.Hwid ?? string.Empty;
+                EditNicknameTargetHwid = SelectedProfileKey.Hwid
+                    ?? SelectedProfileDevice?.Hwid
+                    ?? string.Empty;
                 EditNicknameText =
                     (
                         !string.IsNullOrWhiteSpace(SelectedProfileKey.Nickname)
@@ -2141,6 +2318,7 @@ namespace TextureSwapper.ViewModels
             }
         }
 
+
         private async Task ExecuteUnbindHwid(object? parameter)
         {
             string key = parameter is ServerLicenseKeyItem itemParam
@@ -2207,6 +2385,7 @@ namespace TextureSwapper.ViewModels
             }
         }
 
+
         private async Task ExecuteDeleteKey(object? parameter)
         {
             string key = parameter is ServerLicenseKeyItem itemParam
@@ -2262,6 +2441,7 @@ namespace TextureSwapper.ViewModels
                 ShowNotificationSafe("Error", ex.Message, ControlAppearance.Danger);
             }
         }
+
 
         private async Task RefreshDevicesAsync(bool forceRefresh = false)
         {
@@ -2402,7 +2582,9 @@ namespace TextureSwapper.ViewModels
                 bool success = await _mainViewModel.DeviceBanService.BanDeviceAsync(
                     hwid,
                     BanReasonInput,
-                    hours
+                    hours,
+                    CascadeBanEnabled,
+                    BanIpEnabled
                 );
                 if (success)
                 {
@@ -2477,6 +2659,45 @@ namespace TextureSwapper.ViewModels
             }
         }
 
+
+        private async Task ExecuteBanLicenseKeyAsync()
+        {
+            string key = (BanLicenseKeyInput ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(key))
+            {
+                return;
+            }
+            try
+            {
+                bool success = await _mainViewModel.DeviceBanService.BanDeviceAsync(
+                    string.Empty,
+                    BanReasonInput,
+                    durationHours: 0,
+                    cascade: true,
+                    banIp: BanIpEnabled,
+                    licenseKey: key
+                );
+                if (success)
+                {
+                    BanLicenseKeyInput = string.Empty;
+                    ShowNotificationSafe(
+                        "Success",
+                        "License key banned across linked devices.",
+                        ControlAppearance.Success
+                    );
+                    await RefreshDevicesAsync(forceRefresh: true);
+                }
+                else
+                {
+                    ShowNotificationSafe("Error", "Failed to ban license key.", ControlAppearance.Danger);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "AdminViewModel: Error banning license key");
+            }
+        }
+
         private async Task ExecuteUnbanDevice(object? parameter)
         {
             string hwid = parameter is AdminDeviceItem d
@@ -2489,7 +2710,11 @@ namespace TextureSwapper.ViewModels
 
             try
             {
-                bool success = await _mainViewModel.DeviceBanService.UnbanDeviceAsync(hwid);
+                bool success = await _mainViewModel.DeviceBanService.UnbanDeviceAsync(
+                    hwid,
+                    CascadeBanEnabled,
+                    BanIpEnabled
+                );
                 if (success)
                 {
                     ShowNotificationSafe(
@@ -2547,6 +2772,7 @@ namespace TextureSwapper.ViewModels
                 ShowNotificationSafe("Error", ex.Message, ControlAppearance.Danger);
             }
         }
+
 
         private async Task ExecuteRevokeTrialAsync(object? parameter)
         {
@@ -2613,6 +2839,7 @@ namespace TextureSwapper.ViewModels
             }
         }
 
+
         private async Task ExecuteResetTrialAsync(object? parameter)
         {
             string hwid = parameter is AdminDeviceItem d
@@ -2678,6 +2905,7 @@ namespace TextureSwapper.ViewModels
                 ShowNotificationSafe("Error", ex.Message, ControlAppearance.Danger);
             }
         }
+
 
         private async Task ExecuteExtendTrialAsync(object? parameter, int days = 3)
         {
@@ -2751,6 +2979,7 @@ namespace TextureSwapper.ViewModels
                 ShowNotificationSafe("Error", ex.Message, ControlAppearance.Danger);
             }
         }
+
 
         private void UpdateProfileKey()
         {
@@ -2919,6 +3148,41 @@ namespace TextureSwapper.ViewModels
                 );
                 IsChatRaffleBusy = false;
                 await RefreshChatStatsAsync();
+            }
+            finally
+            {
+                IsChatRaffleBusy = false;
+            }
+        }
+
+        private async Task TestRouletteSpinAsync()
+        {
+            string secret = AdminSession.CurrentSecret ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(secret) || IsChatRaffleBusy)
+            {
+                return;
+            }
+
+            try
+            {
+                IsChatRaffleBusy = true;
+                (bool success, string? winnerNick, string? error) =
+                    await _mainViewModel.ChatService.TriggerTestRouletteAsync(secret);
+                if (!success)
+                {
+                    ShowNotificationSafe(
+                        "Test Spin Failed",
+                        error ?? "Could not trigger test roulette spin.",
+                        ControlAppearance.Danger
+                    );
+                    return;
+                }
+
+                ShowNotificationSafe(
+                    "🧪 Live Test Spin Started",
+                    $"Broadcasted live test roulette to connected clients (landing on {winnerNick ?? "participant"}).",
+                    ControlAppearance.Success
+                );
             }
             finally
             {

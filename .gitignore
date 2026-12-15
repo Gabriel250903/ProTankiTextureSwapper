@@ -6,6 +6,7 @@ obj/
 *.user
 *.userosscache
 *.sln.docstates
+*.coderabbit.yaml
 
 project.lock.json
 project.fragment.lock.json
@@ -46,3 +47,18 @@ Desktop.ini
 !.dev.vars.example
 .env*
 !.env.example
+
+# mobile clients
+android-client/
+ios-client/
+.github/workflows/build-android-apk.yml
+.github/workflows/build-ios-ipa.yml
+
+# native core
+NativeCore/
+TextureSwapper.CoreNative.dll
+TextureSwapper.CoreNative.pdb
+
+# private built JS modules (not yet publicly released)
+Scripts/DesktopSwapper.js
+Scripts/SupplyTimers.js

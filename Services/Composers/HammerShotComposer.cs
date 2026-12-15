@@ -20,9 +20,19 @@ namespace TextureSwapper.Services.Composers
         {
             EnsureTemplatesLoaded();
 
-            return _acrossGrayTemplate == null || _acrossAlphaTemplate == null
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Hammer",
+                "ShotAcross",
+                _acrossGrayTemplate,
+                _acrossAlphaTemplate,
+                options,
+                512,
+                256
+            );
+
+            return grayData == null || alphaData == null
                 ? CreateDefaultEmptyBitmap(256, 128)
-                : ColorizePreview(_acrossGrayTemplate, _acrossAlphaTemplate, options);
+                : ColorizePreview(grayData, alphaData, options);
         }
 
         public void SaveShotTara(
@@ -33,19 +43,29 @@ namespace TextureSwapper.Services.Composers
         {
             EnsureTemplatesLoaded();
 
-            (CachedTextureData? grayData, string alphaFileName) = component switch
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, string alphaFileName) = component switch
             {
                 HammerShotComponent.ShotAcross => (
                     _acrossGrayTemplate,
+                    _acrossAlphaTemplate,
                     "hammer_shot_across_alpha.jpg"
                 ),
                 HammerShotComponent.ShotAlong => (
                     _alongGrayTemplate,
+                    _alongAlphaTemplate,
                     "hammer_shot_along_alpha.jpg"
                 ),
-                HammerShotComponent.Smoke => (_smokeGrayTemplate, "hammer_smoke_alpha.jpg"),
-                _ => (_acrossGrayTemplate, "hammer_shot_across_alpha.jpg"),
+                HammerShotComponent.Smoke => (_smokeGrayTemplate, _smokeAlphaTemplate, "hammer_smoke_alpha.jpg"),
+                _ => (_acrossGrayTemplate, _acrossAlphaTemplate, "hammer_shot_across_alpha.jpg"),
             };
+
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Hammer",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
+            );
 
             if (grayData == null)
             {
@@ -70,11 +90,7 @@ namespace TextureSwapper.Services.Composers
                 );
             }
 
-            BitmapSource colorBmp = ColorizeRgb(grayData, options);
-            byte[] colorJpegBytes = EncodeToJpeg(colorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
-
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayData, alphaData, alphaPath, options);
         }
 
         public void SaveShotImage(
@@ -85,16 +101,27 @@ namespace TextureSwapper.Services.Composers
         {
             EnsureTemplatesLoaded();
 
-            CachedTextureData? grayData =
-                component switch
-                {
-                    HammerShotComponent.PelletTrail => _pelletGrayTemplate,
-                    HammerShotComponent.Sparkle => _sparkleGrayTemplate,
-                    _ => null,
-                }
-                ?? throw new InvalidOperationException(
+            CachedTextureData? stockGray = component switch
+            {
+                HammerShotComponent.PelletTrail => _pelletGrayTemplate,
+                HammerShotComponent.Sparkle => _sparkleGrayTemplate,
+                _ => null,
+            };
+
+            (CachedTextureData? grayData, _) = ResolveTemplates(
+                "Hammer",
+                component.ToString(),
+                stockGray,
+                null,
+                options
+            );
+
+            if (grayData == null)
+            {
+                throw new InvalidOperationException(
                     $"Template data for {component} is not loaded."
                 );
+            }
 
             BitmapSource colorBmp = ColorizeRgb(grayData, options);
             SaveImageFile(colorBmp, outputPath);

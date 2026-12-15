@@ -34,87 +34,17 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (CachedTextureData? grayTemplate, _, _) = GetTemplates(component);
-            if (grayTemplate == null)
-            {
-                return CreateDefaultEmptyBitmap(256, 256);
-            }
-
-            int width = grayTemplate.Width;
-            int height = grayTemplate.Height;
-            int stride = width * 4;
-            byte[] outputPixels = ArrayPool<byte>.Shared.Rent(height * stride);
-            byte[] templatePixels = grayTemplate.Pixels;
-
-            double hue = options.Hue;
-            double saturation = options.Saturation;
-            double brightness = options.Brightness;
-            double contrast = options.Contrast;
-            double brightnessOffset = brightness / 100.0;
-            int totalPixels = width * height;
-
-            ColorHelper.HslToRgb(
-                hue / 360.0,
-                saturation / 100.0,
-                0.5,
-                out byte pureR,
-                out byte pureG,
-                out byte pureB
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, _) = GetTemplates(component);
+            (CachedTextureData? grayTemplate, _) = ResolveTemplates(
+                "Smoky",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
             );
-
-            try
-            {
-                for (int i = 0; i < totalPixels; i++)
-                {
-                    int pixelOffset = i * 4;
-                    byte gray = templatePixels[pixelOffset + 2];
-
-                    double luminance = gray / 255.0;
-                    if (options.Invert)
-                    {
-                        luminance = 1.0 - luminance;
-                    }
-
-                    double lum = luminance + brightnessOffset;
-                    lum = ((lum - 0.5) * contrast) + 0.5;
-                    lum = Math.Clamp(lum, 0.0, 1.0);
-
-                    double outR = pureR / 255.0 * lum;
-                    double outG = pureG / 255.0 * lum;
-                    double outB = pureB / 255.0 * lum;
-
-                    if (lum > 0.85)
-                    {
-                        double core = (lum - 0.85) / 0.15;
-                        core = core * core * 0.5;
-                        outR += (1.0 - outR) * core;
-                        outG += (1.0 - outG) * core;
-                        outB += (1.0 - outB) * core;
-                    }
-
-                    outputPixels[pixelOffset] = (byte)Math.Clamp(outB * 255.0, 0, 255);
-                    outputPixels[pixelOffset + 1] = (byte)Math.Clamp(outG * 255.0, 0, 255);
-                    outputPixels[pixelOffset + 2] = (byte)Math.Clamp(outR * 255.0, 0, 255);
-                    outputPixels[pixelOffset + 3] = 255;
-                }
-
-                BitmapSource source = BitmapSource.Create(
-                    width,
-                    height,
-                    96,
-                    96,
-                    PixelFormats.Bgr32,
-                    null,
-                    outputPixels,
-                    stride
-                );
-                source.Freeze();
-                return source;
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(outputPixels);
-            }
+            return grayTemplate == null
+                ? CreateDefaultEmptyBitmap(256, 256)
+                : ColorizeRgb(grayTemplate, options);
         }
 
         public BitmapSource ComposePreview(
@@ -123,104 +53,17 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate, _) = GetTemplates(
-                component
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, _) = GetTemplates(component);
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Smoky",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
             );
-            if (grayTemplate == null || alphaTemplate == null)
-            {
-                return CreateDefaultEmptyBitmap(256, 256);
-            }
-
-            int sheetWidth = grayTemplate.Width;
-            int sheetHeight = grayTemplate.Height;
-            int previewStride = sheetWidth * 4;
-            byte[] previewPixels = ArrayPool<byte>.Shared.Rent(sheetHeight * previewStride);
-
-            double hue = options.Hue;
-            double saturation = options.Saturation;
-            double brightness = options.Brightness;
-            double contrast = options.Contrast;
-            double brightnessOffset = brightness / 100.0;
-
-            byte[] grayPixels = grayTemplate.Pixels;
-            byte[] alphaPixels = alphaTemplate.Pixels;
-
-            ColorHelper.HslToRgb(
-                hue / 360.0,
-                saturation / 100.0,
-                0.5,
-                out byte pureR,
-                out byte pureG,
-                out byte pureB
-            );
-
-            try
-            {
-                for (int y = 0; y < sheetHeight; y++)
-                {
-                    for (int x = 0; x < sheetWidth; x++)
-                    {
-                        int sheetOffset = ((y * sheetWidth) + x) * 4;
-
-                        byte gray = grayPixels[sheetOffset + 2];
-                        byte alpha = alphaPixels[sheetOffset + 2];
-
-                        if (alpha == 0)
-                        {
-                            previewPixels[sheetOffset] = 0;
-                            previewPixels[sheetOffset + 1] = 0;
-                            previewPixels[sheetOffset + 2] = 0;
-                            previewPixels[sheetOffset + 3] = 0;
-                            continue;
-                        }
-
-                        double luminance = gray / 255.0;
-                        if (options.Invert)
-                        {
-                            luminance = 1.0 - luminance;
-                        }
-
-                        double lum = luminance + brightnessOffset;
-                        lum = ((lum - 0.5) * contrast) + 0.5;
-                        lum = Math.Clamp(lum, 0.0, 1.0);
-
-                        double outR = pureR / 255.0 * lum;
-                        double outG = pureG / 255.0 * lum;
-                        double outB = pureB / 255.0 * lum;
-
-                        if (lum > 0.85)
-                        {
-                            double core = (lum - 0.85) / 0.15;
-                            core = core * core * 0.5;
-                            outR += (1.0 - outR) * core;
-                            outG += (1.0 - outG) * core;
-                            outB += (1.0 - outB) * core;
-                        }
-
-                        previewPixels[sheetOffset] = (byte)Math.Clamp(outB * 255.0, 0, 255);
-                        previewPixels[sheetOffset + 1] = (byte)Math.Clamp(outG * 255.0, 0, 255);
-                        previewPixels[sheetOffset + 2] = (byte)Math.Clamp(outR * 255.0, 0, 255);
-                        previewPixels[sheetOffset + 3] = alpha;
-                    }
-                }
-
-                BitmapSource source = BitmapSource.Create(
-                    sheetWidth,
-                    sheetHeight,
-                    96,
-                    96,
-                    PixelFormats.Bgra32,
-                    null,
-                    previewPixels,
-                    previewStride
-                );
-                source.Freeze();
-                return source;
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(previewPixels);
-            }
+            return grayTemplate == null || alphaTemplate == null
+                ? CreateDefaultEmptyBitmap(256, 256)
+                : ColorizePreview(grayTemplate, alphaTemplate, options);
         }
 
         public void SaveTara(
@@ -230,7 +73,7 @@ namespace TextureSwapper.Services.Composers
         )
         {
             EnsureTemplatesLoaded();
-            (_, _, string alphaFileName) = GetTemplates(component);
+            (CachedTextureData? stockGray, CachedTextureData? stockAlpha, string alphaFileName) = GetTemplates(component);
 
             string alphaPath = Path.Combine(GetTexturesDirectory(), alphaFileName);
             if (!File.Exists(alphaPath))
@@ -241,11 +84,19 @@ namespace TextureSwapper.Services.Composers
                 );
             }
 
-            BitmapSource colorBmp = ComposeColorBitmap(options, component);
-            byte[] colorJpegBytes = EncodeToJpeg(colorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Smoky",
+                component.ToString(),
+                stockGray,
+                stockAlpha,
+                options
+            );
+            if (grayTemplate == null)
+            {
+                return;
+            }
 
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayTemplate, alphaTemplate, alphaPath, options);
         }
 
         public void SaveImage(
@@ -351,8 +202,8 @@ namespace TextureSwapper.Services.Composers
                     return alt;
                 }
 
-                string asmDir =
-                    Path.GetDirectoryName(typeof(SmokyShotComposer).Assembly.Location) ?? "";
+                string asmDir = Path.GetDirectoryName(typeof(SmokyShotComposer).Assembly.Location)
+                    ?? "";
                 string asmPath = Path.Combine(
                     asmDir,
                     "Textures",

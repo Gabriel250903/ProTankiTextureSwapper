@@ -4,6 +4,7 @@ using System.Windows.Input;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
+using TextureSwapper.Services;
 using TextureSwapper.ViewModels.Base;
 using Wpf.Ui.Controls;
 
@@ -15,13 +16,19 @@ namespace TextureSwapper.ViewModels.Tabs
         private readonly IPremiumService _premiumService;
         private readonly INotificationService _notificationService;
         private readonly ISettingsService _settingsService;
+        private readonly PackLogListener _packLogListener;
+        private readonly SemaphoreSlim _connectLock = new(1, 1);
+
+        private string _connectedNickname = string.Empty;
 
         private string _inputText = string.Empty;
         private int _snowflakes;
         private int _streak;
         private string _badge = string.Empty;
         private bool _isConnected;
-        private string _statusText = "Disconnected";
+        private string _statusText = LocalizationService.Instance.GetString(
+            "Loc_Chat_StatusDisconnected"
+        );
         private bool _hasPendingSkinVoucher;
         private string _selectedBadge = "None";
         private bool _isUpdatingBadge;
@@ -144,18 +151,60 @@ namespace TextureSwapper.ViewModels.Tabs
         public ICommand ReconnectCommand { get; }
         public ICommand ToggleAuroraThemeCommand { get; }
         public ICommand NavigateToGiftedSkinCommand { get; }
+        public ICommand DismissRouletteCommand { get; }
+
+        public ObservableCollection<RouletteSlot> RouletteSlots { get; } = [];
+
+        private bool _isRouletteVisible;
+        public bool IsRouletteVisible
+        {
+            get => _isRouletteVisible;
+            private set => _ = SetProperty(ref _isRouletteVisible, value);
+        }
+
+        private bool _isRouletteFinished;
+        public bool IsRouletteFinished
+        {
+            get => _isRouletteFinished;
+            private set => _ = SetProperty(ref _isRouletteFinished, value);
+        }
+
+        private string _rouletteHeaderText = "🌌 NORDKAPP GRAND RAFFLE - LIVE DRAW";
+        public string RouletteHeaderText
+        {
+            get => _rouletteHeaderText;
+            private set => _ = SetProperty(ref _rouletteHeaderText, value);
+        }
+
+        private string _rouletteTotalTicketsText = string.Empty;
+        public string RouletteTotalTicketsText
+        {
+            get => _rouletteTotalTicketsText;
+            private set => _ = SetProperty(ref _rouletteTotalTicketsText, value);
+        }
+
+        private string _rouletteWinnerBannerText = string.Empty;
+        public string RouletteWinnerBannerText
+        {
+            get => _rouletteWinnerBannerText;
+            private set => _ = SetProperty(ref _rouletteWinnerBannerText, value);
+        }
+
+        public event EventHandler<RaffleRouletteEventArgs>? RouletteAnimationRequested;
 
         public ChatTabViewModel(
             IChatService chatService,
             IPremiumService premiumService,
             INotificationService notificationService,
-            ISettingsService settingsService
+            ISettingsService settingsService,
+            PackLogListener packLogListener
         )
         {
             _chatService = chatService;
             _premiumService = premiumService;
             _notificationService = notificationService;
             _settingsService = settingsService;
+            _packLogListener = packLogListener;
 
             SendCommand = new AsyncRelayCommand(async _ => await SendCurrentMessageAsync());
             QuickCommand = new AsyncRelayCommand(async param =>
@@ -177,6 +226,11 @@ namespace TextureSwapper.ViewModels.Tabs
                     NavigateToGiftedSkinRequested?.Invoke(this, skinName);
                 }
             });
+            DismissRouletteCommand = new RelayCommand(_ =>
+            {
+                IsRouletteVisible = false;
+                IsRouletteFinished = false;
+            });
 
             _chatService.HistoryReceived += OnHistoryReceived;
             _chatService.MessageReceived += OnMessageReceived;
@@ -185,6 +239,72 @@ namespace TextureSwapper.ViewModels.Tabs
             _chatService.ConnectionStateChanged += OnConnectionStateChanged;
             _chatService.GrandPrizeReceived += OnGrandPrizeReceived;
             _chatService.SkinVoucherWon += OnSkinVoucherWon;
+            _chatService.RaffleRouletteStarted += OnRaffleRouletteStarted;
+            _packLogListener.InGameNicknameDetected += OnInGameNicknameDetected;
+        }
+
+        private string ResolveEffectiveNickname()
+        {
+            if (!string.IsNullOrWhiteSpace(_packLogListener.LastDetectedNickname))
+            {
+                return _packLogListener.LastDetectedNickname.Trim();
+            }
+
+            AppSettings settings = _settingsService.Load();
+            return string.IsNullOrWhiteSpace(settings.UserNickname)
+                ? Environment.UserName
+                : settings.UserNickname.Trim();
+        }
+
+        private void OnInGameNicknameDetected(string detectedNickname)
+        {
+            if (string.IsNullOrWhiteSpace(detectedNickname))
+            {
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                await _connectLock.WaitAsync();
+                try
+                {
+                    if (!_chatService.HasAccess || !_chatService.IsConnected)
+                    {
+                        return;
+                    }
+
+                    string cleanNick = detectedNickname.Trim();
+                    if (cleanNick.Length > 24)
+                    {
+                        cleanNick = cleanNick[..24];
+                    }
+
+                    if (string.Equals(_connectedNickname, cleanNick, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+
+                    _ = Application.Current?.Dispatcher.InvokeAsync(() =>
+                    {
+                        StatusText = LocalizationService.Instance.GetString(
+                            "Loc_Chat_StatusSyncingNickname",
+                            cleanNick
+                        );
+                    });
+
+                    await _chatService.DisconnectAsync();
+                    _connectedNickname = cleanNick;
+                    await _chatService.ConnectAsync(cleanNick);
+                }
+                catch
+                {
+                    // Ignore transient reconnect errors; user can still click Reconnect
+                }
+                finally
+                {
+                    _connectLock.Release();
+                }
+            });
         }
 
         public async Task EnsureConnectedAsync()
@@ -197,18 +317,29 @@ namespace TextureSwapper.ViewModels.Tabs
                 return;
             }
 
+            await _connectLock.WaitAsync();
             try
             {
-                StatusText = "Connecting to North Pole...";
-                AppSettings settings = _settingsService.Load();
-                string nickname = string.IsNullOrWhiteSpace(settings.UserNickname)
-                    ? Environment.UserName
-                    : settings.UserNickname;
+                if (!_chatService.HasAccess || _chatService.IsConnected)
+                {
+                    return;
+                }
+
+                StatusText = LocalizationService.Instance.GetString("Loc_Chat_StatusConnecting");
+                string nickname = ResolveEffectiveNickname();
+                _connectedNickname = nickname.Length > 24 ? nickname[..24] : nickname;
                 await _chatService.ConnectAsync(nickname);
             }
             catch (Exception ex)
             {
-                StatusText = $"Connection failed: {ex.Message}";
+                StatusText = LocalizationService.Instance.GetString(
+                    "Loc_Chat_StatusConnectionFailed",
+                    ex.Message
+                );
+            }
+            finally
+            {
+                _connectLock.Release();
             }
         }
 
@@ -325,7 +456,9 @@ namespace TextureSwapper.ViewModels.Tabs
             _ = Application.Current?.Dispatcher.InvokeAsync(() =>
             {
                 IsConnected = connected;
-                StatusText = connected ? "Connected — North Pole Terminal" : "Disconnected";
+                StatusText = connected
+                    ? LocalizationService.Instance.GetString("Loc_Chat_StatusConnected")
+                    : LocalizationService.Instance.GetString("Loc_Chat_StatusDisconnected");
             });
         }
 
@@ -335,8 +468,8 @@ namespace TextureSwapper.ViewModels.Tabs
             {
                 HasPendingSkinVoucher = true;
                 await _notificationService.ShowAsync(
-                    "🌟 Mythic Gift Unwrapped!",
-                    "You won a 1-Skin Premium Voucher! Go to the Skins tab and swap any 1 Premium skin to claim it.",
+                    LocalizationService.Instance.GetString("Loc_Chat_MythicGiftTitle"),
+                    LocalizationService.Instance.GetString("Loc_Chat_MythicGiftDesc"),
                     ControlAppearance.Success
                 );
             });
@@ -346,18 +479,59 @@ namespace TextureSwapper.ViewModels.Tabs
         {
             _ = Application.Current?.Dispatcher.InvokeAsync(async () =>
             {
-                AppSettings settings = _settingsService.Load();
-                string nickname = string.IsNullOrWhiteSpace(settings.UserNickname)
-                    ? Environment.UserName
-                    : settings.UserNickname;
+                string nickname = ResolveEffectiveNickname();
 
                 _ = await _premiumService.ActivatePremiumKeyAsync(lifetimeKey, nickname);
                 await _notificationService.ShowAsync(
-                    "🎄 Christmas 2026 Raffle Winner!",
-                    $"CONGRATULATIONS! You won the 1-of-1 Lifetime Premium License Key!\n\nKey: {lifetimeKey}\n\nYour Lifetime Premium features have been automatically unlocked!",
+                    LocalizationService.Instance.GetString("Loc_Chat_RaffleWinnerTitle"),
+                    LocalizationService.Instance.GetString(
+                        "Loc_Chat_RaffleWinnerDesc",
+                        lifetimeKey
+                    ),
                     ControlAppearance.Success
                 );
             });
+        }
+
+        private void OnRaffleRouletteStarted(object? sender, RaffleRouletteEventArgs e)
+        {
+            _ = Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                RouletteSlots.Clear();
+                foreach (RouletteSlot slot in e.Reel)
+                {
+                    RouletteSlots.Add(slot);
+                }
+
+                _activeRouletteEvent = e;
+                RouletteHeaderText = e.IsTestSpin
+                    ? "🧪 NORDKAPP ROULETTE - TEST SPIN"
+                    : "🌌 NORDKAPP GRAND RAFFLE - LIVE DRAW";
+                RouletteTotalTicketsText = $"🎟️ {e.TotalTickets} Total Tickets";
+                RouletteWinnerBannerText = string.Empty;
+                IsRouletteFinished = false;
+                IsRouletteVisible = true;
+                RouletteAnimationRequested?.Invoke(this, e);
+            });
+        }
+
+        private RaffleRouletteEventArgs? _activeRouletteEvent;
+
+        public bool CompleteRouletteSpin(RaffleRouletteEventArgs e)
+        {
+            if (!ReferenceEquals(_activeRouletteEvent, e) || !IsRouletteVisible)
+            {
+                return false;
+            }
+
+            string author = string.IsNullOrWhiteSpace(e.WinnerBadge)
+                ? e.WinnerNickname
+                : $"[{e.WinnerBadge}] {e.WinnerNickname}";
+            RouletteWinnerBannerText = e.IsTestSpin
+                ? $"🧪 TEST LANDED ON: {author} ({e.WinnerTickets} 🎟️)"
+                : $"🏆 LIFETIME KEY WINNER: {author} ({e.WinnerTickets} 🎟️)!";
+            IsRouletteFinished = true;
+            return true;
         }
     }
 }

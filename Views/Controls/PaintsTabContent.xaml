@@ -351,7 +351,7 @@
                                     FontSize="10"
                                     FontWeight="SemiBold"
                                     Foreground="Black"
-                                    Text="PREMIUM"
+                                    Text="{DynamicResource Loc_Skins_Premium}"
                                   />
                                 </StackPanel>
                               </Border>
@@ -370,7 +370,7 @@
                                   FontSize="10"
                                   FontWeight="Bold"
                                   Foreground="White"
-                                  Text="🎁 GIFTED"
+                                  Text="{DynamicResource Loc_Common_Gifted}"
                                 />
                               </Border>
                             </Grid>
@@ -460,6 +460,14 @@
                 Content="{DynamicResource Loc_Paints_ApplySelected}"
                 FontWeight="Bold"
                 Icon="{ui:SymbolIcon Flash24}"
+              />
+
+              <CheckBox
+                Margin="10,5,5,5"
+                VerticalAlignment="Center"
+                Content="{DynamicResource Loc_Paints_SwapGaragePreview}"
+                IsChecked="{Binding SwapPaintGaragePreview}"
+                ToolTip="{DynamicResource Loc_Paints_SwapGaragePreviewTooltip}"
               />
             </WrapPanel>
           </Grid>

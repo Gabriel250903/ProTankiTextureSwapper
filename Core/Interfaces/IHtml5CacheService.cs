@@ -23,7 +23,8 @@ namespace TextureSwapper.Core.Interfaces
         bool IsShadersEnabled(string cacheRootPath);
         (bool Success, string? ErrorMessage) ApplyShaders(
             string cacheRootPath,
-            string toggleHotkey = "F8"
+            string toggleHotkey = "F8",
+            Action<string>? onStatus = null
         );
         (bool Success, string? ErrorMessage) RestoreDefaultShaders(string cacheRootPath);
         (bool Success, string? ErrorMessage) ApplySkinAnimations(
@@ -37,9 +38,12 @@ namespace TextureSwapper.Core.Interfaces
             bool shadersEnabled,
             string shaderHotkey,
             bool skinAnimEnabled = false,
-            string skinAnimHotkey = "F9"
+            string skinAnimHotkey = "F9",
+            Action<string>? onStatus = null
         );
         void SyncShotDynamicLighting(string cacheRootPath);
+        void SyncOtherPlayerVisualFilters(string cacheRootPath);
+        void SyncMouseControlsWithoutFullscreen(string cacheRootPath);
         void InvalidateCache();
     }
 }

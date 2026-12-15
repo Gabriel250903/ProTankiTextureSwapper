@@ -660,8 +660,7 @@ namespace TextureSwapper.Core.Models
             }
 
             string parentRelFolder = match.Groups[1].Value;
-            string asmDir =
-                Path.GetDirectoryName(typeof(SkinModel).Assembly.Location)
+            string asmDir = Path.GetDirectoryName(typeof(SkinModel).Assembly.Location)
                 ?? AppContext.BaseDirectory;
             string parentFullFolder = Path.Combine(asmDir, parentRelFolder);
             string devDir = Path.GetFullPath(
@@ -717,6 +716,15 @@ namespace TextureSwapper.Core.Models
 
         [JsonIgnore]
         public string DetailsTarget { get; set; } = string.Empty;
+
+        [JsonIgnore]
+        public long? PreviewResourceId { get; set; }
+
+        [JsonIgnore]
+        public string PreviewTargetUrl { get; set; } = string.Empty;
+
+        [JsonIgnore]
+        public bool SwapPaintGaragePreview { get; set; } = true;
 
         [JsonPropertyName("DetailsTarget")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -842,8 +850,7 @@ namespace TextureSwapper.Core.Models
             {
                 return PreviewImage;
             }
-            string asmDir =
-                Path.GetDirectoryName(typeof(SkinModel).Assembly.Location)
+            string asmDir = Path.GetDirectoryName(typeof(SkinModel).Assembly.Location)
                 ?? AppContext.BaseDirectory;
 
             if (!string.IsNullOrEmpty(PreviewImage))

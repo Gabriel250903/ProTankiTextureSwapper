@@ -16,23 +16,19 @@ namespace TextureSwapper.Services.Composers
         {
             EnsureTemplatesLoaded();
 
-            CachedTextureData? grayData = isMain ? _mainGrayTemplateData : _endGrayTemplateData;
-            CachedTextureData? alphaData = isMain ? _mainAlphaTemplateData : _endAlphaTemplateData;
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Twins",
+                isMain ? "Main" : "End",
+                isMain ? _mainGrayTemplateData : _endGrayTemplateData,
+                isMain ? _mainAlphaTemplateData : _endAlphaTemplateData,
+                options,
+                isMain ? 1024 : 512,
+                isMain ? 1024 : 512
+            );
 
             return grayData == null || alphaData == null
                 ? CreateDefaultEmptyBitmap(256, 128)
                 : ColorizePreview(grayData, alphaData, options);
-        }
-
-        private BitmapSource ComposeBall(TwinsShotRenderOptions options, bool isMain)
-        {
-            EnsureTemplatesLoaded();
-
-            CachedTextureData? grayData = isMain ? _mainGrayTemplateData : _endGrayTemplateData;
-
-            return grayData == null
-                ? CreateDefaultEmptyBitmap(256, 128)
-                : ColorizeRgb(grayData, options);
         }
 
         public void SaveBallTara(TwinsShotRenderOptions options, string outputPath, bool isMain)
@@ -53,11 +49,22 @@ namespace TextureSwapper.Services.Composers
                 throw new FileNotFoundException("Twins ball alpha mask not found.", alphaPath);
             }
 
-            BitmapSource ballColorBmp = ComposeBall(options, isMain);
-            byte[] colorJpegBytes = EncodeToJpeg(ballColorBmp);
-            byte[] alphaJpegBytes = File.ReadAllBytes(alphaPath);
+            (CachedTextureData? grayData, CachedTextureData? alphaData) = ResolveTemplates(
+                "Twins",
+                isMain ? "Main" : "End",
+                isMain ? _mainGrayTemplateData : _endGrayTemplateData,
+                isMain ? _mainAlphaTemplateData : _endAlphaTemplateData,
+                options,
+                isMain ? 1024 : 512,
+                isMain ? 1024 : 512
+            );
 
-            SaveTara(outputPath, colorJpegBytes, alphaJpegBytes);
+            if (grayData == null)
+            {
+                return;
+            }
+
+            SaveTaraWithOptionalCustomAlpha(outputPath, grayData, alphaData, alphaPath, options);
         }
 
         private static void EnsureTemplatesLoaded()
@@ -84,6 +91,8 @@ namespace TextureSwapper.Services.Composers
             string mainAlpha = Path.Combine(dir, "twins_main_alpha.jpg");
             string endGray = Path.Combine(dir, "twins_end_gray.png");
             string endAlpha = Path.Combine(dir, "twins_end_alpha.jpg");
+            string muzzleGray = Path.Combine(dir, "twins_muzzle_flash_gray.png");
+            string muzzleAlpha = Path.Combine(dir, "twins_muzzle_flash_alpha.jpg");
 
             if (File.Exists(mainGray) && _mainGrayTemplateData == null)
             {
@@ -103,6 +112,68 @@ namespace TextureSwapper.Services.Composers
             if (File.Exists(endAlpha) && _endAlphaTemplateData == null)
             {
                 _endAlphaTemplateData = LoadTextureData(endAlpha);
+            }
+
+            if (File.Exists(muzzleGray) && _muzzleGrayTemplateData == null)
+            {
+                _muzzleGrayTemplateData = LoadTextureData(muzzleGray);
+            }
+
+            if (File.Exists(muzzleAlpha) && _muzzleAlphaTemplateData == null)
+            {
+                _muzzleAlphaTemplateData = LoadTextureData(muzzleAlpha);
+            }
+        }
+
+        private static CachedTextureData? _muzzleGrayTemplateData;
+        private static CachedTextureData? _muzzleAlphaTemplateData;
+
+        public void SaveMuzzleFlash(
+            TwinsShotRenderOptions options,
+            string imagePath,
+            string alphaPath
+        )
+        {
+            EnsureTemplatesLoaded();
+
+            (CachedTextureData? grayTemplate, CachedTextureData? alphaTemplate) = ResolveTemplates(
+                "Twins",
+                "MuzzleFlash",
+                _muzzleGrayTemplateData,
+                _muzzleAlphaTemplateData,
+                options,
+                128,
+                128
+            );
+
+            if (grayTemplate == null)
+            {
+                return;
+            }
+
+            BitmapSource tinted = ColorizeRgb(grayTemplate, options);
+            SaveImageFile(tinted, imagePath, asPng: false, quality: 92);
+
+            string stockAlphaPath = Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory,
+                "Textures",
+                "ShotEffects",
+                "Turrets",
+                "Twins",
+                "twins_muzzle_flash_alpha.jpg"
+            );
+
+            if (options.CustomEffectKey != "Original" && alphaTemplate != null)
+            {
+                File.WriteAllBytes(alphaPath, EncodeAlphaJpeg(alphaTemplate));
+            }
+            else if (File.Exists(stockAlphaPath))
+            {
+                File.Copy(stockAlphaPath, alphaPath, true);
+            }
+            else if (alphaTemplate != null)
+            {
+                File.WriteAllBytes(alphaPath, EncodeAlphaJpeg(alphaTemplate));
             }
         }
     }

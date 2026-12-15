@@ -56,12 +56,16 @@ namespace TextureSwapper.Helpers.Utilities
 
         public static (string ColorHex, bool IsDark) ComputeFromOptions(IShotColorOptions options)
         {
-            double normalizedHue = ((options.Hue % 360.0) + 360.0) % 360.0 / 360.0;
-            double saturation = Math.Clamp(options.Saturation / 100.0, 0.0, 1.0);
+            double normalizedHue = (((options.Hue % 360.0) + 360.0) % 360.0) / 360.0;
+            double sat = Math.Clamp(options.Saturation / 100.0, 0.0, 2.0);
             double baseLum = options.Invert ? 0.30 : 0.50;
             double brightnessOffset = options.Brightness / 100.0;
+            double scaledLum =
+                brightnessOffset < 0.0
+                    ? baseLum * (1.0 + brightnessOffset)
+                    : baseLum * (1.0 + (brightnessOffset * 2.0));
             double lum = Math.Clamp(
-                ((baseLum + brightnessOffset - 0.5) * options.Contrast) + 0.5,
+                ((scaledLum - 0.5) * options.Contrast) + 0.5,
                 0.0,
                 1.0
             );
@@ -73,12 +77,44 @@ namespace TextureSwapper.Helpers.Utilities
 
             ColorHelper.HslToRgb(
                 normalizedHue,
-                saturation,
-                lum,
-                out byte r,
-                out byte g,
-                out byte b
+                1.0,
+                0.5,
+                out byte hueRByte,
+                out byte hueGByte,
+                out byte hueBByte
             );
+
+            double hueR = hueRByte / 255.0;
+            double hueG = hueGByte / 255.0;
+            double hueB = hueBByte / 255.0;
+
+            double tintR, tintG, tintB;
+            if (sat <= 1.0)
+            {
+                tintR = 1.0 + ((hueR - 1.0) * sat);
+                tintG = 1.0 + ((hueG - 1.0) * sat);
+                tintB = 1.0 + ((hueB - 1.0) * sat);
+            }
+            else
+            {
+                double gamma = 1.0 + ((sat - 1.0) * 1.25);
+                tintR = Math.Pow(hueR, gamma);
+                tintG = Math.Pow(hueG, gamma);
+                tintB = Math.Pow(hueB, gamma);
+            }
+
+            if (brightnessOffset > 0.0)
+            {
+                double whiteMix = brightnessOffset * lum;
+                tintR += (1.0 - tintR) * whiteMix;
+                tintG += (1.0 - tintG) * whiteMix;
+                tintB += (1.0 - tintB) * whiteMix;
+            }
+
+            byte r = (byte)Math.Clamp(tintR * lum * 255.0, 0, 255);
+            byte g = (byte)Math.Clamp(tintG * lum * 255.0, 0, 255);
+            byte b = (byte)Math.Clamp(tintB * lum * 255.0, 0, 255);
+
             if (r == 0 && g == 0 && b == 0)
             {
                 return ("#000000", true);

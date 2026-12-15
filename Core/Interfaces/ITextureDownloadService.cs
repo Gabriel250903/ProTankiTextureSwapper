@@ -7,5 +7,9 @@ namespace TextureSwapper.Core.Interfaces
             Action<string, double>? onProgress = null,
             CancellationToken cancellationToken = default
         );
+        Task<bool> SyncDeltaTexturesAsync(
+            Action<string, double>? onProgress = null,
+            CancellationToken cancellationToken = default
+        );
     }
 }

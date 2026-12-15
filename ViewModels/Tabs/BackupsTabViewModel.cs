@@ -27,9 +27,8 @@ namespace TextureSwapper.ViewModels.Tabs
         public BackupsTabViewModel(MainViewModel mainVM)
         {
             _mainVM = mainVM;
-            RestoreBackupCommand = new AsyncRelayCommand(
-                ExecuteRestoreBackup,
-                param => !_mainVM.IsLoading && (param is BackupModel || SelectedBackup != null)
+            RestoreBackupCommand = new AsyncRelayCommand(ExecuteRestoreBackup, param =>
+                !_mainVM.IsLoading && (param is BackupModel || SelectedBackup != null)
             );
         }
 
@@ -75,7 +74,7 @@ namespace TextureSwapper.ViewModels.Tabs
             }
 
             if (
-                !_mainVM.Settings.IsPremiumUnlocked
+                !_mainVM.PremiumService.IsPremiumUnlocked
                 && (
                     backupToRestore.DisplayName.Contains(
                         "Isida",

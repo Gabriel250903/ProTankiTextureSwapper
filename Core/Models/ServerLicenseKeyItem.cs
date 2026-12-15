@@ -105,6 +105,53 @@ namespace TextureSwapper.Core.Models
             }
         }
 
+        private bool _isShared;
+        public bool IsShared
+        {
+            get => _isShared;
+            set
+            {
+                if (_isShared != value)
+                {
+                    _isShared = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasSharedBadge));
+                    OnPropertyChanged(nameof(SharedBadgeText));
+                }
+            }
+        }
+
+        private List<string> _allowedPlatforms = [];
+        public List<string> AllowedPlatforms
+        {
+            get => _allowedPlatforms;
+            set
+            {
+                _allowedPlatforms = value ?? [];
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasSharedBadge));
+                OnPropertyChanged(nameof(SharedBadgeText));
+            }
+        }
+
+        public bool HasSharedBadge => IsShared || AllowedPlatforms.Count > 0;
+
+        public string SharedBadgeText
+        {
+            get
+            {
+                if (!IsShared && AllowedPlatforms.Count == 0)
+                {
+                    return string.Empty;
+                }
+                string plat =
+                    AllowedPlatforms.Count > 0
+                        ? string.Join(", ", AllowedPlatforms)
+                        : "all platforms";
+                return IsShared ? $"Shared · {plat}" : plat;
+            }
+        }
+
         public bool IsActive =>
             Status.Equals("Active", StringComparison.OrdinalIgnoreCase)
             || Status.Equals("Activated", StringComparison.OrdinalIgnoreCase);
