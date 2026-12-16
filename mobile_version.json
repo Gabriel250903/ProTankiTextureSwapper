@@ -1,12 +1,12 @@
 {
   "versionCode": 3,
   "versionName": "1.1.0",
-  "changelog": "ProTanki Mobile v1.1.0 Alpha — Swapped Texture Max Size (downscaling), In-Battle FPS Limiter (up to 144 FPS), Auto Battery Saver (<20%), Static Animated Paint fallback, Gyro Smoothing, radial gamepad deadzone, IME-safe search & chat bar, notch shortEdges support, patched JS cache, and major proxy/FFmpeg/TextureSwapper stability fixes.",
+  "changelog": "ProTanki Mobile v1.1.0 Alpha — In-Battle FPS Limiter (up to 144 FPS), Auto Battery Saver (<20%), Static Animated Paint fallback, Tank Explosion FPS/freeze fix, Gyro Smoothing, radial gamepad deadzone, IME-safe search & chat bar, notch shortEdges support, patched JS cache, and major proxy/FFmpeg/TextureSwapper stability fixes.",
   "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.1.0-alpha/app-release.apk",
   "pack": {
     "version": 2,
     "minAppVersionCode": 3,
-    "sha256": "551e717bd2a7cccf824dfd091982552c1d849b6e40041241377b3ee062922163",
+    "sha256": "6aeb749944ecd6db05227896d1dd04735b1e49f854639fd724948c73b91781e1",
     "url": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.1.0-alpha/protanki_pack_android.js"
   },
   "ffmpegPlugin": {
