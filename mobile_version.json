@@ -1,13 +1,13 @@
 {
-  "versionCode": 3,
-  "versionName": "1.1.0",
-  "changelog": "ProTanki Mobile v1.1.0 Alpha — In-Battle FPS Limiter (up to 144 FPS), Auto Battery Saver (<20%), Static Animated Paint fallback, Tank Explosion FPS/freeze fix, Gyro Smoothing, radial gamepad deadzone, IME-safe search & chat bar, notch shortEdges support, patched JS cache, and major proxy/FFmpeg/TextureSwapper stability fixes.",
-  "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.1.0-alpha/app-release.apk",
+  "versionCode": 4,
+  "versionName": "1.1.1",
+  "changelog": "ProTanki Mobile v1.1.1 Alpha — HUD-Only (Ultra-Lite) Mode (~225 KB), Low-End GPU / Lite Mode, lazy WebGL hooks, Discord RPC pause/shutdown clear, and low-RAM WebView optimizations.",
+  "apkUrl": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.1.1-alpha/app-release.apk",
   "pack": {
-    "version": 2,
-    "minAppVersionCode": 3,
-    "sha256": "6aeb749944ecd6db05227896d1dd04735b1e49f854639fd724948c73b91781e1",
-    "url": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.1.0-alpha/protanki_pack_android.js"
+    "version": 3,
+    "minAppVersionCode": 4,
+    "sha256": "15b3877e268202628740a1d02dcb0972c24ca22a12aed597f078a7d237fc3662",
+    "url": "https://github.com/Gabriel250903/ProTankiTextureSwapper/releases/download/mobile-v1.1.1-alpha/protanki_pack_android.js"
   },
   "ffmpegPlugin": {
     "versionCode": 1,
