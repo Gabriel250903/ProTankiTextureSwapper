@@ -1,6 +1,6 @@
+using Serilog;
 using System.IO;
 using System.Text.RegularExpressions;
-using Serilog;
 using TextureSwapper.Core.Models;
 
 namespace TextureSwapper.Services
@@ -10,25 +10,21 @@ namespace TextureSwapper.Services
         private const string LiveSwapStartMarker = "/*__TS_LIVE_SWAP_S__*/";
         private const string LiveSwapEndMarker = "/*__TS_LIVE_SWAP_E__*/";
 
-        // CORE: ResourceService n702 constructor
         [GeneratedRegex(
             @"constructor\((?<a>[A-Za-z0-9_$]+),(?<b>[A-Za-z0-9_$]+),(?<c>[A-Za-z0-9_$]+),(?<d>[A-Za-z0-9_$]+)\)\{this\['loader'\]=\k<a>,this\['registry'\]=\k<b>,"
         )]
         private static partial Regex LiveSwapCoreResSvcRegex();
 
-        // CORE: Tr 1BNT async deserializer method name
         [GeneratedRegex(
             @"async\['(?<fn>\$p\d+)'\]\((?<a>[A-Za-z0-9_$]+)\)\{let\s+(?<b>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\(\k<a>\);if\(\k<b>===null\)return!\[\];this\['files'\]\['clear'\]\(\);"
         )]
         private static partial Regex LiveSwapCoreTrDeserRegex();
 
-        // CORE: TankVisualBuilder geo cache prop
         [GeneratedRegex(
             @"this\['(?<geo>\$p\d+)'\]\['(?<get>\$p\d+)'\]\('geo\|res\|'\+(?<r>[A-Za-z0-9_$]+)\['id'\]\+'\|'\+\k<r>\['version'\]"
         )]
         private static partial Regex LiveSwapCoreTvbGeoRegex();
 
-        // GARAGE: app-garage-tank-preview ngAfterViewInit & ngOnDestroy
         [GeneratedRegex(
             @"\['ngAfterViewInit'\]\(\)\{[^}]*?this\['stage'\]=(?<s>[A-Za-z0-9_$]+),this\['tank'\]=new\s+[A-Za-z0-9_$]+\(\k<s>\['root'\][^;]+?,this\['box'\]=new\s+[A-Za-z0-9_$]+\(\k<s>\['root'\][^;]+?,this\['(?<loadBox>\$p\d+)'\]\(\),this\['(?<loadTank>\$p\d+)'\]\(\);\}"
         )]
@@ -37,13 +33,11 @@ namespace TextureSwapper.Services
         [GeneratedRegex(@"\['ngOnDestroy'\]\(\)\{this\['rotation'\]\['stop'\]\(\)")]
         private static partial Regex LiveSwapGarageDestroyRegex();
 
-        // BATTLE: ih tank factory load method
         [GeneratedRegex(
             @"async\['(?<fn>\$p\d+)'\]\((?<tank>[A-Za-z0-9_$]+),(?<sig>[A-Za-z0-9_$]+)\)\{let\s+(?<vis>[A-Za-z0-9_$]+)=await\s+this\['visuals'\]\['load'\]\(\k<tank>\);"
         )]
         private static partial Regex LiveSwapBattleIhLoadRegex();
 
-        // BATTLE: ah roster class constructor, snapshot.apply, dispose
         [GeneratedRegex(
             @"(?<cls>[A-Za-z0-9_$]+)=class\{constructor\((?<l>[A-Za-z0-9_$]+)\)\{this\['links'\]=\k<l>;\}\['reconcile'\]\((?<list>[A-Za-z0-9_$]+)\)\{let\s+\{entities:"
         )]
@@ -59,17 +53,20 @@ namespace TextureSwapper.Services
         )]
         private static partial Regex LiveSwapBattleRosterDisposeRegex();
 
-        // BATTLE: EffectsMaterialRegistry nn constructor
         [GeneratedRegex(
             @"constructor\((?<r>[A-Za-z0-9_$]+),(?<s>[A-Za-z0-9_$]+)='EffectsMaterialRegistry'\)\{this\['resources'\]=\k<r>,this\['source'\]=\k<s>,"
         )]
         private static partial Regex LiveSwapBattleNnRegex();
 
-        internal static bool ContainsLiveSwapMarkers(string jsText) =>
-            jsText.Contains(LiveSwapStartMarker, StringComparison.Ordinal);
+        internal static bool ContainsLiveSwapMarkers(string jsText)
+        {
+            return jsText.Contains(LiveSwapStartMarker, StringComparison.Ordinal);
+        }
 
-        internal static string StripLiveSwapHooks(string jsText) =>
-            RemoveMarkerSection(jsText, LiveSwapStartMarker, LiveSwapEndMarker);
+        internal static string StripLiveSwapHooks(string jsText)
+        {
+            return RemoveMarkerSection(jsText, LiveSwapStartMarker, LiveSwapEndMarker);
+        }
 
         internal static string PatchCoreBundleForLiveSwap(
             string jsText,
@@ -86,7 +83,7 @@ namespace TextureSwapper.Services
             string result = clean;
 
             string? trDeserFn = null;
-            Match trMatch = LiveSwapCoreTrDeserRegex().Match(result);
+            Match trMatch = PatchSignatureProvider.MatchHook("LiveSwap.CoreTrDeser", result, LiveSwapCoreTrDeserRegex());
             if (trMatch.Success)
             {
                 trDeserFn = trMatch.Groups["fn"].Value;
@@ -96,7 +93,7 @@ namespace TextureSwapper.Services
 
             string? geoProp = null;
             string? texProp = null;
-            Match geoMatch = LiveSwapCoreTvbGeoRegex().Match(result);
+            Match geoMatch = PatchSignatureProvider.MatchHook("LiveSwap.CoreTvbGeo", result, LiveSwapCoreTvbGeoRegex());
             if (geoMatch.Success)
             {
                 geoProp = geoMatch.Groups["geo"].Value;
@@ -151,7 +148,7 @@ namespace TextureSwapper.Services
                 missingHooks.Add("CORE_TVB_GEO");
             }
 
-            Match resMatch = LiveSwapCoreResSvcRegex().Match(result);
+            Match resMatch = PatchSignatureProvider.MatchHook("LiveSwap.CoreResSvc", result, LiveSwapCoreResSvcRegex());
             if (resMatch.Success)
             {
                 string metaAssign =
@@ -186,7 +183,7 @@ namespace TextureSwapper.Services
             string result = clean;
 
             string? trDeserFn = null;
-            Match trMatch = LiveSwapCoreTrDeserRegex().Match(result);
+            Match trMatch = PatchSignatureProvider.MatchHook("LiveSwap.CoreTrDeser", result, LiveSwapCoreTrDeserRegex());
             if (trMatch.Success)
             {
                 trDeserFn = trMatch.Groups["fn"].Value;
@@ -198,7 +195,7 @@ namespace TextureSwapper.Services
                 missingHooks.Add("CORE_TR_DESER");
             }
 
-            Match resMatch = LiveSwapCoreResSvcRegex().Match(result);
+            Match resMatch = PatchSignatureProvider.MatchHook("LiveSwap.CoreResSvc", result, LiveSwapCoreResSvcRegex());
             if (resMatch.Success)
             {
                 string metaAssign = trDeserFn != null
@@ -233,7 +230,7 @@ namespace TextureSwapper.Services
             string clean = StripLiveSwapHooks(jsText);
             string result = clean;
 
-            Match pvMatch = LiveSwapGaragePreviewRegex().Match(result);
+            Match pvMatch = PatchSignatureProvider.MatchHook("LiveSwap.GaragePreview", result, LiveSwapGaragePreviewRegex());
             if (pvMatch.Success)
             {
                 string loadBox = pvMatch.Groups["loadBox"].Value;
@@ -247,7 +244,7 @@ namespace TextureSwapper.Services
                 );
                 matchedHooks.Add("GARAGE_PREVIEW");
 
-                Match destroyMatch = LiveSwapGarageDestroyRegex().Match(result);
+                Match destroyMatch = PatchSignatureProvider.MatchHook("LiveSwap.GarageDestroy", result, LiveSwapGarageDestroyRegex());
                 if (destroyMatch.Success)
                 {
                     int openBraceEnd =
@@ -280,7 +277,7 @@ namespace TextureSwapper.Services
             string clean = StripLiveSwapHooks(jsText);
             string result = clean;
 
-            Match ihMatch = LiveSwapBattleIhLoadRegex().Match(result);
+            Match ihMatch = PatchSignatureProvider.MatchHook("LiveSwap.BattleIhLoad", result, LiveSwapBattleIhLoadRegex());
             if (ihMatch.Success)
             {
                 symbols["ihLoadFn"] = ihMatch.Groups["fn"].Value;
@@ -297,7 +294,7 @@ namespace TextureSwapper.Services
                 missingHooks.Add("BATTLE_IH_LOAD");
             }
 
-            Match rosterMatch = LiveSwapBattleRosterRegex().Match(result);
+            Match rosterMatch = PatchSignatureProvider.MatchHook("LiveSwap.BattleRoster", result, LiveSwapBattleRosterRegex());
             if (rosterMatch.Success)
             {
                 int ctorInsert =
@@ -308,14 +305,15 @@ namespace TextureSwapper.Services
                     $"{LiveSwapStartMarker}globalThis['__tsBattleRoster']=this;{LiveSwapEndMarker}"
                 );
 
-                result = LiveSwapBattleSnapshotApplyRegex()
-                    .Replace(
-                        result,
-                        m =>
-                            $"{LiveSwapStartMarker}({m.Groups["ent"].Value}['__tsTankData']={m.Groups["data"].Value}),{LiveSwapEndMarker}{m.Value}"
-                    );
+                result = PatchSignatureProvider.ReplaceAll(
+                    "LiveSwap.BattleSnapshotApply",
+                    result,
+                    LiveSwapBattleSnapshotApplyRegex(),
+                    m =>
+                        $"{LiveSwapStartMarker}({m.Groups["ent"].Value}['__tsTankData']={m.Groups["data"].Value}),{LiveSwapEndMarker}{m.Value}"
+                );
 
-                Match rDispMatch = LiveSwapBattleRosterDisposeRegex().Match(result);
+                Match rDispMatch = PatchSignatureProvider.MatchHook("LiveSwap.BattleRosterDispose", result, LiveSwapBattleRosterDisposeRegex());
                 if (rDispMatch.Success)
                 {
                     int dispBrace = rDispMatch.Index + "['dispose'](){".Length;
@@ -332,7 +330,7 @@ namespace TextureSwapper.Services
                 missingHooks.Add("BATTLE_ROSTER");
             }
 
-            Match nnMatch = LiveSwapBattleNnRegex().Match(result);
+            Match nnMatch = PatchSignatureProvider.MatchHook("LiveSwap.BattleNn", result, LiveSwapBattleNnRegex());
             if (nnMatch.Success)
             {
                 int insertPos = nnMatch.Index + nnMatch.Length;

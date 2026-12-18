@@ -1,10 +1,10 @@
+using Serilog;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
@@ -18,13 +18,9 @@ namespace TextureSwapper.ViewModels.Tabs
     {
         private readonly MainViewModel _mainVM;
         private readonly JsonSerializerOptions options = new() { WriteIndented = true };
-        private string _selectedItemName = string.Empty;
-        private SkinModel? _selectedSkin;
-        private InGamePaintModel? _selectedInGamePaint;
-        private string _customPaintSearchQuery = string.Empty;
-        private string _inGamePaintSearchQuery = string.Empty;
 
         public ObservableCollection<InGamePaintModel> InGamePaints { get; } = [];
+        public ObservableCollection<List<InGamePaintModel>> InGamePaintsRows { get; } = [];
         public List<InGamePaintModel> AllInGamePaints { get; set; } = [];
         public ObservableCollection<string> ItemNames { get; } = [];
         public ObservableCollection<SkinModel> FilteredSkins { get; } = [];
@@ -32,28 +28,28 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public string SelectedItemName
         {
-            get => _selectedItemName;
+            get;
             set
             {
-                if (SetProperty(ref _selectedItemName, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterSkins();
                 }
             }
-        }
+        } = string.Empty;
 
         public SkinModel? SelectedSkin
         {
-            get => _selectedSkin;
-            set => SetProperty(ref _selectedSkin, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         public InGamePaintModel? SelectedInGamePaint
         {
-            get => _selectedInGamePaint;
+            get;
             set
             {
-                if (SetProperty(ref _selectedInGamePaint, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(ShowCustomPaints));
                     OnPropertyChanged(nameof(ShowInGamePaints));
@@ -67,27 +63,27 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public string CustomPaintSearchQuery
         {
-            get => _customPaintSearchQuery;
+            get;
             set
             {
-                if (SetProperty(ref _customPaintSearchQuery, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterSkins();
                 }
             }
-        }
+        } = string.Empty;
 
         public string InGamePaintSearchQuery
         {
-            get => _inGamePaintSearchQuery;
+            get;
             set
             {
-                if (SetProperty(ref _inGamePaintSearchQuery, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterInGamePaints();
                 }
             }
-        }
+        } = string.Empty;
 
         public bool ShowCustomPaints => SelectedInGamePaint != null;
         public bool ShowInGamePaints => SelectedInGamePaint == null;
@@ -109,6 +105,7 @@ namespace TextureSwapper.ViewModels.Tabs
         public ICommand SwapCommand { get; }
         public ICommand GoBackToInGamePaintsCommand { get; }
         public ICommand ToggleSkinSelectionCommand { get; }
+        public ICommand SelectInGamePaintCommand { get; }
         public ICommand ClearCacheCommand => _mainVM.ClearCacheCommand;
         public ICommand RestoreCommand => _mainVM.RestoreCommand;
 
@@ -124,6 +121,13 @@ namespace TextureSwapper.ViewModels.Tabs
             );
             GoBackToInGamePaintsCommand = new RelayCommand(_ => SelectedInGamePaint = null);
             ToggleSkinSelectionCommand = new RelayCommand(ExecuteToggleSkinSelection);
+            SelectInGamePaintCommand = new RelayCommand(param =>
+            {
+                if (param is InGamePaintModel paint)
+                {
+                    SelectedInGamePaint = paint;
+                }
+            });
         }
 
         public void OnSkinsLoaded()
@@ -174,6 +178,38 @@ namespace TextureSwapper.ViewModels.Tabs
                 foreach (InGamePaintModel paint in filtered.OrderBy(p => p.Name))
                 {
                     InGamePaints.Add(paint);
+                }
+                UpdateInGamePaintsRows();
+            });
+        }
+
+        private int _inGamePaintColumns = 4;
+
+        public void UpdateInGamePaintColumns(int cols)
+        {
+            if (_inGamePaintColumns != cols)
+            {
+                _inGamePaintColumns = cols;
+                UpdateInGamePaintsRows();
+            }
+        }
+
+        public void UpdateInGamePaintsRows()
+        {
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                InGamePaintsRows.Clear();
+                List<InGamePaintModel>? currentChunk = null;
+                int chunkSize = Math.Max(1, _inGamePaintColumns);
+
+                for (int i = 0; i < InGamePaints.Count; i++)
+                {
+                    if (i % chunkSize == 0)
+                    {
+                        currentChunk = [];
+                        InGamePaintsRows.Add(currentChunk);
+                    }
+                    currentChunk?.Add(InGamePaints[i]);
                 }
             });
         }
@@ -245,12 +281,11 @@ namespace TextureSwapper.ViewModels.Tabs
             });
         }
 
-        private bool _isFoldersPaneVisible = true;
         public bool IsFoldersPaneVisible
         {
-            get => _isFoldersPaneVisible;
-            set => SetProperty(ref _isFoldersPaneVisible, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = true;
 
         private int _columns = 3;
 
@@ -283,13 +318,6 @@ namespace TextureSwapper.ViewModels.Tabs
             });
         }
 
-        private static bool TargetsOverlap(SkinModel a, SkinModel b)
-        {
-            return (!string.IsNullOrEmpty(a.DetailsTarget) && a.DetailsTarget == b.DetailsTarget)
-                || (!string.IsNullOrEmpty(a.LightmapTarget) && a.LightmapTarget == b.LightmapTarget)
-                || (!string.IsNullOrEmpty(a.AlphaTarget) && a.AlphaTarget == b.AlphaTarget);
-        }
-
         private void ExecuteToggleSkinSelection(object? parameter)
         {
             if (parameter is SkinModel skin)
@@ -305,20 +333,22 @@ namespace TextureSwapper.ViewModels.Tabs
                     {
                         if (
                             otherSkin != skin
-                            && otherSkin.Category == skin.Category
-                            && otherSkin.ItemName == skin.ItemName
+                            && otherSkin.Category.Equals(
+                                "Paints",
+                                StringComparison.OrdinalIgnoreCase
+                            )
                             && otherSkin.IsSelected
-                            && TargetsOverlap(skin, otherSkin)
                         )
                         {
                             otherSkin.IsSelected = false;
                             Log.Information(
-                                $"Deselected conflicting paint {otherSkin.Name} because {skin.Name} was selected."
+                                $"Deselected previous paint {otherSkin.Name} because {skin.Name} was selected."
                             );
                         }
                     }
                 }
 
+                SelectedSkin = skin.IsSelected ? skin : null;
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -637,11 +667,12 @@ namespace TextureSwapper.ViewModels.Tabs
 
                     foreach (SkinModel skin in _mainVM.AllSkins)
                     {
-                        if (skin.Category == "Paints")
+                        if (skin.Category.Equals("Paints", StringComparison.OrdinalIgnoreCase))
                         {
                             skin.IsSelected = false;
                         }
                     }
+                    SelectedSkin = null;
                 }
 
                 if (

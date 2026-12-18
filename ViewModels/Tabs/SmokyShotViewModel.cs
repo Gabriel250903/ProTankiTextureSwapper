@@ -27,21 +27,20 @@ namespace TextureSwapper.ViewModels.Tabs
             "Muzzle Glow",
         ];
 
-        private string _selectedComponentOption = "Critical Hit 1 (Fireball)";
         public string SelectedComponentOption
         {
-            get => _selectedComponentOption;
+            get;
             set
             {
-                if (SetProperty(ref _selectedComponentOption, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdatePreview();
                 }
             }
-        }
+        } = "Critical Hit 1 (Fireball)";
 
         private SmokyShotComponent CurrentComponent =>
-            _selectedComponentOption switch
+            SelectedComponentOption switch
             {
                 "Muzzle Flash" => SmokyShotComponent.MuzzleFlash,
                 "Critical Hit 2 (Blast Wave)" => SmokyShotComponent.CriticalHit2,
@@ -74,7 +73,10 @@ namespace TextureSwapper.ViewModels.Tabs
         }
 
         protected override string TurretKey => "Smoky";
-        protected override void OnColorOptionsChanged() => UpdatePreview();
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
 
         public SmokyShotRenderOptions ToRenderOptions()
         {

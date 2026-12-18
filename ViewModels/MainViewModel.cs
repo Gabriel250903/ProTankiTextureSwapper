@@ -1,3 +1,4 @@
+using Serilog;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
@@ -6,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -25,11 +25,6 @@ namespace TextureSwapper.ViewModels
 {
     public class MainViewModel : ViewModelBase
     {
-        private bool _isLoading;
-        private string _updateStatus = string.Empty;
-        private string _backgroundStatus = string.Empty;
-        private string _cachePath = string.Empty;
-
         public ISwapService SwapService { get; }
         public IUpdateService UpdateService { get; }
         public ITextureDownloadService TextureDownloadService { get; }
@@ -64,7 +59,9 @@ namespace TextureSwapper.ViewModels
 
         public bool IsSeasonalThemeActive => SeasonalThemeService.IsSeasonalActive;
         public bool IsSeasonalAtmosphereVisible =>
-            IsSeasonalThemeActive && Settings.EnableSeasonalAtmosphereAnimation;
+            IsSeasonalThemeActive
+            && Settings.EnableSeasonalAtmosphereAnimation
+            && !IsGlobalAuroraThemeVisible;
         public string AppLogoSource =>
             (IsSeasonalThemeActive && Settings.EnableSeasonalAppLogo)
                 ? SeasonalThemeConfig.Current.AppLogoSource
@@ -115,47 +112,36 @@ namespace TextureSwapper.ViewModels
 
         public string DeviceHwidDisplay => DeviceBanService.GetDeviceHardwareId();
 
-        private bool _isDeviceBanned;
         public bool IsDeviceBanned
         {
-            get => _isDeviceBanned;
-            set => SetProperty(ref _isDeviceBanned, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private bool _isDeviceTempBanned;
         public bool IsDeviceTempBanned
         {
-            get => _isDeviceTempBanned;
-            set => SetProperty(ref _isDeviceTempBanned, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private string _deviceBanTagText = "SUSPENDED";
         public string DeviceBanTagText
         {
-            get => _deviceBanTagText;
-            set => SetProperty(ref _deviceBanTagText, value);
-        }
-
-        private string _deviceBanHeading = "Device Access Restricted";
+            get;
+            set => SetProperty(ref field, value);
+        } = "SUSPENDED";
         public string DeviceBanHeading
         {
-            get => _deviceBanHeading;
-            set => SetProperty(ref _deviceBanHeading, value);
-        }
-
-        private string _deviceBanExpiryDisplay = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = "Device Access Restricted";
         public string DeviceBanExpiryDisplay
         {
-            get => _deviceBanExpiryDisplay;
-            set => SetProperty(ref _deviceBanExpiryDisplay, value);
-        }
-
-        private string _deviceBanReason = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public string DeviceBanReason
         {
-            get => _deviceBanReason;
-            set => SetProperty(ref _deviceBanReason, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
         public SkinsTabViewModel SkinsTabVM { get; }
         public PaintsTabViewModel PaintsTabVM { get; }
@@ -171,21 +157,21 @@ namespace TextureSwapper.ViewModels
         private readonly SemaphoreSlim _html5ScriptSyncLock = new(1, 1);
         private int _activeBackgroundOps;
         private volatile bool _hasCompletedInitialScriptSync;
-        private bool _isChristmasChatVisible = true;
+
         public bool IsChristmasChatVisible
         {
-            get => _isChristmasChatVisible;
-            private set => _ = SetProperty(ref _isChristmasChatVisible, value);
-        }
+            get;
+            private set => _ = SetProperty(ref field, value);
+        } = true;
 
         public bool IsGlobalAuroraThemeVisible => ChatTabVM.IsSpecialThemeActive;
 
         public bool IsLoading
         {
-            get => _isLoading;
+            get;
             set
             {
-                if (SetProperty(ref _isLoading, value))
+                if (SetProperty(ref field, value))
                 {
                     CommandManager.InvalidateRequerySuggested();
                 }
@@ -194,15 +180,15 @@ namespace TextureSwapper.ViewModels
 
         public string UpdateStatus
         {
-            get => _updateStatus;
-            set => SetProperty(ref _updateStatus, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
         public string BackgroundStatus
         {
-            get => _backgroundStatus;
-            set => SetProperty(ref _backgroundStatus, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
         private void SetActiveOrBackgroundStatus(string status, bool isBackground)
         {
@@ -236,9 +222,15 @@ namespace TextureSwapper.ViewModels
 
         public string CachePath
         {
-            get => _cachePath;
-            set => SetProperty(ref _cachePath, value);
-        }
+            get;
+            set
+            {
+                if (SetProperty(ref field, value))
+                {
+                    StartOrUpdateCacheDataWatcher(value);
+                }
+            }
+        } = string.Empty;
 
         public double UIScale
         {
@@ -310,6 +302,7 @@ namespace TextureSwapper.ViewModels
                 if (args.PropertyName == nameof(ChatTabViewModel.IsSpecialThemeActive))
                 {
                     OnPropertyChanged(nameof(IsGlobalAuroraThemeVisible));
+                    OnPropertyChanged(nameof(IsSeasonalAtmosphereVisible));
                     OnPropertyChanged(nameof(AppTitleText));
                 }
             };
@@ -506,7 +499,6 @@ namespace TextureSwapper.ViewModels
 
             try
             {
-                // Phase 1: Instant local-first boot so the Skins tab is usable immediately.
                 List<SkinModel> localSkins = await SkinSyncService.LoadLocalSkinsAsync();
                 if (localSkins.Count > 0)
                 {
@@ -611,7 +603,6 @@ namespace TextureSwapper.ViewModels
                 IsLoading = false;
                 UpdateStatus = string.Empty;
 
-                // Phase 2: Run Gatekeeper, license sync, non-active tabs, remote sync, and update checks concurrently in background.
                 await RunBackgroundStartupTasksAsync(ranDeltaTextureSync);
             }
             catch (Exception ex)
@@ -888,6 +879,150 @@ namespace TextureSwapper.ViewModels
         }
 
         private int _deferredPackSyncActive;
+        private FileSystemWatcher? _cacheDataWatcher;
+        private CancellationTokenSource? _cacheWatcherDebounceCts;
+        private readonly object _cacheWatcherLock = new();
+
+        private void StartOrUpdateCacheDataWatcher(string? cacheRootPath)
+        {
+            lock (_cacheWatcherLock)
+            {
+                _cacheWatcherDebounceCts?.Cancel();
+                _cacheWatcherDebounceCts?.Dispose();
+                _cacheWatcherDebounceCts = null;
+
+                _cacheDataWatcher?.Dispose();
+                _cacheDataWatcher = null;
+
+                if (string.IsNullOrWhiteSpace(cacheRootPath))
+                {
+                    return;
+                }
+
+                string? cacheDataDir = ResolveCacheDataDir(cacheRootPath);
+                if (string.IsNullOrEmpty(cacheDataDir) || !Directory.Exists(cacheDataDir))
+                {
+                    return;
+                }
+
+                try
+                {
+                    FileSystemWatcher watcher = new(cacheDataDir, "f_*")
+                    {
+                        NotifyFilter =
+                            NotifyFilters.FileName
+                            | NotifyFilters.LastWrite
+                            | NotifyFilters.Size,
+                        IncludeSubdirectories = false,
+                        EnableRaisingEvents = true,
+                    };
+                    watcher.Created += OnCacheDataBundleChanged;
+                    watcher.Changed += OnCacheDataBundleChanged;
+                    watcher.Renamed += OnCacheDataBundleChanged;
+                    _cacheDataWatcher = watcher;
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Failed to start Cache_Data watcher at {Dir}", cacheDataDir);
+                }
+            }
+        }
+
+        private static string? ResolveCacheDataDir(string cacheRootPath)
+        {
+            string trimmed = cacheRootPath.TrimEnd(
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar
+            );
+            if (
+                string.Equals(
+                    Path.GetFileName(trimmed),
+                    "Cache_Data",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                return trimmed;
+            }
+
+            string direct = Path.Combine(trimmed, "Cache", "Cache_Data");
+            if (Directory.Exists(direct))
+            {
+                return direct;
+            }
+
+            string sub = Path.Combine(trimmed, "Cache_Data");
+            return Directory.Exists(sub) ? sub : null;
+        }
+
+        private void OnCacheDataBundleChanged(object sender, FileSystemEventArgs e)
+        {
+            if (Path.GetFileName(e.Name ?? string.Empty).Contains('.'))
+            {
+                return;
+            }
+
+            CancellationToken token;
+            lock (_cacheWatcherLock)
+            {
+                _cacheWatcherDebounceCts?.Cancel();
+                _cacheWatcherDebounceCts?.Dispose();
+                _cacheWatcherDebounceCts = new CancellationTokenSource();
+                token = _cacheWatcherDebounceCts.Token;
+            }
+
+            _ = Task.Run(
+                async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(2000, token).ConfigureAwait(false);
+                        if (
+                            token.IsCancellationRequested
+                            || string.IsNullOrWhiteSpace(CachePath)
+                            || !Directory.Exists(CachePath)
+                        )
+                        {
+                            return;
+                        }
+
+                        string packHotkey = string.IsNullOrWhiteSpace(Settings.ProTankiPackHotkey)
+                            ? "F8"
+                            : Settings.ProTankiPackHotkey;
+                        string skinAnimHotkey = string.IsNullOrWhiteSpace(
+                            Settings.SkinAnimMenuHotkey
+                        )
+                            ? "F9"
+                            : Settings.SkinAnimMenuHotkey;
+
+                        bool hasPending = Html5CacheService.HasPendingHtml5Patches(
+                            CachePath,
+                            Settings,
+                            packHotkey,
+                            skinAnimHotkey
+                        );
+                        if (!hasPending)
+                        {
+                            return;
+                        }
+
+                        Log.Information(
+                            "Detected unpatched/updated ProTanki HTML5 bundles in Cache_Data; triggering auto-sync."
+                        );
+                        await SyncHtml5ScriptsAsync().ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        Log.Warning("Cache_Data watcher auto-sync was canceled.");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warning(ex, "Cache_Data watcher auto-sync failed.");
+                    }
+                },
+                token
+            );
+        }
 
         private async Task SyncHtml5ScriptsAsync()
         {
@@ -913,6 +1048,7 @@ namespace TextureSwapper.ViewModels
                         "Scripts/BattleLinkCopy.js",
                         "Scripts/BattleReplay.js",
                         "Scripts/ProfileViewer.js",
+                        "Scripts/patch_signatures.json",
                     ];
 
                     bool[] updatedFlags = await Task.WhenAll(
@@ -992,9 +1128,17 @@ namespace TextureSwapper.ViewModels
                     string packHotkey = string.IsNullOrWhiteSpace(Settings.ProTankiPackHotkey)
                         ? "F8"
                         : Settings.ProTankiPackHotkey;
+                    string skinAnimHotkey = string.IsNullOrWhiteSpace(Settings.SkinAnimMenuHotkey)
+                        ? "F9"
+                        : Settings.SkinAnimMenuHotkey;
                     bool updatePending = await Task.Run(() =>
                         forcePendingUpdate
-                        || Html5CacheService.IsShadersUpdatePending(CachePath, packHotkey)
+                        || Html5CacheService.HasPendingHtml5Patches(
+                            CachePath,
+                            Settings,
+                            packHotkey,
+                            skinAnimHotkey
+                        )
                     ).ConfigureAwait(false);
                     if (updatePending)
                     {
@@ -1492,7 +1636,7 @@ namespace TextureSwapper.ViewModels
 
         private async Task CheckChristmasChatAccessAsync()
         {
-            await ChatService.CheckAccessAsync();
+            _ = await ChatService.CheckAccessAsync();
             PremiumService.NotifyAdminStatusChanged();
             _ = Application.Current?.Dispatcher.InvokeAsync(() =>
             {

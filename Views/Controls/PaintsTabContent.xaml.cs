@@ -19,6 +19,24 @@ namespace TextureSwapper.Views.Controls
             }
         }
 
+        private void OnInGamePaintsSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (e.WidthChanged && DataContext is PaintsTabViewModel vm)
+            {
+                double width = e.NewSize.Width;
+                int cols = (int)((width - 20) / 230);
+                if (cols < 1)
+                {
+                    cols = 1;
+                }
+                if (cols > 6)
+                {
+                    cols = 6;
+                }
+                vm.UpdateInGamePaintColumns(cols);
+            }
+        }
+
         private void OnListSizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (e.WidthChanged && DataContext is PaintsTabViewModel vm)

@@ -1,7 +1,7 @@
+using Serilog;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
-using Serilog;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
 using TextureSwapper.Helpers.Utilities;
@@ -26,10 +26,6 @@ namespace TextureSwapper.ViewModels.Tabs
         private readonly Dictionary<string, QueuedSkinSwap> _queuedSwaps = new(
             StringComparer.OrdinalIgnoreCase
         );
-        private string _selectedItemName = string.Empty;
-        private SkinModel? _selectedSkin;
-        private string _selectedCategory = string.Empty;
-        private string _searchQuery = string.Empty;
         private string _selectedGarageTier = "M3";
         private CancellationTokenSource? _searchDebounceCts;
 
@@ -97,25 +93,24 @@ namespace TextureSwapper.ViewModels.Tabs
             FilterSkins();
         }
 
-        private string _selectedSortOption = "Name (A-Z)";
         public string SelectedSortOption
         {
-            get => _selectedSortOption;
+            get;
             set
             {
-                if (SetProperty(ref _selectedSortOption, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterSkins();
                 }
             }
-        }
+        } = "Name (A-Z)";
 
         public string SelectedCategory
         {
-            get => _selectedCategory;
+            get;
             set
             {
-                if (SetProperty(ref _selectedCategory, value))
+                if (SetProperty(ref field, value))
                 {
                     _mainVM.Settings.LastSelectedCategory = value;
                     if (!_mainVM.IsLoading)
@@ -129,7 +124,7 @@ namespace TextureSwapper.ViewModels.Tabs
                     FilterItems();
                 }
             }
-        }
+        } = string.Empty;
 
         public string SelectedGarageTier
         {
@@ -139,7 +134,7 @@ namespace TextureSwapper.ViewModels.Tabs
                 string next = string.IsNullOrWhiteSpace(value)
                     ? "M3"
                     : value.Trim().ToUpperInvariant();
-                if (next is not ("M3" or "M2" or "M1"))
+                if (next is not ("M3" or "M2" or "M1" or "M0"))
                 {
                     next = "M3";
                 }
@@ -166,9 +161,13 @@ namespace TextureSwapper.ViewModels.Tabs
         public bool IsM3TierSelected => SelectedGarageTier == "M3";
         public bool IsM2TierSelected => SelectedGarageTier == "M2";
         public bool IsM1TierSelected => SelectedGarageTier == "M1";
+        public bool IsM0TierSelected => SelectedGarageTier == "M0";
 
         public bool IsM1TierEnabled =>
             _mainVM.EquipmentTargetService.HasAnyMappedTargets("M1");
+
+        public bool IsM0TierEnabled =>
+            _mainVM.EquipmentTargetService.HasAnyMappedTargets("M0");
 
         public string M2TierToolTip => "Target M2 turrets & hulls in your garage";
 
@@ -176,6 +175,11 @@ namespace TextureSwapper.ViewModels.Tabs
             _mainVM.EquipmentTargetService.HasAnyMappedTargets("M1")
                 ? "Target M1 turrets & hulls in your garage"
                 : "M1 support coming soon";
+
+        public string M0TierToolTip =>
+            _mainVM.EquipmentTargetService.HasAnyMappedTargets("M0")
+                ? "Target M0 turrets & hulls in your garage"
+                : "M0 targets not mapped yet";
 
         public bool ShowNonM3Banner => IsGarageTierSelectorVisible && SelectedGarageTier != "M3";
 
@@ -253,10 +257,10 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public string SelectedItemName
         {
-            get => _selectedItemName;
+            get;
             set
             {
-                if (SetProperty(ref _selectedItemName, value))
+                if (SetProperty(ref field, value))
                 {
                     _mainVM.Settings.LastSelectedItemName = value;
                     if (!_mainVM.IsLoading)
@@ -267,15 +271,15 @@ namespace TextureSwapper.ViewModels.Tabs
                     FilterSkins();
                 }
             }
-        }
+        } = string.Empty;
 
         public SkinModel? SelectedSkin
         {
-            get => _selectedSkin;
+            get;
             set
             {
                 if (
-                    SetProperty(ref _selectedSkin, value)
+                    SetProperty(ref field, value)
                     && value != null
                     && _mainVM.IsSeasonalThemeActive
                 )
@@ -287,10 +291,10 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public string SearchQuery
         {
-            get => _searchQuery;
+            get;
             set
             {
-                if (SetProperty(ref _searchQuery, value))
+                if (SetProperty(ref field, value))
                 {
                     _searchDebounceCts?.Cancel();
                     _searchDebounceCts = new CancellationTokenSource();
@@ -309,7 +313,7 @@ namespace TextureSwapper.ViewModels.Tabs
                         );
                 }
             }
-        }
+        } = string.Empty;
 
         public string SelectAllText =>
             _queuedSwaps.Count > 0 ? "Deselect all textures" : "Select all available textures";
@@ -359,7 +363,11 @@ namespace TextureSwapper.ViewModels.Tabs
                     {
                         return;
                     }
-                    if (normalized is "M3" or "M2" or "M1")
+                    if (normalized == "M0" && !IsM0TierEnabled)
+                    {
+                        return;
+                    }
+                    if (normalized is "M3" or "M2" or "M1" or "M0")
                     {
                         SelectedGarageTier = normalized;
                     }
@@ -389,9 +397,12 @@ namespace TextureSwapper.ViewModels.Tabs
             OnPropertyChanged(nameof(IsM3TierSelected));
             OnPropertyChanged(nameof(IsM2TierSelected));
             OnPropertyChanged(nameof(IsM1TierSelected));
+            OnPropertyChanged(nameof(IsM0TierSelected));
             OnPropertyChanged(nameof(IsM1TierEnabled));
+            OnPropertyChanged(nameof(IsM0TierEnabled));
             OnPropertyChanged(nameof(M2TierToolTip));
             OnPropertyChanged(nameof(M1TierToolTip));
+            OnPropertyChanged(nameof(M0TierToolTip));
             OnPropertyChanged(nameof(ShowNonM3Banner));
             OnPropertyChanged(nameof(IsNonM3PartialTargets));
             OnPropertyChanged(nameof(NonM3BannerText));

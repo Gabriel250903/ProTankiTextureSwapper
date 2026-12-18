@@ -18,22 +18,16 @@ namespace TextureSwapper.Helpers.Utilities
 
         public static byte[] DecryptAsset(byte[] encryptedPayload, byte[] key)
         {
-            if (encryptedPayload == null || encryptedPayload.Length < HeaderSize)
-            {
-                throw new CryptographicException(
+            return encryptedPayload == null || encryptedPayload.Length < HeaderSize
+                ? throw new CryptographicException(
                     $"Invalid encrypted payload: minimum size is {HeaderSize} bytes."
-                );
-            }
-
-            if (key == null || key.Length != 32)
-            {
-                throw new ArgumentException(
+                )
+                : key == null || key.Length != 32
+                ? throw new ArgumentException(
                     "Decryption key must be 32 bytes (256-bit).",
                     nameof(key)
-                );
-            }
-
-            return NativeSecurityInterop.DecryptAsset(encryptedPayload, key);
+                )
+                : NativeSecurityInterop.DecryptAsset(encryptedPayload, key);
         }
 
         public static byte[] DecryptFile(string filePath, byte[] key)

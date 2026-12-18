@@ -1,8 +1,7 @@
+using Serilog;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -20,21 +19,20 @@ namespace TextureSwapper.ViewModels.Tabs
         public List<string> ComponentOptions { get; } =
         ["Ground Mound", "Rising Dust", "Dust Trail 1", "Dust Trail 2"];
 
-        private string _selectedComponentOption = "Ground Mound";
         public string SelectedComponentOption
         {
-            get => _selectedComponentOption;
+            get;
             set
             {
-                if (SetProperty(ref _selectedComponentOption, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdatePreview();
                 }
             }
-        }
+        } = "Ground Mound";
 
         private DustEffectComponent CurrentComponent =>
-            _selectedComponentOption switch
+            SelectedComponentOption switch
             {
                 "Rising Dust" => DustEffectComponent.Smoke,
                 "Dust Trail 1" => DustEffectComponent.Tracer,
@@ -66,7 +64,10 @@ namespace TextureSwapper.ViewModels.Tabs
         }
 
         protected override string TurretKey => "Dust";
-        protected override void OnColorOptionsChanged() => UpdatePreview();
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
 
         public DustEffectRenderOptions ToRenderOptions()
         {

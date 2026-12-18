@@ -1,6 +1,6 @@
+using Serilog;
 using System.IO;
 using System.Text.RegularExpressions;
-using Serilog;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 
@@ -14,29 +14,24 @@ namespace TextureSwapper.Services
         [GeneratedRegex(@"/\*__TS_MOUSE_NO_FS_S__\*/.*?/\*__TS_MOUSE_NO_FS_E__\*/", RegexOptions.Singleline)]
         private static partial Regex MouseNoFsStripRegex();
 
-        // Match Eb.$p4251: let _0xdoc=this['target']['document'];_0xarg&&!_0xdoc['fullscreenElement']&&Promise['resolve'](_0xdoc['documentElement']['requestFullscreen']?.())['catch'](()=>{});
         [GeneratedRegex(
             @"(let\s+(?<doc>[A-Za-z0-9_$]+)=this\['target'\]\['document'\];)(?<body>[A-Za-z0-9_$]+&&!\k<doc>\['fullscreenElement'\]&&Promise\['resolve'\]\(\k<doc>\['documentElement'\]\['requestFullscreen'\]\?\.\(\)\)\['catch'\]\(\(\)=>\{\}\);)"
         )]
         private static partial Regex MouseNoFsRequestFullscreenRegex();
 
-        // Match Eb.$p3370: ['$pXXXX']=()=>{this['target']['document']['fullscreenElement']||this['$pYYYY']();};
         [GeneratedRegex(
             @"(\['\$p\d+'\]=\(\)=>\{)(this\['target'\]\['document'\]\['fullscreenElement'\]\|\|this\['\$p\d+'\]\(\);\};)"
         )]
         private static partial Regex MouseNoFsFullscreenChangeRegex();
 
-        internal static bool ContainsMouseNoFsMarkers(string jsText) =>
-            jsText.Contains(MouseNoFsStartMarker, StringComparison.Ordinal);
+        internal static bool ContainsMouseNoFsMarkers(string jsText)
+        {
+            return jsText.Contains(MouseNoFsStartMarker, StringComparison.Ordinal);
+        }
 
         private static string StripMouseControlsNoFsPatches(string jsText)
         {
-            if (!ContainsMouseNoFsMarkers(jsText))
-            {
-                return jsText;
-            }
-
-            return MouseNoFsStripRegex().Replace(jsText, string.Empty);
+            return !ContainsMouseNoFsMarkers(jsText) ? jsText : MouseNoFsStripRegex().Replace(jsText, string.Empty);
         }
 
         private static string ApplyMouseControlsNoFsPatches(
@@ -49,13 +44,18 @@ namespace TextureSwapper.Services
             missingHooks = [];
             string result = jsText;
 
-            Match reqFsMatch = MouseNoFsRequestFullscreenRegex().Match(result);
+            Match reqFsMatch = PatchSignatureProvider.MatchHook(
+                "MouseControls.RequestFullscreen",
+                result,
+                MouseNoFsRequestFullscreenRegex()
+            );
             if (reqFsMatch.Success)
             {
-                result = MouseNoFsRequestFullscreenRegex().Replace(
+                result = PatchSignatureProvider.ReplaceFirst(
+                    "MouseControls.RequestFullscreen",
                     result,
-                    $"$1{MouseNoFsStartMarker}false&&{MouseNoFsEndMarker}${{body}}",
-                    1
+                    MouseNoFsRequestFullscreenRegex(),
+                    $"$1{MouseNoFsStartMarker}false&&{MouseNoFsEndMarker}${{body}}"
                 );
                 matchedHooks.Add("Eb.requestFullscreen");
             }
@@ -64,13 +64,18 @@ namespace TextureSwapper.Services
                 missingHooks.Add("Eb.requestFullscreen");
             }
 
-            Match fsChangeMatch = MouseNoFsFullscreenChangeRegex().Match(result);
+            Match fsChangeMatch = PatchSignatureProvider.MatchHook(
+                "MouseControls.FullscreenChange",
+                result,
+                MouseNoFsFullscreenChangeRegex()
+            );
             if (fsChangeMatch.Success)
             {
-                result = MouseNoFsFullscreenChangeRegex().Replace(
+                result = PatchSignatureProvider.ReplaceFirst(
+                    "MouseControls.FullscreenChange",
                     result,
-                    $"$1{MouseNoFsStartMarker}return;{MouseNoFsEndMarker}$2",
-                    1
+                    MouseNoFsFullscreenChangeRegex(),
+                    $"$1{MouseNoFsStartMarker}return;{MouseNoFsEndMarker}$2"
                 );
                 matchedHooks.Add("Eb.fullscreenchange");
             }
@@ -128,7 +133,7 @@ namespace TextureSwapper.Services
                     "Originals",
                     "Cache_Data"
                 );
-                Directory.CreateDirectory(originalsCacheDataDir);
+                _ = Directory.CreateDirectory(originalsCacheDataDir);
 
                 bool anyModified = false;
                 List<BundlePatchDiagnostic> diagnostics = [];

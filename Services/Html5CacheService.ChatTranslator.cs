@@ -1,6 +1,6 @@
+using Serilog;
 using System.IO;
 using System.Text.RegularExpressions;
-using Serilog;
 using TextureSwapper.Core.Models;
 
 namespace TextureSwapper.Services
@@ -116,7 +116,7 @@ namespace TextureSwapper.Services
 
                     if (isBattle)
                     {
-                        Match bl = CtBattleLinesRegex().Match(workingJs);
+                        Match bl = PatchSignatureProvider.MatchHook("ChatTranslator.BattleLines", workingJs, CtBattleLinesRegex());
                         if (bl.Success)
                         {
                             string prop = bl.Groups["prop"].Value;
@@ -138,7 +138,7 @@ namespace TextureSwapper.Services
                             missingHooks.Add(nameof(CtBattleLinesRegex));
                         }
 
-                        Match bo = CtBattleOutRegex().Match(workingJs);
+                        Match bo = PatchSignatureProvider.MatchHook("ChatTranslator.BattleOut", workingJs, CtBattleOutRegex());
                         if (bo.Success)
                         {
                             string msg = bo.Groups["msg"].Value;
@@ -163,7 +163,7 @@ namespace TextureSwapper.Services
 
                     if (isLobby)
                     {
-                        Match ll = CtLobbyLinesRegex().Match(workingJs);
+                        Match ll = PatchSignatureProvider.MatchHook("ChatTranslator.LobbyLines", workingJs, CtLobbyLinesRegex());
                         if (ll.Success)
                         {
                             string arr = ll.Groups["arr"].Value;
@@ -183,7 +183,7 @@ namespace TextureSwapper.Services
                             missingHooks.Add(nameof(CtLobbyLinesRegex));
                         }
 
-                        Match lo = CtLobbyOutRegex().Match(workingJs);
+                        Match lo = PatchSignatureProvider.MatchHook("ChatTranslator.LobbyOut", workingJs, CtLobbyOutRegex());
                         if (lo.Success)
                         {
                             string sendProp = lo.Groups["sendProp"].Value;

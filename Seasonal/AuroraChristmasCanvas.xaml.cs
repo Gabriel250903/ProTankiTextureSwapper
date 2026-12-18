@@ -16,7 +16,7 @@ namespace TextureSwapper.Seasonal
             public double DriftAmp;
             public double Phase;
             public double Radius;
-            public byte Alpha;
+            public int BrushIndex;
         }
 
         private struct FairyStar
@@ -26,27 +26,240 @@ namespace TextureSwapper.Seasonal
             public double Phase;
             public double Speed;
             public double Radius;
-            public Color BaseColor;
+            public int PaletteIndex;
+        }
+
+        private struct GarlandBulb
+        {
+            public double X;
+            public double Y;
+            public int ColorIndex;
+            public int Index;
         }
 
         private const int MaxSnow = 70;
         private const int MaxStars = 22;
+        private const int AlphaBuckets = 16;
+        private const double MinFrameIntervalSeconds = 1.0 / 60.0;
+
+        private static readonly Brush[] SnowBrushes = CreateAlphaBrushes(
+            Color.FromRgb(238, 248, 255),
+            minAlpha: 55,
+            maxAlpha: 205
+        );
+
+        private static readonly Color[] StarPalette =
+        [
+            Color.FromRgb(253, 224, 71),
+            Color.FromRgb(74, 222, 128),
+            Color.FromRgb(248, 113, 113),
+            Color.FromRgb(103, 232, 249),
+        ];
+
+        private static readonly Brush[][] StarBrushes =
+        [
+            .. StarPalette.Select(c => CreateAlphaBrushes(c, minAlpha: 25, maxAlpha: 150)),
+        ];
+
+        private static readonly Color[] BulbPalette =
+        [
+            Color.FromRgb(239, 68, 68),
+            Color.FromRgb(250, 204, 21),
+            Color.FromRgb(34, 197, 94),
+            Color.FromRgb(56, 189, 248),
+        ];
+
+        private static readonly Brush[][] GarlandGlowBrushes =
+        [
+            .. BulbPalette.Select(c => CreateAlphaBrushes(c, minAlpha: 35, maxAlpha: 110)),
+        ];
+
+        private static readonly Brush[][] GarlandCoreBrushes =
+        [
+            .. BulbPalette.Select(c => CreateAlphaBrushes(c, minAlpha: 110, maxAlpha: 240)),
+        ];
+
+        private static readonly Brush[] ShootingStarHeadBrushes = CreateAlphaBrushes(
+            Color.FromRgb(255, 255, 255),
+            minAlpha: 0,
+            maxAlpha: 190
+        );
+
+        private static readonly Pen[] ShootingStarTailPens = CreateAlphaPens(
+            Color.FromRgb(254, 240, 138),
+            minAlpha: 0,
+            maxAlpha: 190,
+            thickness: 2.0
+        );
+
+        private static readonly Brush SleighSilhouetteBrush = FreezeBrush(
+            Color.FromArgb(65, 226, 232, 240)
+        );
+        private static readonly Pen SleighReinPen = FreezePen(
+            Color.FromArgb(45, 253, 224, 71),
+            1.0
+        );
+        private static readonly Pen GarlandWirePen = FreezePen(
+            Color.FromArgb(80, 20, 83, 45),
+            2.0
+        );
+
+        private static readonly Brush BackHillBrush = FreezeBrush(
+            Color.FromArgb(26, 186, 230, 253)
+        );
+        private static readonly Brush FrontHillBrush = FreezeBrush(
+            Color.FromArgb(38, 241, 245, 249)
+        );
+
+        private static readonly Brush TrunkBrush = FreezeBrush(Color.FromArgb(110, 120, 53, 15));
+        private static readonly Brush[] TreeTierBrushes =
+        [
+            FreezeBrush(Color.FromArgb(95, 20, 83, 45)),
+            FreezeBrush(Color.FromArgb(105, 22, 101, 52)),
+            FreezeBrush(Color.FromArgb(115, 21, 128, 61)),
+        ];
+
+        private static readonly Brush[][] OrnamentBrushes =
+        [
+            CreateAlphaBrushes(Color.FromRgb(248, 113, 113), minAlpha: 120, maxAlpha: 230),
+            CreateAlphaBrushes(Color.FromRgb(250, 204, 21), minAlpha: 120, maxAlpha: 230),
+            CreateAlphaBrushes(Color.FromRgb(96, 165, 250), minAlpha: 120, maxAlpha: 230),
+        ];
+
+        private static readonly Brush[] StarGlowBrushes = CreateAlphaBrushes(
+            Color.FromRgb(253, 224, 71),
+            minAlpha: 50,
+            maxAlpha: 82
+        );
+
+        private static readonly Brush[] StarCoreBrushes = CreateAlphaBrushes(
+            Color.FromRgb(254, 240, 138),
+            minAlpha: 150,
+            maxAlpha: 245
+        );
+
+        private static readonly Brush SnowmanSnowBrush = FreezeBrush(
+            Color.FromArgb(135, 241, 245, 249)
+        );
+        private static readonly Brush SnowmanDarkBrush = FreezeBrush(
+            Color.FromArgb(170, 15, 23, 42)
+        );
+        private static readonly Brush SnowmanRedBrush = FreezeBrush(
+            Color.FromArgb(185, 220, 38, 38)
+        );
+        private static readonly Brush SnowmanCarrotBrush = FreezeBrush(
+            Color.FromArgb(200, 249, 115, 22)
+        );
+        private static readonly Brush SnowmanGoldBrush = FreezeBrush(
+            Color.FromArgb(190, 250, 204, 21)
+        );
+        private static readonly Pen SnowmanScarfPen = FreezePen(
+            Color.FromArgb(185, 220, 38, 38),
+            4.0
+        );
+        private static readonly Pen SnowmanArmPen = FreezePen(
+            Color.FromArgb(150, 120, 53, 15),
+            2.0
+        );
 
         private readonly SnowParticle[] _snow = new SnowParticle[MaxSnow];
         private readonly FairyStar[] _stars = new FairyStar[MaxStars];
         private readonly Random _rng = new();
         private readonly Stopwatch _sw = new();
 
+        private Window? _hostWindow;
         private double _lastTime;
         private bool _isRendering;
         private bool _initialized;
+
+        private double _cachedWidth = -1;
+        private double _cachedHeight = -1;
+        private PathGeometry? _cachedBackHillGeo;
+        private PathGeometry? _cachedFrontHillGeo;
+        private readonly List<PathGeometry> _cachedGarlandWires = [];
+        private readonly List<GarlandBulb> _cachedGarlandBulbs = [];
 
         public AuroraChristmasCanvas()
         {
             InitializeComponent();
             IsVisibleChanged += OnIsVisibleChanged;
-            Loaded += (_, _) => UpdateRenderingState();
-            Unloaded += (_, _) => StopRendering();
+            Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
+        }
+
+        private static Brush FreezeBrush(Color color)
+        {
+            SolidColorBrush brush = new(color);
+            brush.Freeze();
+            return brush;
+        }
+
+        private static Pen FreezePen(Color color, double thickness)
+        {
+            Pen pen = new(FreezeBrush(color), thickness);
+            pen.Freeze();
+            return pen;
+        }
+
+        private static Brush[] CreateAlphaBrushes(Color rgb, byte minAlpha, byte maxAlpha)
+        {
+            Brush[] brushes = new Brush[AlphaBuckets];
+            for (int i = 0; i < AlphaBuckets; i++)
+            {
+                double t = i / (double)(AlphaBuckets - 1);
+                byte alpha = (byte)Math.Round(minAlpha + ((maxAlpha - minAlpha) * t));
+                brushes[i] = FreezeBrush(Color.FromArgb(alpha, rgb.R, rgb.G, rgb.B));
+            }
+            return brushes;
+        }
+
+        private static Pen[] CreateAlphaPens(
+            Color rgb,
+            byte minAlpha,
+            byte maxAlpha,
+            double thickness
+        )
+        {
+            Pen[] pens = new Pen[AlphaBuckets];
+            for (int i = 0; i < AlphaBuckets; i++)
+            {
+                double t = i / (double)(AlphaBuckets - 1);
+                byte alpha = (byte)Math.Round(minAlpha + ((maxAlpha - minAlpha) * t));
+                pens[i] = FreezePen(Color.FromArgb(alpha, rgb.R, rgb.G, rgb.B), thickness);
+            }
+            return pens;
+        }
+
+        private static int BucketIndex(double normalized)
+        {
+            int idx = (int)(Math.Clamp(normalized, 0.0, 1.0) * (AlphaBuckets - 1));
+            return Math.Clamp(idx, 0, AlphaBuckets - 1);
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            _hostWindow = Window.GetWindow(this);
+            if (_hostWindow != null)
+            {
+                _hostWindow.StateChanged -= OnHostWindowStateChanged;
+                _hostWindow.StateChanged += OnHostWindowStateChanged;
+            }
+            UpdateRenderingState();
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            if (_hostWindow != null)
+            {
+                _hostWindow.StateChanged -= OnHostWindowStateChanged;
+                _hostWindow = null;
+            }
+            StopRendering();
+        }
+
+        private void OnHostWindowStateChanged(object? sender, EventArgs e)
+        {
+            UpdateRenderingState();
         }
 
         private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -56,7 +269,8 @@ namespace TextureSwapper.Seasonal
 
         private void UpdateRenderingState()
         {
-            if (IsVisible && IsLoaded)
+            bool isMinimized = _hostWindow?.WindowState == WindowState.Minimized;
+            if (IsVisible && IsLoaded && !isMinimized)
             {
                 StartRendering();
             }
@@ -80,7 +294,7 @@ namespace TextureSwapper.Seasonal
             }
 
             _sw.Restart();
-            _lastTime = 0;
+            _lastTime = -MinFrameIntervalSeconds;
             _isRendering = true;
             CompositionTarget.Rendering += OnRenderFrame;
         }
@@ -115,17 +329,9 @@ namespace TextureSwapper.Seasonal
                     DriftAmp = 10 + (depth * 20),
                     Phase = _rng.NextDouble() * Math.PI * 2,
                     Radius = 1.1 + (depth * 2.7),
-                    Alpha = (byte)(55 + (depth * 150)),
+                    BrushIndex = BucketIndex(depth),
                 };
             }
-
-            Color[] palette =
-            [
-                Color.FromRgb(253, 224, 71),
-                Color.FromRgb(74, 222, 128),
-                Color.FromRgb(248, 113, 113),
-                Color.FromRgb(103, 232, 249),
-            ];
 
             for (int i = 0; i < MaxStars; i++)
             {
@@ -136,8 +342,90 @@ namespace TextureSwapper.Seasonal
                     Phase = _rng.NextDouble() * Math.PI * 2,
                     Speed = 1.2 + (_rng.NextDouble() * 2.4),
                     Radius = 1.4 + (_rng.NextDouble() * 2.0),
-                    BaseColor = palette[i % palette.Length],
+                    PaletteIndex = i % StarPalette.Length,
                 };
+            }
+        }
+
+        private void EnsureSizeCachedGeometry(double w, double h)
+        {
+            if (Math.Abs(w - _cachedWidth) < 0.5 && Math.Abs(h - _cachedHeight) < 0.5)
+            {
+                return;
+            }
+
+            _cachedWidth = w;
+            _cachedHeight = h;
+
+            PathGeometry backGeo = new();
+            PathFigure backFig = new() { StartPoint = new Point(0, h) };
+            backFig.Segments.Add(new LineSegment(new Point(0, h - 38), false));
+            backFig.Segments.Add(
+                new BezierSegment(
+                    new Point(w * 0.30, h - 75),
+                    new Point(w * 0.65, h - 20),
+                    new Point(w, h - 55),
+                    false
+                )
+            );
+            backFig.Segments.Add(new LineSegment(new Point(w, h), false));
+            backGeo.Figures.Add(backFig);
+            backGeo.Freeze();
+            _cachedBackHillGeo = backGeo;
+
+            PathGeometry frontGeo = new();
+            PathFigure frontFig = new() { StartPoint = new Point(0, h) };
+            frontFig.Segments.Add(new LineSegment(new Point(0, h - 22), false));
+            frontFig.Segments.Add(
+                new BezierSegment(
+                    new Point(w * 0.28, h - 5),
+                    new Point(w * 0.72, h - 52),
+                    new Point(w, h - 24),
+                    false
+                )
+            );
+            frontFig.Segments.Add(new LineSegment(new Point(w, h), false));
+            frontGeo.Figures.Add(frontFig);
+            frontGeo.Freeze();
+            _cachedFrontHillGeo = frontGeo;
+
+            _cachedGarlandWires.Clear();
+            _cachedGarlandBulbs.Clear();
+            int swags = Math.Max(4, (int)(w / 220));
+            double swagWidth = w / swags;
+            int bulbIndex = 0;
+
+            for (int s = 0; s < swags; s++)
+            {
+                double x0 = s * swagWidth;
+                double x1 = (s + 1) * swagWidth;
+                double midX = (x0 + x1) * 0.5;
+
+                PathGeometry geo = new();
+                PathFigure fig = new() { StartPoint = new Point(x0, 2) };
+                fig.Segments.Add(
+                    new QuadraticBezierSegment(new Point(midX, 22), new Point(x1, 2), true)
+                );
+                geo.Figures.Add(fig);
+                geo.Freeze();
+                _cachedGarlandWires.Add(geo);
+
+                for (int b = 1; b <= 4; b++)
+                {
+                    double u = b / 5.0;
+                    double bx = ((1 - u) * (1 - u) * x0) + (2 * (1 - u) * u * midX) + (u * u * x1);
+                    double by = ((1 - u) * (1 - u) * 2) + (2 * (1 - u) * u * 22) + (u * u * 2);
+                    _cachedGarlandBulbs.Add(
+                        new GarlandBulb
+                        {
+                            X = bx,
+                            Y = by + 2,
+                            ColorIndex = bulbIndex % BulbPalette.Length,
+                            Index = bulbIndex,
+                        }
+                    );
+                    bulbIndex++;
+                }
             }
         }
 
@@ -151,8 +439,16 @@ namespace TextureSwapper.Seasonal
             }
 
             double t = _sw.Elapsed.TotalSeconds;
-            double dt = Math.Min(t - _lastTime, 0.05);
+            double elapsed = t - _lastTime;
+            if (elapsed < MinFrameIntervalSeconds)
+            {
+                return;
+            }
+
+            double dt = Math.Min(elapsed, 0.05);
             _lastTime = t;
+
+            EnsureSizeCachedGeometry(w, h);
 
             using DrawingContext dc = VisualHost.Visual.RenderOpen();
 
@@ -176,24 +472,19 @@ namespace TextureSwapper.Seasonal
             );
 
             DrawShootingStar(dc, w, h, t);
-
             DrawSantaSleigh(dc, w, h, t);
 
             for (int i = 0; i < MaxStars; i++)
             {
                 ref FairyStar star = ref _stars[i];
                 double pulse = 0.5 + (0.5 * Math.Sin((t * star.Speed) + star.Phase));
-                byte alpha = (byte)(25 + (pulse * 125));
-                SolidColorBrush brush = new(
-                    Color.FromArgb(alpha, star.BaseColor.R, star.BaseColor.G, star.BaseColor.B)
-                );
-                brush.Freeze();
+                Brush brush = StarBrushes[star.PaletteIndex][BucketIndex(pulse)];
                 double r = star.Radius * (0.75 + (pulse * 0.45));
                 dc.DrawEllipse(brush, null, new Point(star.NormX * w, star.NormY * h), r, r);
             }
 
-            DrawTopGarland(dc, w, t);
-            DrawSnowyHills(dc, w, h);
+            DrawTopGarland(dc, t);
+            DrawSnowyHills(dc);
             DrawChristmasTree(dc, baseX: w * 0.09, baseY: h - 10, scale: 1.05, t: t, hasStar: true);
             DrawChristmasTree(
                 dc,
@@ -224,9 +515,7 @@ namespace TextureSwapper.Seasonal
                 }
 
                 double x = s.X + (Math.Sin((t * s.DriftFreq) + s.Phase) * s.DriftAmp);
-                SolidColorBrush snowBrush = new(Color.FromArgb(s.Alpha, 238, 248, 255));
-                snowBrush.Freeze();
-                dc.DrawEllipse(snowBrush, null, new Point(x, s.Y), s.Radius, s.Radius);
+                dc.DrawEllipse(SnowBrushes[s.BrushIndex], null, new Point(x, s.Y), s.Radius, s.Radius);
             }
         }
 
@@ -271,14 +560,9 @@ namespace TextureSwapper.Seasonal
             double tailX = headX + (w * 0.07);
             double tailY = headY - (h * 0.032);
 
-            byte alpha = (byte)(Math.Sin(p * Math.PI) * 190);
-            Pen tailPen = new(new SolidColorBrush(Color.FromArgb(alpha, 254, 240, 138)), 2.0);
-            tailPen.Freeze();
-            dc.DrawLine(tailPen, new Point(tailX, tailY), new Point(headX, headY));
-
-            SolidColorBrush headBrush = new(Color.FromArgb(alpha, 255, 255, 255));
-            headBrush.Freeze();
-            dc.DrawEllipse(headBrush, null, new Point(headX, headY), 2.5, 2.5);
+            int idx = BucketIndex(Math.Sin(p * Math.PI));
+            dc.DrawLine(ShootingStarTailPens[idx], new Point(tailX, tailY), new Point(headX, headY));
+            dc.DrawEllipse(ShootingStarHeadBrushes[idx], null, new Point(headX, headY), 2.5, 2.5);
         }
 
         private static void DrawSantaSleigh(DrawingContext dc, double w, double h, double t)
@@ -293,116 +577,46 @@ namespace TextureSwapper.Seasonal
             double x = -80 + (p * (w + 180));
             double y = (h * 0.15) + (Math.Sin(p * Math.PI * 2.0) * 18.0);
 
-            SolidColorBrush silhouette = new(Color.FromArgb(65, 226, 232, 240));
-            silhouette.Freeze();
-            Pen reinPen = new(new SolidColorBrush(Color.FromArgb(45, 253, 224, 71)), 1.0);
-            reinPen.Freeze();
-
-            dc.DrawRoundedRectangle(silhouette, null, new Rect(x, y, 26, 10), 4, 4);
-            dc.DrawLine(reinPen, new Point(x - 2, y + 12), new Point(x + 28, y + 12));
+            dc.DrawRoundedRectangle(SleighSilhouetteBrush, null, new Rect(x, y, 26, 10), 4, 4);
+            dc.DrawLine(SleighReinPen, new Point(x - 2, y + 12), new Point(x + 28, y + 12));
 
             for (int r = 1; r <= 3; r++)
             {
                 double rx = x + 28 + (r * 16);
                 double ry = y + 1 + (Math.Sin((t * 6.0) + r) * 2.0);
-                dc.DrawEllipse(silhouette, null, new Point(rx, ry + 3), 5, 3);
-                dc.DrawEllipse(silhouette, null, new Point(rx + 5, ry), 2.2, 2.2);
-                dc.DrawLine(reinPen, new Point(x + 25, y + 4), new Point(rx, ry + 3));
+                dc.DrawEllipse(SleighSilhouetteBrush, null, new Point(rx, ry + 3), 5, 3);
+                dc.DrawEllipse(SleighSilhouetteBrush, null, new Point(rx + 5, ry), 2.2, 2.2);
+                dc.DrawLine(SleighReinPen, new Point(x + 25, y + 4), new Point(rx, ry + 3));
             }
         }
 
-        private static void DrawTopGarland(DrawingContext dc, double w, double t)
+        private void DrawTopGarland(DrawingContext dc, double t)
         {
-            int swags = Math.Max(4, (int)(w / 220));
-            double swagWidth = w / swags;
-            Pen wirePen = new(new SolidColorBrush(Color.FromArgb(80, 20, 83, 45)), 2.0);
-            wirePen.Freeze();
-
-            Color[] bulbColors =
-            [
-                Color.FromRgb(239, 68, 68),
-                Color.FromRgb(250, 204, 21),
-                Color.FromRgb(34, 197, 94),
-                Color.FromRgb(56, 189, 248),
-            ];
-
-            int bulbIndex = 0;
-            for (int s = 0; s < swags; s++)
+            foreach (PathGeometry wire in _cachedGarlandWires)
             {
-                double x0 = s * swagWidth;
-                double x1 = (s + 1) * swagWidth;
-                double midX = (x0 + x1) * 0.5;
+                dc.DrawGeometry(null, GarlandWirePen, wire);
+            }
 
-                PathGeometry geo = new();
-                PathFigure fig = new() { StartPoint = new Point(x0, 2) };
-                fig.Segments.Add(
-                    new QuadraticBezierSegment(new Point(midX, 22), new Point(x1, 2), true)
-                );
-                geo.Figures.Add(fig);
-                geo.Freeze();
-                dc.DrawGeometry(null, wirePen, geo);
-
-                for (int b = 1; b <= 4; b++)
-                {
-                    double u = b / 5.0;
-                    double bx = ((1 - u) * (1 - u) * x0) + (2 * (1 - u) * u * midX) + (u * u * x1);
-                    double by = ((1 - u) * (1 - u) * 2) + (2 * (1 - u) * u * 22) + (u * u * 2);
-
-                    Color c = bulbColors[bulbIndex % bulbColors.Length];
-                    double wave = 0.45 + (0.55 * Math.Sin((t * 3.0) + (bulbIndex * 0.9)));
-                    byte glowAlpha = (byte)(35 + (wave * 75));
-                    byte coreAlpha = (byte)(110 + (wave * 130));
-
-                    SolidColorBrush glow = new(Color.FromArgb(glowAlpha, c.R, c.G, c.B));
-                    glow.Freeze();
-                    SolidColorBrush core = new(Color.FromArgb(coreAlpha, c.R, c.G, c.B));
-                    core.Freeze();
-
-                    dc.DrawEllipse(glow, null, new Point(bx, by + 2), 8, 8);
-                    dc.DrawEllipse(core, null, new Point(bx, by + 2), 3.2, 3.8);
-                    bulbIndex++;
-                }
+            foreach (GarlandBulb bulb in _cachedGarlandBulbs)
+            {
+                double wave = 0.45 + (0.55 * Math.Sin((t * 3.0) + (bulb.Index * 0.9)));
+                int idx = BucketIndex(wave);
+                Point center = new(bulb.X, bulb.Y);
+                dc.DrawEllipse(GarlandGlowBrushes[bulb.ColorIndex][idx], null, center, 8, 8);
+                dc.DrawEllipse(GarlandCoreBrushes[bulb.ColorIndex][idx], null, center, 3.2, 3.8);
             }
         }
 
-        private static void DrawSnowyHills(DrawingContext dc, double w, double h)
+        private void DrawSnowyHills(DrawingContext dc)
         {
-            SolidColorBrush backHill = new(Color.FromArgb(26, 186, 230, 253));
-            backHill.Freeze();
-            SolidColorBrush frontHill = new(Color.FromArgb(38, 241, 245, 249));
-            frontHill.Freeze();
-
-            PathGeometry backGeo = new();
-            PathFigure backFig = new() { StartPoint = new Point(0, h) };
-            backFig.Segments.Add(new LineSegment(new Point(0, h - 38), false));
-            backFig.Segments.Add(
-                new BezierSegment(
-                    new Point(w * 0.30, h - 75),
-                    new Point(w * 0.65, h - 20),
-                    new Point(w, h - 55),
-                    false
-                )
-            );
-            backFig.Segments.Add(new LineSegment(new Point(w, h), false));
-            backGeo.Figures.Add(backFig);
-            backGeo.Freeze();
-            dc.DrawGeometry(backHill, null, backGeo);
-
-            PathGeometry frontGeo = new();
-            PathFigure frontFig = new() { StartPoint = new Point(0, h) };
-            frontFig.Segments.Add(new LineSegment(new Point(0, h - 22), false));
-            frontFig.Segments.Add(
-                new BezierSegment(
-                    new Point(w * 0.28, h - 5),
-                    new Point(w * 0.72, h - 52),
-                    new Point(w, h - 24),
-                    false
-                )
-            );
-            frontFig.Segments.Add(new LineSegment(new Point(w, h), false));
-            frontGeo.Figures.Add(frontFig);
-            frontGeo.Freeze();
-            dc.DrawGeometry(frontHill, null, frontGeo);
+            if (_cachedBackHillGeo != null)
+            {
+                dc.DrawGeometry(BackHillBrush, null, _cachedBackHillGeo);
+            }
+            if (_cachedFrontHillGeo != null)
+            {
+                dc.DrawGeometry(FrontHillBrush, null, _cachedFrontHillGeo);
+            }
         }
 
         private static void DrawChristmasTree(
@@ -416,20 +630,11 @@ namespace TextureSwapper.Seasonal
         {
             double sway = Math.Sin(t * 1.4) * 3.5 * scale;
 
-            SolidColorBrush trunkBrush = new(Color.FromArgb(110, 120, 53, 15));
-            trunkBrush.Freeze();
             dc.DrawRectangle(
-                trunkBrush,
+                TrunkBrush,
                 null,
                 new Rect(baseX - (5 * scale), baseY - (16 * scale), 10 * scale, 16 * scale)
             );
-
-            Color[] tierColors =
-            [
-                Color.FromArgb(95, 20, 83, 45),
-                Color.FromArgb(105, 22, 101, 52),
-                Color.FromArgb(115, 21, 128, 61),
-            ];
 
             for (int tier = 0; tier < 3; tier++)
             {
@@ -438,31 +643,27 @@ namespace TextureSwapper.Seasonal
                 double halfW = (34 - (tier * 7)) * scale;
                 double tierSway = sway * ((tier + 1) / 3.0);
 
-                PathGeometry tri = new();
-                PathFigure fig = new() { StartPoint = new Point(baseX + tierSway, tierTopY) };
-                fig.Segments.Add(
-                    new LineSegment(new Point(baseX - halfW + (tierSway * 0.4), tierBottomY), true)
-                );
-                fig.Segments.Add(
-                    new LineSegment(new Point(baseX + halfW + (tierSway * 0.4), tierBottomY), true)
-                );
-                fig.IsClosed = true;
-                tri.Figures.Add(fig);
+                StreamGeometry tri = new();
+                using (StreamGeometryContext ctx = tri.Open())
+                {
+                    ctx.BeginFigure(new Point(baseX + tierSway, tierTopY), isFilled: true, isClosed: true);
+                    ctx.LineTo(
+                        new Point(baseX - halfW + (tierSway * 0.4), tierBottomY),
+                        isStroked: false,
+                        isSmoothJoin: false
+                    );
+                    ctx.LineTo(
+                        new Point(baseX + halfW + (tierSway * 0.4), tierBottomY),
+                        isStroked: false,
+                        isSmoothJoin: false
+                    );
+                }
                 tri.Freeze();
 
-                SolidColorBrush pineBrush = new(tierColors[tier]);
-                pineBrush.Freeze();
-                dc.DrawGeometry(pineBrush, null, tri);
+                dc.DrawGeometry(TreeTierBrushes[tier], null, tri);
 
-                Color ornColor =
-                    tier == 0
-                        ? Color.FromRgb(248, 113, 113)
-                        : (tier == 1 ? Color.FromRgb(250, 204, 21) : Color.FromRgb(96, 165, 250));
-                byte ornAlpha = (byte)(120 + (110 * (0.5 + (0.5 * Math.Sin((t * 3.2) + tier)))));
-                SolidColorBrush ornBrush = new(
-                    Color.FromArgb(ornAlpha, ornColor.R, ornColor.G, ornColor.B)
-                );
-                ornBrush.Freeze();
+                int ornBucket = BucketIndex(0.5 + (0.5 * Math.Sin((t * 3.2) + tier)));
+                Brush ornBrush = OrnamentBrushes[tier][ornBucket];
                 dc.DrawEllipse(
                     ornBrush,
                     null,
@@ -486,84 +687,117 @@ namespace TextureSwapper.Seasonal
             {
                 double starX = baseX + sway;
                 double starY = baseY - (98 * scale);
-                byte starAlpha = (byte)(150 + (95 * (0.5 + (0.5 * Math.Sin(t * 2.8)))));
-                SolidColorBrush starGlow = new(Color.FromArgb((byte)(starAlpha / 3), 253, 224, 71));
-                starGlow.Freeze();
-                SolidColorBrush starCore = new(Color.FromArgb(starAlpha, 254, 240, 138));
-                starCore.Freeze();
-                dc.DrawEllipse(starGlow, null, new Point(starX, starY), 10 * scale, 10 * scale);
-                dc.DrawEllipse(starCore, null, new Point(starX, starY), 4 * scale, 4 * scale);
+                int starBucket = BucketIndex(0.5 + (0.5 * Math.Sin(t * 2.8)));
+                dc.DrawEllipse(
+                    StarGlowBrushes[starBucket],
+                    null,
+                    new Point(starX, starY),
+                    10 * scale,
+                    10 * scale
+                );
+                dc.DrawEllipse(
+                    StarCoreBrushes[starBucket],
+                    null,
+                    new Point(starX, starY),
+                    4 * scale,
+                    4 * scale
+                );
             }
         }
 
         private static void DrawSnowman(DrawingContext dc, double baseX, double baseY, double t)
         {
-            SolidColorBrush snow = new(Color.FromArgb(135, 241, 245, 249));
-            snow.Freeze();
-            SolidColorBrush dark = new(Color.FromArgb(170, 15, 23, 42));
-            dark.Freeze();
-            SolidColorBrush red = new(Color.FromArgb(185, 220, 38, 38));
-            red.Freeze();
-            SolidColorBrush carrot = new(Color.FromArgb(200, 249, 115, 22));
-            carrot.Freeze();
-            SolidColorBrush gold = new(Color.FromArgb(190, 250, 204, 21));
-            gold.Freeze();
-
             double bob = Math.Sin(t * 2.0) * 1.2;
 
-            dc.DrawEllipse(snow, null, new Point(baseX, baseY - 18), 18, 17);
-            dc.DrawEllipse(snow, null, new Point(baseX, baseY - 43 + (bob * 0.5)), 13, 12);
-            dc.DrawEllipse(snow, null, new Point(baseX, baseY - 62 + bob), 9.5, 9.5);
+            dc.DrawEllipse(SnowmanSnowBrush, null, new Point(baseX, baseY - 18), 18, 17);
+            dc.DrawEllipse(
+                SnowmanSnowBrush,
+                null,
+                new Point(baseX, baseY - 43 + (bob * 0.5)),
+                13,
+                12
+            );
+            dc.DrawEllipse(SnowmanSnowBrush, null, new Point(baseX, baseY - 62 + bob), 9.5, 9.5);
 
-            dc.DrawEllipse(dark, null, new Point(baseX, baseY - 46 + (bob * 0.5)), 1.6, 1.6);
-            dc.DrawEllipse(dark, null, new Point(baseX, baseY - 39 + (bob * 0.5)), 1.6, 1.6);
-            dc.DrawEllipse(dark, null, new Point(baseX - 3.2, baseY - 64 + bob), 1.3, 1.3);
-            dc.DrawEllipse(dark, null, new Point(baseX + 3.2, baseY - 64 + bob), 1.3, 1.3);
+            dc.DrawEllipse(
+                SnowmanDarkBrush,
+                null,
+                new Point(baseX, baseY - 46 + (bob * 0.5)),
+                1.6,
+                1.6
+            );
+            dc.DrawEllipse(
+                SnowmanDarkBrush,
+                null,
+                new Point(baseX, baseY - 39 + (bob * 0.5)),
+                1.6,
+                1.6
+            );
+            dc.DrawEllipse(
+                SnowmanDarkBrush,
+                null,
+                new Point(baseX - 3.2, baseY - 64 + bob),
+                1.3,
+                1.3
+            );
+            dc.DrawEllipse(
+                SnowmanDarkBrush,
+                null,
+                new Point(baseX + 3.2, baseY - 64 + bob),
+                1.3,
+                1.3
+            );
 
-            dc.DrawEllipse(carrot, null, new Point(baseX + 4, baseY - 61 + bob), 4.0, 1.6);
+            dc.DrawEllipse(
+                SnowmanCarrotBrush,
+                null,
+                new Point(baseX + 4, baseY - 61 + bob),
+                4.0,
+                1.6
+            );
 
             dc.DrawRoundedRectangle(
-                red,
+                SnowmanRedBrush,
                 null,
                 new Rect(baseX - 9, baseY - 54 + bob, 18, 4.5),
                 2,
                 2
             );
             double scarfWave = Math.Sin(t * 3.1) * 4.0;
-            Pen scarfPen = new(red, 4.0);
-            scarfPen.Freeze();
             dc.DrawLine(
-                scarfPen,
+                SnowmanScarfPen,
                 new Point(baseX + 4, baseY - 52 + bob),
                 new Point(baseX + 14 + scarfWave, baseY - 41 + bob)
             );
 
             dc.DrawRoundedRectangle(
-                dark,
+                SnowmanDarkBrush,
                 null,
                 new Rect(baseX - 11, baseY - 72 + bob, 22, 3),
                 1,
                 1
             );
             dc.DrawRoundedRectangle(
-                dark,
+                SnowmanDarkBrush,
                 null,
                 new Rect(baseX - 7, baseY - 84 + bob, 14, 12),
                 2,
                 2
             );
-            dc.DrawRectangle(gold, null, new Rect(baseX - 7, baseY - 75 + bob, 14, 2.2));
+            dc.DrawRectangle(
+                SnowmanGoldBrush,
+                null,
+                new Rect(baseX - 7, baseY - 75 + bob, 14, 2.2)
+            );
 
-            Pen armPen = new(new SolidColorBrush(Color.FromArgb(150, 120, 53, 15)), 2.0);
-            armPen.Freeze();
             double waveAngle = Math.Sin(t * 3.5) * 6.0;
             dc.DrawLine(
-                armPen,
+                SnowmanArmPen,
                 new Point(baseX - 12, baseY - 44 + (bob * 0.5)),
                 new Point(baseX - 24, baseY - 53 + waveAngle)
             );
             dc.DrawLine(
-                armPen,
+                SnowmanArmPen,
                 new Point(baseX + 12, baseY - 44 + (bob * 0.5)),
                 new Point(baseX + 24, baseY - 53 - waveAngle)
             );

@@ -1,3 +1,4 @@
+using Serilog;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -6,7 +7,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Serilog;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Utilities;
@@ -110,38 +110,62 @@ namespace TextureSwapper.Services
         {
             BundlePatchFlags flags = BundlePatchFlags.None;
             if (jsText.Contains(ShadersStartMarker, StringComparison.Ordinal))
+            {
                 flags |= BundlePatchFlags.Shaders;
+            }
+
             if (jsText.Contains(SkinAnimStartMarker, StringComparison.Ordinal))
+            {
                 flags |= BundlePatchFlags.SkinAnimations;
+            }
+
             if (jsText.Contains("__tsAnimPaint", StringComparison.Ordinal))
+            {
                 flags |= BundlePatchFlags.AnimPaint;
+            }
+
             if (
                 jsText.Contains("__tsGarageStage", StringComparison.Ordinal)
                 || jsText.Contains("f0=0x64,b0=0x64", StringComparison.Ordinal)
             )
+            {
                 flags |= BundlePatchFlags.GarageStage;
+            }
+
             if (
                 jsText.Contains(ShotLightCoreMarker, StringComparison.Ordinal)
                 || ShotLightBattleMarkerRegex().IsMatch(jsText)
                 || jsText.Contains(ShotLightCfgStartMarker, StringComparison.Ordinal)
             )
+            {
                 flags |= BundlePatchFlags.ShotLighting;
+            }
+
             if (
                 jsText.Contains(ComboManagerStartMarker, StringComparison.Ordinal)
                 || jsText.Contains(ComboHookNgStart, StringComparison.Ordinal)
                 || jsText.Contains(ComboHookTabsStart, StringComparison.Ordinal)
                 || jsText.Contains(ComboHookSelStart, StringComparison.Ordinal)
             )
+            {
                 flags |= BundlePatchFlags.ComboManager;
+            }
+
             if (
                 jsText.Contains(FavPaintsStartMarker, StringComparison.Ordinal)
                 || jsText.Contains(FavPaintsSortHookStart, StringComparison.Ordinal)
                 || jsText.Contains(FavPaintsRenderHookStart, StringComparison.Ordinal)
                 || jsText.Contains(FavPaintsGarageHookStart, StringComparison.Ordinal)
             )
+            {
                 flags |= BundlePatchFlags.FavoritePaints;
+            }
+
             if (ContainsBattleListSortMarkers(jsText))
+            {
                 flags |= BundlePatchFlags.BattleListSort;
+            }
+
             if (
                 jsText.Contains(BfSpawnHookStart, StringComparison.Ordinal)
                 || jsText.Contains(BfListHookStart, StringComparison.Ordinal)
@@ -158,22 +182,42 @@ namespace TextureSwapper.Services
                 || jsText.Contains(BtlPickHookStart, StringComparison.Ordinal)
                 || jsText.Contains(BtlRemHookStart, StringComparison.Ordinal)
             )
+            {
                 flags |= BundlePatchFlags.BattleFeatures;
+            }
+
             if (HasBattleReplayHooks(jsText))
+            {
                 flags |= BundlePatchFlags.BattleReplay;
+            }
+
             if (ContainsChatTranslatorMarkers(jsText))
+            {
                 flags |= BundlePatchFlags.ChatTranslator;
+            }
+
             if (ContainsOtherPlayerFilterMarkers(jsText))
+            {
                 flags |= BundlePatchFlags.OtherPlayerFilters;
+            }
+
             if (ContainsMouseNoFsMarkers(jsText))
+            {
                 flags |= BundlePatchFlags.MouseControlsNoFullscreen;
+            }
+
             if (ContainsLiveSwapMarkers(jsText))
+            {
                 flags |= BundlePatchFlags.LiveSwap;
+            }
+
             return flags;
         }
 
-        internal static bool HasOtherCustomPatches(string jsText, BundlePatchFlags ignoreFlags) =>
-            (DetectAppliedPatches(jsText) & ~ignoreFlags) != BundlePatchFlags.None;
+        internal static bool HasOtherCustomPatches(string jsText, BundlePatchFlags ignoreFlags)
+        {
+            return (DetectAppliedPatches(jsText) & ~ignoreFlags) != BundlePatchFlags.None;
+        }
 
         private string? _cachedLevelDbDir;
         private string? _cachedLevelDbSnapshot;
@@ -783,7 +827,7 @@ namespace TextureSwapper.Services
                 valuePos += 9;
                 ms.WriteByte((byte)'N');
                 Span<byte> dblBytes = stackalloc byte[8];
-                BinaryPrimitives.WriteDoubleLittleEndian(dblBytes, (double)newChecksum);
+                BinaryPrimitives.WriteDoubleLittleEndian(dblBytes, newChecksum);
                 ms.Write(dblBytes);
             }
             else if (valuePos < existingV8.Length && existingV8[valuePos] == (byte)'I')
@@ -792,7 +836,7 @@ namespace TextureSwapper.Services
                 _ = TryReadVarint(existingV8, ref valuePos, out _);
                 ms.WriteByte((byte)'N');
                 Span<byte> dblBytes = stackalloc byte[8];
-                BinaryPrimitives.WriteDoubleLittleEndian(dblBytes, (double)newChecksum);
+                BinaryPrimitives.WriteDoubleLittleEndian(dblBytes, newChecksum);
                 ms.Write(dblBytes);
             }
 
@@ -1824,9 +1868,9 @@ namespace TextureSwapper.Services
                     _bundleIndexCache[fullPath] = kv.Value;
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Non-fatal: cold scan will rebuild index.
+                Log.Error(ex, "Failed to load persisted bundle index.");
             }
         }
 
@@ -1853,9 +1897,9 @@ namespace TextureSwapper.Services
                     Encoding.UTF8.GetBytes(json)
                 );
             }
-            catch
+            catch (Exception ex)
             {
-                // Non-fatal.
+                Log.Error(ex, "Failed to save persisted bundle index.");
             }
         }
 
@@ -1949,9 +1993,12 @@ namespace TextureSwapper.Services
                     ConcurrentDictionary<string, BundleIndexEntry> scanned = new(
                         StringComparer.OrdinalIgnoreCase
                     );
-                    Parallel.ForEach(
+                    _ = Parallel.ForEach(
                         uncachedFiles,
-                        new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount },
+                        new ParallelOptions
+                        {
+                            MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount),
+                        },
                         item =>
                         {
                             if (!TryReadZstdBundle(item.Path, out _, out string jsText))
@@ -2010,6 +2057,13 @@ namespace TextureSwapper.Services
                         _bundleIndexCache[kv.Key] = kv.Value;
                     }
                     indexDirty = true;
+
+                    if (uncachedFiles.Count >= 8)
+                    {
+                        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+                            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                        GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: true);
+                    }
                 }
 
                 foreach (
@@ -2747,7 +2801,7 @@ namespace TextureSwapper.Services
                 onStatus?.Invoke("Patching Chat Translator (keep ProTanki closed)...");
                 ApplyChatTranslatorHooks(cacheRootPath, diagnostics, onStatus);
                 onStatus?.Invoke("Syncing Animated Paints (keep ProTanki closed)...");
-                EnsureAnimatedPaintEnginePatched(cacheRootPath);
+                _ = EnsureAnimatedPaintEnginePatched(cacheRootPath);
                 if (ChatService.IsAdminDevice)
                 {
                     onStatus?.Invoke("Patching Live Swapper (keep ProTanki closed)...");
@@ -3237,6 +3291,197 @@ namespace TextureSwapper.Services
             return false;
         }
 
+        public bool HasPendingHtml5Patches(
+            string cacheRootPath,
+            AppSettings settings,
+            string shaderHotkey,
+            string skinAnimHotkey = "F9"
+        )
+        {
+            if (!TryResolveProTankiRoot(cacheRootPath, out string rootDir))
+            {
+                return false;
+            }
+
+            string cacheDataDir = Path.Combine(rootDir, "Cache", "Cache_Data");
+            if (!Directory.Exists(cacheDataDir))
+            {
+                return false;
+            }
+
+            string? expectedShadersHash = null;
+            if (settings.EnableProTankiPack)
+            {
+                _ = LoadShaderScriptPayload(shaderHotkey, out expectedShadersHash);
+            }
+
+            string? expectedSkinAnimHash = null;
+            if (settings.EnableSkinAnimations)
+            {
+                _ = LoadSkinAnimScriptPayload(skinAnimHotkey, out expectedSkinAnimHash);
+            }
+
+            foreach (string corePath in GetIndexedBundlePaths(cacheDataDir, e => e.IsCore))
+            {
+                if (!TryReadZstdBundle(corePath, out _, out string coreJs))
+                {
+                    continue;
+                }
+
+                if (!coreJs.Contains("TankPaintMaterial", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (
+                    settings.EnableProTankiPack
+                    && !string.IsNullOrEmpty(expectedShadersHash)
+                    && (
+                        !coreJs.Contains(ShadersStartMarker, StringComparison.Ordinal)
+                        || !coreJs.Contains(expectedShadersHash, StringComparison.Ordinal)
+                        || coreJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
+                    )
+                )
+                {
+                    return true;
+                }
+
+                if (
+                    !settings.EnableProTankiPack
+                    && settings.EnableSkinAnimations
+                    && !string.IsNullOrEmpty(expectedSkinAnimHash)
+                    && !coreJs.Contains(expectedSkinAnimHash, StringComparison.Ordinal)
+                )
+                {
+                    return true;
+                }
+
+                if (
+                    !settings.EnableProTankiPack
+                    && !settings.EnableSkinAnimations
+                    && coreJs.Contains(SkinAnimStartMarker, StringComparison.Ordinal)
+                )
+                {
+                    return true;
+                }
+            }
+
+            foreach (
+                string battlePath in GetIndexedBundlePaths(
+                    cacheDataDir,
+                    e => e.IsHud || e.IsBattleRender
+                )
+            )
+            {
+                if (!TryReadZstdBundle(battlePath, out _, out string jsText))
+                {
+                    continue;
+                }
+
+                if (jsText.Contains("'requestPointerLock'", StringComparison.Ordinal))
+                {
+                    bool hasMc = ContainsMouseNoFsMarkers(jsText);
+                    if (settings.MouseControlsWithoutFullscreenHtml5 != hasMc)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            bool opfEnabled =
+                settings.HideOtherPlayersSkinsHtml5 || settings.HideOtherPlayersShotEffectsHtml5;
+            string expectedOpfFlags =
+                $"hideSkins:{(settings.HideOtherPlayersSkinsHtml5 ? "true" : "false")},hideShots:{(settings.HideOtherPlayersShotEffectsHtml5 ? "true" : "false")}";
+
+            foreach (
+                string battlePath in GetIndexedBundlePaths(cacheDataDir, e => e.IsBattleRender)
+            )
+            {
+                if (!TryReadZstdBundle(battlePath, out _, out string jsText))
+                {
+                    continue;
+                }
+
+                bool hasOpf = ContainsOtherPlayerFilterMarkers(jsText);
+                if (
+                    opfEnabled
+                    && (
+                        !hasOpf
+                        || !jsText.Contains(expectedOpfFlags, StringComparison.Ordinal)
+                        || !jsText.Contains(OpfSfxStart, StringComparison.Ordinal)
+                    )
+                )
+                {
+                    return true;
+                }
+
+                if (!opfEnabled && hasOpf)
+                {
+                    return true;
+                }
+            }
+
+            bool slEnabled =
+                !string.Equals(
+                    settings.ShotDynamicLightingMode,
+                    "Off",
+                    StringComparison.OrdinalIgnoreCase
+                )
+                && settings.ActiveHtml5ShotLighting != null
+                && settings.ActiveHtml5ShotLighting.Count > 0;
+
+            foreach (
+                string battlePath in GetIndexedBundlePaths(
+                    cacheDataDir,
+                    e => e.IsBattleLighting || e.IsHud || e.IsBattleRender
+                )
+            )
+            {
+                if (!TryReadZstdBundle(battlePath, out _, out string jsText))
+                {
+                    continue;
+                }
+
+                bool hasBattleMarker = ShotLightBattleMarkerRegex().IsMatch(jsText);
+                if (slEnabled && !hasBattleMarker)
+                {
+                    _ = ApplyBattleShotLightingPatch(jsText, out bool canPatch);
+                    if (canPatch)
+                    {
+                        return true;
+                    }
+                }
+                else if (!slEnabled && hasBattleMarker)
+                {
+                    return true;
+                }
+            }
+
+            foreach (string corePath in GetIndexedBundlePaths(cacheDataDir, e => e.IsCore))
+            {
+                if (!TryReadZstdBundle(corePath, out _, out string coreJs))
+                {
+                    continue;
+                }
+
+                bool hasCoreMarker = coreJs.Contains(ShotLightCoreMarker, StringComparison.Ordinal);
+                if (slEnabled && !hasCoreMarker)
+                {
+                    _ = ApplyCoreShotLightingPatch(coreJs, out bool canPatch);
+                    if (canPatch)
+                    {
+                        return true;
+                    }
+                }
+                else if (!slEnabled && hasCoreMarker)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public void SyncAppliedScripts(
             string cacheRootPath,
             bool shadersEnabled,
@@ -3610,22 +3855,26 @@ namespace TextureSwapper.Services
             }
         }
 
-        private static string GetOriginalsCacheDataDir() =>
-            Path.Combine(
+        private static string GetOriginalsCacheDataDir()
+        {
+            return Path.Combine(
                 AppDomain.CurrentDomain.BaseDirectory,
                 "Backups",
                 "Html5",
                 "Originals",
                 "Cache_Data"
             );
+        }
 
-        private static string GetPatchReportPath() =>
-            Path.Combine(
+        private static string GetPatchReportPath()
+        {
+            return Path.Combine(
                 AppDomain.CurrentDomain.BaseDirectory,
                 "Backups",
                 "Html5",
                 LastPatchReportFileName
             );
+        }
 
         internal static string ComputeCacheIdentityHash(string cacheDataDir)
         {
@@ -4081,13 +4330,17 @@ namespace TextureSwapper.Services
                 try
                 {
                     if (File.Exists(bundleTempPath))
+                    {
                         File.Delete(bundleTempPath);
+                    }
                 }
                 catch { }
                 try
                 {
                     if (data1TempPath != null && File.Exists(data1TempPath))
+                    {
                         File.Delete(data1TempPath);
+                    }
                 }
                 catch { }
             }
@@ -4320,13 +4573,17 @@ namespace TextureSwapper.Services
                 try
                 {
                     if (File.Exists(bundleTempPath))
+                    {
                         File.Delete(bundleTempPath);
+                    }
                 }
                 catch { }
                 try
                 {
                     if (data1TempPath != null && File.Exists(data1TempPath))
+                    {
                         File.Delete(data1TempPath);
+                    }
                 }
                 catch { }
             }
@@ -4593,7 +4850,7 @@ namespace TextureSwapper.Services
             return hash;
         }
 
-        private static void ClearCodeCacheJs(string rootDir)
+        internal static void ClearCodeCacheJs(string rootDir)
         {
             string codeCacheJsDir = Path.Combine(rootDir, "Code Cache", "js");
             if (!Directory.Exists(codeCacheJsDir))

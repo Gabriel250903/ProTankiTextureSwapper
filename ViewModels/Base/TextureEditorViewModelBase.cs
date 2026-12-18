@@ -1,10 +1,10 @@
+using Microsoft.Win32;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
@@ -26,7 +26,6 @@ namespace TextureSwapper.ViewModels.Base
         private bool _tileMode;
         private SkinModel? _selectedPaint;
         private string _paintSearchQuery = string.Empty;
-        private bool _isApplying;
 
         public ObservableCollection<SkinModel> AvailablePaints { get; } = [];
         public ObservableCollection<SkinModel> FilteredPaints { get; } = [];
@@ -146,8 +145,8 @@ namespace TextureSwapper.ViewModels.Base
 
         public bool IsApplying
         {
-            get => _isApplying;
-            set => SetProperty(ref _isApplying, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         public ICommand BrowseImageCommand { get; }

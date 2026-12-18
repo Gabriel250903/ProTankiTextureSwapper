@@ -2,7 +2,7 @@
   {
     "Name": "Premium Paint",
     "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNS81Mi8zMjAyMzUxMDQ0Nzc1My9pbWFnZS5qcGc=",
-    "PreviewImage": "Textures/Paints/InGame/Premium Paint.jpg"
+    "PreviewImage": "Textures/Paints/InGame/Premium Paint.png"
   },
   {
     "Name": "Tiger",
@@ -297,7 +297,7 @@
   {
     "Name": "Arachnid",
     "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy81Ni8zMjAyMzUxMDQ0MzQ3My9pbWFnZS5qcGc=",
-    "PreviewImage": "Textures/Paints/InGame/Arachnid.jpg"
+    "PreviewImage": "Textures/Paints/InGame/Arachnid.png"
   },
   {
     "Name": "Soul Flight",
@@ -312,22 +312,22 @@
   {
     "Name": "Eternity",
     "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yNDYvMzIwMjM1MTA0NDcwNDEvaW1hZ2UuanBn",
-    "PreviewImage": "Textures/Paints/InGame/Eternity.jpg"
+    "PreviewImage": "Textures/Paints/InGame/Eternity.png"
   },
   {
     "Name": "Moonwalker",
     "TargetUrl": "",
-    "PreviewImage": "Textures/Paints/InGame/Moonwalker.jpg"
+    "PreviewImage": "Textures/Paints/InGame/Moonwalker.png"
   },
   {
     "Name": "Nexus",
     "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC81NC8yMTIvMzIwMjM1MTA2NTAxMDYvaW1hZ2UuanBn",
-    "PreviewImage": "Textures/Paints/InGame/Nexus.jpg"
+    "PreviewImage": "Textures/Paints/InGame/Nexus.png"
   },
   {
     "Name": "Aurora",
     "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC80NC80NC8zMjAyMzUxMDYzNjczNS9pbWFnZS5qcGc=",
-    "PreviewImage": "Textures/Paints/InGame/Aurora.jpg"
+    "PreviewImage": "Textures/Paints/InGame/Aurora.png"
   },
   {
     "Name": "Frost",
@@ -368,5 +368,190 @@
     "Name": "Ascension 4",
     "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC82NS8xMzIvMzIwMjM1MTA2NjUwMTAvaW1hZ2UuanBn",
     "PreviewImage": "Textures/Paints/InGame/Ascension 4.png"
+  },
+  {
+    "Name": "Black",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8zMzYvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Black.png"
+  },
+  {
+    "Name": "Blue",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8zNDAvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Blue.png"
+  },
+  {
+    "Name": "Carbon",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8zNDIvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Carbon.png"
+  },
+  {
+    "Name": "Desert",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8zNTIvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Desert.png"
+  },
+  {
+    "Name": "Flora",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yMTQvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Flora.png"
+  },
+  {
+    "Name": "Green",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yMjAvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Green.png"
+  },
+  {
+    "Name": "Holiday",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yMzAvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Holiday.png"
+  },
+  {
+    "Name": "Lumberjack",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8xMDYvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Lumberjack.png"
+  },
+  {
+    "Name": "Metallic",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNS80Mi8wL2ltYWdlLmpwZw==",
+    "PreviewImage": "Textures/Paints/InGame/Metallic.png"
+  },
+  {
+    "Name": "Mirage",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8wLzI2My8wL2ltYWdlLmpwZw==",
+    "PreviewImage": "Textures/Paints/InGame/Mirage.png"
+  },
+  {
+    "Name": "Orange",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNS80Ni8wL2ltYWdlLmpwZw==",
+    "PreviewImage": "Textures/Paints/InGame/Orange.png"
+  },
+  {
+    "Name": "Red",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNS82MC8wL2ltYWdlLmpwZw==",
+    "PreviewImage": "Textures/Paints/InGame/Red.png"
+  },
+  {
+    "Name": "Rhino",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8xMTQvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Rhino.png"
+  },
+  {
+    "Name": "Tank-Noir",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8zNy8yNDYvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Tank-Noir.png"
+  },
+  {
+    "Name": "White",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNS8zNDIvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/White.png"
+  },
+  {
+    "Name": "Alligator",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8zMDAvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Alligator.png"
+  },
+  {
+    "Name": "Aramid",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yNDQvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Aramid.png"
+  },
+  {
+    "Name": "Best Helper 2022",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8yNzIvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Best Helper 2022.png"
+  },
+  {
+    "Name": "Best Helper 2025",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC80Ni8yNTYvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Best Helper 2025.png"
+  },
+  {
+    "Name": "Contender",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC82MS83Mi8wL2ltYWdlLmpwZw==",
+    "PreviewImage": "Textures/Paints/InGame/Contender.png"
+  },
+  {
+    "Name": "Helper",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8xMDAvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Helper.png"
+  },
+  {
+    "Name": "Master of Parkour 2025",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC80MC8yMDcvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Master of Parkour 2025.png"
+  },
+  {
+    "Name": "Master of Parkour 2026",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC83NS8zNTQvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Master of Parkour 2026.png"
+  },
+  {
+    "Name": "Microchip",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8zMDIvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Microchip.png"
+  },
+  {
+    "Name": "Neon",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yMzYvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Neon.png"
+  },
+  {
+    "Name": "Spectator",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yMzQvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Spectator.png"
+  },
+  {
+    "Name": "THE GAME 2025",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8wLzI1Ny8wL2ltYWdlLmpwZw==",
+    "PreviewImage": "Textures/Paints/InGame/THE GAME 2025.png"
+  },
+  {
+    "Name": "THE GAME 2026",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC80NS8zNDYvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/THE GAME 2026.png"
+  },
+  {
+    "Name": "Wiki Editor",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNi8yMzQvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Wiki Editor.png"
+  },
+  {
+    "Name": "Youtuber",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yNDAvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Youtuber.png"
+  },
+  {
+    "Name": "Best Helper 2024",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8yNzQvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Best Helper 2024.png"
+  },
+  {
+    "Name": "Engineer",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8zMjYvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Engineer.png"
+  },
+  {
+    "Name": "GAME 2024",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy82Mi8wL2ltYWdlLmpwZw==",
+    "PreviewImage": "Textures/Paints/InGame/GAME 2024.png"
+  },
+  {
+    "Name": "Helios",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNS8zNTAvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Helios.png"
+  },
+  {
+    "Name": "Master of Parkour 2022",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xNC8yMzIvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Master of Parkour 2022.png"
+  },
+  {
+    "Name": "Master of Parkour 2023",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy8xMTAvMC9pbWFnZS5qcGc=",
+    "PreviewImage": "Textures/Paints/InGame/Master of Parkour 2023.png"
+  },
+  {
+    "Name": "Master of Parkour 2024",
+    "TargetUrl": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMy82MC8wL2ltYWdlLmpwZw==",
+    "PreviewImage": "Textures/Paints/InGame/Master of Parkour 2024.png"
   }
 ]

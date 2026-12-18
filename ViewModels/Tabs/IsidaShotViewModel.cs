@@ -122,19 +122,18 @@ namespace TextureSwapper.ViewModels.Tabs
         public IsidaChannelColorViewModel ActiveColorEditor =>
             SelectedTabIndex == 0 ? DamageColor : HealColor;
 
-        private bool _syncHealWithDamage = true;
         public bool SyncHealWithDamage
         {
-            get => _syncHealWithDamage;
+            get;
             set
             {
-                if (SetProperty(ref _syncHealWithDamage, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(CanEditHeal));
                     UpdatePreview();
                 }
             }
-        }
+        } = true;
 
         public bool CanEditHeal => !SyncHealWithDamage;
 

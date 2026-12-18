@@ -18,18 +18,17 @@ namespace TextureSwapper.ViewModels.Tabs
         private readonly MainViewModel _mainVM;
         private int _previewGeneration;
 
-        private double _chargeSize = 1.6;
         public double ChargeSize
         {
-            get => _chargeSize;
+            get;
             set
             {
-                if (SetProperty(ref _chargeSize, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdatePreview();
                 }
             }
-        }
+        } = 1.6;
 
         public ICommand SaveCommand { get; }
         public ICommand RestoreCommand { get; }

@@ -7,17 +7,15 @@ namespace TextureSwapper.Core.Models
 {
     public class ShotEffectModel : INotifyPropertyChanged
     {
-        private bool _isSelected;
-
         [JsonIgnore]
         public bool IsSelected
         {
-            get => _isSelected;
+            get;
             set
             {
-                if (_isSelected != value)
+                if (field != value)
                 {
-                    _isSelected = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
@@ -42,7 +40,6 @@ namespace TextureSwapper.Core.Models
         [JsonIgnore]
         public bool IsSecondaryDarkDynamicLight { get; set; }
 
-        private string? _cachedFullPreviewPath;
         private bool _previewCacheValid;
 
         [JsonIgnore]
@@ -52,12 +49,12 @@ namespace TextureSwapper.Core.Models
             {
                 if (_previewCacheValid)
                 {
-                    return _cachedFullPreviewPath;
+                    return field;
                 }
 
-                _cachedFullPreviewPath = ResolveFullPreviewPath();
+                field = ResolveFullPreviewPath();
                 _previewCacheValid = true;
-                return _cachedFullPreviewPath;
+                return field;
             }
         }
 

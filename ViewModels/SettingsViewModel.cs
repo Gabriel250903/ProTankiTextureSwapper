@@ -1,9 +1,9 @@
+using Serilog;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Input;
-using Serilog;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
@@ -29,12 +29,6 @@ public class SettingsViewModel : ViewModelBase, IDisposable
     private readonly Services.PackLogListener? _packLogListener;
 
     private readonly SemaphoreSlim _scriptPatchLock = new(1, 1);
-
-    private string _activationStatusText = string.Empty;
-
-    private bool _isLoading;
-
-    private string _logContent = string.Empty;
 
     public AppSettings Settings { get; }
 
@@ -156,9 +150,9 @@ public class SettingsViewModel : ViewModelBase, IDisposable
 
     public string ActivationStatusText
     {
-        get => _activationStatusText;
-        set => SetProperty(ref _activationStatusText, value, nameof(ActivationStatusText));
-    }
+        get;
+        set => SetProperty(ref field, value, nameof(ActivationStatusText));
+    } = string.Empty;
 
     public string LicenseTierDisplay =>
         !IsPremiumUnlocked ? _localizationService.GetString("Loc_Settings_TierFree")
@@ -171,13 +165,12 @@ public class SettingsViewModel : ViewModelBase, IDisposable
             ? _localizationService.GetString("Loc_Settings_TierTimed")
         : _localizationService.GetString("Loc_Settings_TierLifetime");
 
-    private bool _isKeyRevealed;
     public bool IsKeyRevealed
     {
-        get => _isKeyRevealed;
+        get;
         set
         {
-            if (SetProperty(ref _isKeyRevealed, value, nameof(IsKeyRevealed)))
+            if (SetProperty(ref field, value, nameof(IsKeyRevealed)))
             {
                 OnPropertyChanged(nameof(DisplayLicenseKey));
             }
@@ -481,42 +474,35 @@ public class SettingsViewModel : ViewModelBase, IDisposable
 
     public bool IsLoading
     {
-        get => _isLoading;
-        set => SetProperty(ref _isLoading, value, nameof(IsLoading));
+        get;
+        set => SetProperty(ref field, value, nameof(IsLoading));
     }
 
     public string AppVersion =>
         $"v{MainViewModel.FormatVersion(Assembly.GetExecutingAssembly().GetName().Version)}";
 
-    private string _latestGitHubVersion = "Checking...";
     public string LatestGitHubVersion
     {
-        get => _latestGitHubVersion;
-        set => SetProperty(ref _latestGitHubVersion, value, nameof(LatestGitHubVersion));
-    }
-
-    private string _latestVersionPill = "Up to date";
+        get;
+        set => SetProperty(ref field, value, nameof(LatestGitHubVersion));
+    } = "Checking...";
     public string LatestVersionPill
     {
-        get => _latestVersionPill;
-        set => SetProperty(ref _latestVersionPill, value, nameof(LatestVersionPill));
-    }
-
-    private bool _isUpdateAvailable;
+        get;
+        set => SetProperty(ref field, value, nameof(LatestVersionPill));
+    } = "Up to date";
     public bool IsUpdateAvailable
     {
-        get => _isUpdateAvailable;
-        set => SetProperty(ref _isUpdateAvailable, value, nameof(IsUpdateAvailable));
+        get;
+        set => SetProperty(ref field, value, nameof(IsUpdateAvailable));
     }
-
-    private string _engineStateDisplay = Services.LocalizationService.Instance.GetString(
-        "Loc_Settings_Ready"
-    );
     public string EngineStateDisplay
     {
-        get => _engineStateDisplay;
-        set => SetProperty(ref _engineStateDisplay, value, nameof(EngineStateDisplay));
-    }
+        get;
+        set => SetProperty(ref field, value, nameof(EngineStateDisplay));
+    } = Services.LocalizationService.Instance.GetString(
+        "Loc_Settings_Ready"
+    );
 
     public string UpdateStatus
     {
@@ -614,9 +600,9 @@ public class SettingsViewModel : ViewModelBase, IDisposable
 
     public string LogContent
     {
-        get => _logContent;
-        set => SetProperty(ref _logContent, value, nameof(LogContent));
-    }
+        get;
+        set => SetProperty(ref field, value, nameof(LogContent));
+    } = string.Empty;
 
     public ICommand RefreshLogsCommand { get; }
 
@@ -872,10 +858,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         _packLogListener =
             App.ServiceProvider?.GetService(typeof(Services.PackLogListener))
             as Services.PackLogListener;
-        if (_packLogListener != null)
-        {
-            _packLogListener.MenuHotkeyChanged += OnPackMenuHotkeyChanged;
-        }
+        _packLogListener?.MenuHotkeyChanged += OnPackMenuHotkeyChanged;
         Settings = mainViewModel.Settings;
 
         _ = RefreshHtml5ScriptTogglesAsync();
@@ -1807,10 +1790,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         _localizationService.LanguageChanged -= OnLanguageChanged;
         _premiumService.PremiumStatusChanged -= OnPremiumStatusChanged;
         _mainViewModel.SeasonalThemeService.SeasonalThemeChanged -= OnSeasonalThemeChanged;
-        if (_packLogListener != null)
-        {
-            _packLogListener.MenuHotkeyChanged -= OnPackMenuHotkeyChanged;
-        }
+        _packLogListener?.MenuHotkeyChanged -= OnPackMenuHotkeyChanged;
         GC.SuppressFinalize(this);
     }
 }

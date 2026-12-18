@@ -1,3 +1,4 @@
+using Serilog;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -6,7 +7,6 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -914,7 +914,7 @@ namespace TextureSwapper.Services
                     string relPath = kvp.Key.Replace('\\', '/').TrimStart('/');
                     if (
                         string.IsNullOrWhiteSpace(relPath)
-                        || relPath.Split('/').Any(seg => seg == ".." || seg == ".")
+                        || relPath.Split('/').Any(seg => seg is ".." or ".")
                         || relPath.StartsWith("Premium/", StringComparison.OrdinalIgnoreCase)
                     )
                     {
@@ -1007,7 +1007,7 @@ namespace TextureSwapper.Services
                                     );
                                     if (!ok)
                                     {
-                                        Interlocked.Increment(ref failed);
+                                        _ = Interlocked.Increment(ref failed);
                                     }
                                 }
                                 finally
@@ -1058,7 +1058,7 @@ namespace TextureSwapper.Services
             {
                 if (lockAcquired)
                 {
-                    _downloadGate.Release();
+                    _ = _downloadGate.Release();
                 }
             }
         }

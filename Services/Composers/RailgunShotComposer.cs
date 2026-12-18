@@ -1,8 +1,8 @@
+using Serilog;
 using System.Buffers;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -703,7 +703,7 @@ namespace TextureSwapper.Services.Composers
                 {
                     for (int x = 0; x < width; x++)
                     {
-                        dst[((y * width) + x) * 4 + 3] = 255;
+                        dst[(((y * width) + x) * 4) + 3] = 255;
                     }
                     continue;
                 }

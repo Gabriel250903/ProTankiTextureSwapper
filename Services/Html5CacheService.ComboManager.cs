@@ -1,7 +1,7 @@
+using Serilog;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using Serilog;
 using TextureSwapper.Core.Models;
 
 namespace TextureSwapper.Services
@@ -597,10 +597,10 @@ namespace TextureSwapper.Services
             string tVar = m.Groups["t"].Value;
             string sVar = m.Groups["s"].Value;
 
-            Match arrMatch = ComboCategoryArrayRegex().Match(js);
-            Match iconMatch = ComboDiscIconRegex().Match(js);
-            Match langMatch = ComboLangFnRegex().Match(js);
-            Match propMatch = ComboDiscPropRegex().Match(js);
+            Match arrMatch = PatchSignatureProvider.MatchHook("ComboManager.CategoryArray", js, ComboCategoryArrayRegex());
+            Match iconMatch = PatchSignatureProvider.MatchHook("ComboManager.DiscIcon", js, ComboDiscIconRegex());
+            Match langMatch = PatchSignatureProvider.MatchHook("ComboManager.LangFn", js, ComboLangFnRegex());
+            Match propMatch = PatchSignatureProvider.MatchHook("ComboManager.DiscProp", js, ComboDiscPropRegex());
             if (!arrMatch.Success || !iconMatch.Success || !langMatch.Success || !propMatch.Success)
             {
                 Log.Warning(
@@ -640,7 +640,7 @@ namespace TextureSwapper.Services
             patchedJs = candidateJs;
             error = null;
 
-            Match cmpMatch = ComboGarageCmpRegex().Match(candidateJs);
+            Match cmpMatch = PatchSignatureProvider.MatchHook("ComboManager.GarageCmp", candidateJs, ComboGarageCmpRegex());
             if (!cmpMatch.Success)
             {
                 missingSignatures?.Add("ComboGarageCmp");
@@ -670,7 +670,7 @@ namespace TextureSwapper.Services
             }
             matchedHooks?.Add("ComboNgOnChanges");
 
-            Match selMatch = ComboTabSelectRegex().Match(candidateJs);
+            Match selMatch = PatchSignatureProvider.MatchHook("ComboManager.TabSelect", candidateJs, ComboTabSelectRegex());
             if (!selMatch.Success)
             {
                 missingSignatures?.Add("ComboTabSelect");
@@ -679,7 +679,7 @@ namespace TextureSwapper.Services
             }
             matchedHooks?.Add("ComboTabSelect");
 
-            Match tabsMatch = ComboTabsMethodRegex().Match(candidateJs);
+            Match tabsMatch = PatchSignatureProvider.MatchHook("ComboManager.TabsMethod", candidateJs, ComboTabsMethodRegex());
             if (!tabsMatch.Success)
             {
                 missingSignatures?.Add("ComboTabsMethod");
@@ -701,7 +701,7 @@ namespace TextureSwapper.Services
                 $"{ComboHookNgStart}window.__tsComboGarage=this;this.__tsTabFn='{tabFn}';this.__tsCatFn='{catFn}';window.__tsComboMgr&&window.__tsComboMgr.onChanges(this);{ComboHookNgEnd}";
             candidateJs = candidateJs.Insert(ngBraceIdx + 1, ngHook);
 
-            selMatch = ComboTabSelectRegex().Match(candidateJs);
+            selMatch = PatchSignatureProvider.MatchHook("ComboManager.TabSelect", candidateJs, ComboTabSelectRegex());
             if (!selMatch.Success)
             {
                 error = "Failed to re-locate tab selection handler.";
@@ -713,7 +713,7 @@ namespace TextureSwapper.Services
                 $"{ComboHookSelStart}this.__tsTabFn='{tabFn}';this.__tsCatFn='{catFn}';if(window.__tsComboMgr&&window.__tsComboMgr.onSelectTab(this,{selArg}))return;{ComboHookSelEnd}";
             candidateJs = candidateJs.Insert(selBraceIdx + 1, selHook);
 
-            tabsMatch = ComboTabsMethodRegex().Match(candidateJs);
+            tabsMatch = PatchSignatureProvider.MatchHook("ComboManager.TabsMethod", candidateJs, ComboTabsMethodRegex());
             if (!tabsMatch.Success)
             {
                 error = "Failed to re-locate tabs() method.";

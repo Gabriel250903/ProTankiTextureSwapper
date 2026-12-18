@@ -1,10 +1,10 @@
+using Serilog;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -25,8 +25,8 @@ namespace TextureSwapper.Services
         private bool _disposed;
 
         public bool IsConnected => _webSocket?.State == WebSocketState.Open;
-        public bool HasAccess { get; private set; } = true;
-        public bool IsSpecialThemeAllowed { get; private set; } = true;
+        public bool HasAccess { get; private set; }
+        public bool IsSpecialThemeAllowed { get; private set; }
         public bool IsAdmin { get; private set; }
         public static bool IsAdminDevice { get; private set; }
 
@@ -41,13 +41,13 @@ namespace TextureSwapper.Services
 
         public async Task<bool> CheckAccessAsync()
         {
-            HasAccess = true;
-            IsSpecialThemeAllowed = true;
             if (!IntegrityChecker.ValidateAssemblyIntegrity())
             {
+                HasAccess = false;
+                IsSpecialThemeAllowed = false;
                 IsAdmin = false;
                 IsAdminDevice = false;
-                return true;
+                return false;
             }
 
             try
@@ -64,9 +64,11 @@ namespace TextureSwapper.Services
                 using HttpResponseMessage res = await _httpClient.SendAsync(req);
                 if (!res.IsSuccessStatusCode)
                 {
+                    HasAccess = false;
+                    IsSpecialThemeAllowed = false;
                     IsAdmin = false;
                     IsAdminDevice = false;
-                    return true;
+                    return false;
                 }
 
                 string json = await res.Content.ReadAsStringAsync();
@@ -74,16 +76,29 @@ namespace TextureSwapper.Services
                 bool isAdmin =
                     doc.RootElement.TryGetProperty("isAdmin", out JsonElement adminEl)
                     && adminEl.ValueKind == JsonValueKind.True;
+                bool allowed =
+                    doc.RootElement.TryGetProperty("allowed", out JsonElement allowedEl)
+                    && allowedEl.ValueKind == JsonValueKind.True;
+                bool specialThemeAllowed =
+                    doc.RootElement.TryGetProperty(
+                        "specialThemeAllowed",
+                        out JsonElement themeEl
+                    ) && themeEl.ValueKind == JsonValueKind.True;
+
                 IsAdmin = isAdmin;
                 IsAdminDevice = isAdmin;
-                return true;
+                HasAccess = allowed || isAdmin;
+                IsSpecialThemeAllowed = specialThemeAllowed || isAdmin;
+                return HasAccess;
             }
             catch (Exception ex)
             {
                 Log.Debug(ex, "ChatService.CheckAccessAsync failed.");
+                HasAccess = false;
+                IsSpecialThemeAllowed = false;
                 IsAdmin = false;
                 IsAdminDevice = false;
-                return true;
+                return false;
             }
         }
 
@@ -129,6 +144,22 @@ namespace TextureSwapper.Services
             try
             {
                 await ws.ConnectAsync(new Uri(wsUrl), cts.Token);
+            }
+            catch (WebSocketException ex)
+                when (ex.Message.Contains("403", StringComparison.Ordinal))
+            {
+                HasAccess = false;
+                cts.Dispose();
+                if (ReferenceEquals(_receiveCts, cts))
+                {
+                    _receiveCts = null;
+                }
+                ws.Dispose();
+                if (ReferenceEquals(_webSocket, ws))
+                {
+                    _webSocket = null;
+                }
+                throw;
             }
             catch
             {
@@ -373,14 +404,14 @@ namespace TextureSwapper.Services
         private void EmitStats(JsonElement root)
         {
             if (
-                !root.TryGetProperty("snowflakes", out JsonElement sfEl)
+                !root.TryGetProperty("snowflakes", out _)
                 && !root.TryGetProperty("streak", out _)
             )
             {
                 return;
             }
 
-            int snowflakes = root.TryGetProperty("snowflakes", out sfEl) ? sfEl.GetInt32() : -1;
+            int snowflakes = root.TryGetProperty("snowflakes", out JsonElement sfEl) ? sfEl.GetInt32() : -1;
             int streak = root.TryGetProperty("streak", out JsonElement stEl) ? stEl.GetInt32() : -1;
             string badge = root.TryGetProperty("badge", out JsonElement bEl)
                 ? bEl.GetString() ?? ""

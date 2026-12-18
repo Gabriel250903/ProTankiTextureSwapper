@@ -1,8 +1,8 @@
+using Serilog;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
-using Serilog;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
 using TextureSwapper.ViewModels.Base;
@@ -13,21 +13,44 @@ namespace TextureSwapper.ViewModels.Tabs
     public class ShotEffectsTabViewModel : ViewModelBase
     {
         private readonly MainViewModel _mainVM;
-        private string _selectedShotEffectTurret = string.Empty;
-        private ShotEffectModel? _selectedShotEffect;
         private List<ShotEffectModel> _allShotEffects = [];
-        public RicochetShotViewModel RicochetShot { get; }
-        public FreezeShotViewModel FreezeShot { get; }
-        public TwinsShotViewModel TwinsShot { get; }
-        public FirebirdShotViewModel FirebirdShot { get; }
-        public RailgunShotViewModel RailgunShot { get; }
-        public HammerShotViewModel HammerShot { get; }
-        public IsidaShotViewModel IsidaShot { get; }
-        public ShaftShotViewModel ShaftShot { get; }
-        public VulcanShotViewModel VulcanShot { get; }
-        public ThunderShotViewModel ThunderShot { get; }
-        public DustEffectViewModel DustEffect { get; }
-        public SmokyShotViewModel SmokyShot { get; }
+        private RicochetShotViewModel? _ricochetShot;
+        private FreezeShotViewModel? _freezeShot;
+        private TwinsShotViewModel? _twinsShot;
+        private FirebirdShotViewModel? _firebirdShot;
+        private RailgunShotViewModel? _railgunShot;
+        private HammerShotViewModel? _hammerShot;
+        private IsidaShotViewModel? _isidaShot;
+        private ShaftShotViewModel? _shaftShot;
+        private VulcanShotViewModel? _vulcanShot;
+        private ThunderShotViewModel? _thunderShot;
+        private DustEffectViewModel? _dustEffect;
+        private SmokyShotViewModel? _smokyShot;
+
+        public RicochetShotViewModel RicochetShot =>
+            _ricochetShot ??= new RicochetShotViewModel(_mainVM.RicochetShotComposer, _mainVM);
+        public FreezeShotViewModel FreezeShot =>
+            _freezeShot ??= new FreezeShotViewModel(_mainVM.FreezeShotComposer, _mainVM);
+        public TwinsShotViewModel TwinsShot =>
+            _twinsShot ??= new TwinsShotViewModel(_mainVM.TwinsShotComposer, _mainVM);
+        public FirebirdShotViewModel FirebirdShot =>
+            _firebirdShot ??= new FirebirdShotViewModel(_mainVM.FirebirdShotComposer, _mainVM);
+        public RailgunShotViewModel RailgunShot =>
+            _railgunShot ??= new RailgunShotViewModel(_mainVM.RailgunShotComposer, _mainVM);
+        public HammerShotViewModel HammerShot =>
+            _hammerShot ??= new HammerShotViewModel(_mainVM.HammerShotComposer, _mainVM);
+        public IsidaShotViewModel IsidaShot =>
+            _isidaShot ??= new IsidaShotViewModel(_mainVM.IsidaShotComposer, _mainVM);
+        public ShaftShotViewModel ShaftShot =>
+            _shaftShot ??= new ShaftShotViewModel(_mainVM.ShaftShotComposer, _mainVM);
+        public VulcanShotViewModel VulcanShot =>
+            _vulcanShot ??= new VulcanShotViewModel(_mainVM.VulcanShotComposer, _mainVM);
+        public ThunderShotViewModel ThunderShot =>
+            _thunderShot ??= new ThunderShotViewModel(_mainVM.ThunderShotComposer, _mainVM);
+        public DustEffectViewModel DustEffect =>
+            _dustEffect ??= new DustEffectViewModel(_mainVM.DustEffectComposer, _mainVM);
+        public SmokyShotViewModel SmokyShot =>
+            _smokyShot ??= new SmokyShotViewModel(_mainVM.SmokyShotComposer, _mainVM);
         public ObservableCollection<string> ShotEffectTurrets { get; } = [];
         public ObservableCollection<ShotEffectModel> FilteredShotEffects { get; } = [];
         public ObservableCollection<string> BlendModes { get; } =
@@ -35,10 +58,10 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public string SelectedShotEffectTurret
         {
-            get => _selectedShotEffectTurret;
+            get;
             set
             {
-                if (SetProperty(ref _selectedShotEffectTurret, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterShotEffects();
                     OnPropertyChanged(nameof(IsCustomRicochetSelected));
@@ -57,12 +80,12 @@ namespace TextureSwapper.ViewModels.Tabs
                     OnPropertyChanged(nameof(IsPremiumLockedForCurrentTurret));
                 }
             }
-        }
+        } = string.Empty;
 
         public ShotEffectModel? SelectedShotEffect
         {
-            get => _selectedShotEffect;
-            set => SetProperty(ref _selectedShotEffect, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         public bool IsCustomRicochetSelected =>
@@ -142,18 +165,6 @@ namespace TextureSwapper.ViewModels.Tabs
                 Application.Current?.Dispatcher.Invoke(NotifyPremiumChanged);
             };
 
-            RicochetShot = new RicochetShotViewModel(_mainVM.RicochetShotComposer, _mainVM);
-            FreezeShot = new FreezeShotViewModel(_mainVM.FreezeShotComposer, _mainVM);
-            TwinsShot = new TwinsShotViewModel(_mainVM.TwinsShotComposer, _mainVM);
-            FirebirdShot = new FirebirdShotViewModel(_mainVM.FirebirdShotComposer, _mainVM);
-            RailgunShot = new RailgunShotViewModel(_mainVM.RailgunShotComposer, _mainVM);
-            HammerShot = new HammerShotViewModel(_mainVM.HammerShotComposer, _mainVM);
-            IsidaShot = new IsidaShotViewModel(_mainVM.IsidaShotComposer, _mainVM);
-            ShaftShot = new ShaftShotViewModel(_mainVM.ShaftShotComposer, _mainVM);
-            VulcanShot = new VulcanShotViewModel(_mainVM.VulcanShotComposer, _mainVM);
-            ThunderShot = new ThunderShotViewModel(_mainVM.ThunderShotComposer, _mainVM);
-            DustEffect = new DustEffectViewModel(_mainVM.DustEffectComposer, _mainVM);
-            SmokyShot = new SmokyShotViewModel(_mainVM.SmokyShotComposer, _mainVM);
             SwapShotEffectCommand = new AsyncRelayCommand(ExecuteSwapShotEffect, _ =>
                 !_mainVM.IsLoading && _allShotEffects.Any(e => e.IsSelected)
             );

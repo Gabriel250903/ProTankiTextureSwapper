@@ -1,6 +1,6 @@
+using Serilog;
 using System.IO;
 using System.Text.Json;
-using Serilog;
 using TextureSwapper.Core.Models;
 
 namespace TextureSwapper.Services
@@ -15,8 +15,9 @@ namespace TextureSwapper.Services
         private static string CustomPresetsPath =>
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "shot_effect_presets.json");
 
-        public static IReadOnlyList<ShotEffectPreset> GetBuiltInPresets() =>
-            [
+        public static IReadOnlyList<ShotEffectPreset> GetBuiltInPresets()
+        {
+            return [
                 new() { Name = "Crimson", ColorHex = "#FF1E1E", Hue = 0, Saturation = 100, Brightness = 0, Contrast = 1.0 },
                 new() { Name = "Solar", ColorHex = "#FF8C00", Hue = 33, Saturation = 100, Brightness = 5, Contrast = 1.1 },
                 new() { Name = "Toxic", ColorHex = "#22FF44", Hue = 130, Saturation = 100, Brightness = 0, Contrast = 1.1 },
@@ -52,6 +53,7 @@ namespace TextureSwapper.Services
                     StyleIntensity = 75,
                 },
             ];
+        }
 
         public static List<ShotEffectPreset> LoadCustomPresets()
         {

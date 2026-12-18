@@ -44,7 +44,10 @@ namespace TextureSwapper.ViewModels.Tabs
         }
 
         protected override string TurretKey => "Firebird";
-        protected override void OnColorOptionsChanged() => UpdatePreview();
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
 
         public FirebirdShotRenderOptions ToRenderOptions()
         {

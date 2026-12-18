@@ -27,21 +27,20 @@ namespace TextureSwapper.ViewModels.Tabs
             "Muzzle Smoke",
         ];
 
-        private string _selectedComponentOption = "Bullet Trail";
         public string SelectedComponentOption
         {
-            get => _selectedComponentOption;
+            get;
             set
             {
-                if (SetProperty(ref _selectedComponentOption, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdatePreview();
                 }
             }
-        }
+        } = "Bullet Trail";
 
         private ShaftShotComponent CurrentComponent =>
-            _selectedComponentOption switch
+            SelectedComponentOption switch
             {
                 "Laser Dot" => ShaftShotComponent.LaserDot,
                 "Muzzle Flash" => ShaftShotComponent.MuzzleFlash,
@@ -74,7 +73,10 @@ namespace TextureSwapper.ViewModels.Tabs
         }
 
         protected override string TurretKey => "Shaft";
-        protected override void OnColorOptionsChanged() => UpdatePreview();
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
 
         public ShaftShotRenderOptions ToRenderOptions()
         {

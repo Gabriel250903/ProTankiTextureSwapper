@@ -1,11 +1,11 @@
+using Microsoft.Win32;
+using Serilog;
 using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using Microsoft.Win32;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -27,7 +27,6 @@ namespace TextureSwapper.ViewModels.Editors
         private readonly IMaskStrategy _maskStrategy = new ParachuteMaskStrategy();
         private readonly IParachuteComposer _parachuteComposer;
         private double _shadingOpacity = 0.5;
-        private ImageSource? _renderedPreview;
         private string _parachuteName = "Custom Parachute";
 
         public double ShadingOpacity
@@ -44,8 +43,8 @@ namespace TextureSwapper.ViewModels.Editors
 
         public ImageSource? RenderedPreview
         {
-            get => _renderedPreview;
-            set => SetProperty(ref _renderedPreview, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         public string ParachuteName

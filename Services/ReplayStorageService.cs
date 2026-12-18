@@ -1,3 +1,4 @@
+using Serilog;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.IO;
@@ -5,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using Serilog;
 using ZstdSharp;
 
 namespace TextureSwapper.Services
@@ -27,9 +27,9 @@ namespace TextureSwapper.Services
             0x4b19ca1f,
             0x5b5be633,
             0x24290830,
-            unchecked((int)0xe5375ec2), // -0x1ac8a13e
-            unchecked((int)0xd9aafdf0), // -0x26550210
-            unchecked((int)0xb0a5086c), // -0x4f5af794
+            unchecked((int)0xe5375ec2),
+            unchecked((int)0xd9aafdf0),
+            unchecked((int)0xb0a5086c),
             0x385a9f8d,
         ];
 
@@ -169,15 +169,16 @@ namespace TextureSwapper.Services
                     "TextureSwapper",
                     "Replays"
                 )
-            ) { }
+            )
+        { }
 
         public ReplayStorageService(string replaysDirectory)
         {
             _replaysDir = replaysDirectory;
             _stagingDir = Path.Combine(_replaysDir, ".staging");
             _indexPath = Path.Combine(_replaysDir, "index.json");
-            Directory.CreateDirectory(_replaysDir);
-            Directory.CreateDirectory(_stagingDir);
+            _ = Directory.CreateDirectory(_replaysDir);
+            _ = Directory.CreateDirectory(_stagingDir);
             CleanupStaleStaging();
             _idleEvictionTimer = new Timer(
                 _ => EvictIdleSessions(),
@@ -232,7 +233,7 @@ namespace TextureSwapper.Services
                 return false;
             }
 
-            Interlocked.Exchange(
+            _ = Interlocked.Exchange(
                 ref s.LastActivityUtcMs,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             );
@@ -375,7 +376,7 @@ namespace TextureSwapper.Services
             lock (_indexLock)
             {
                 List<ReplayIndexEntry> index = LoadIndexInternal();
-                index.RemoveAll(e => string.Equals(e.ReplayId, replayId, StringComparison.Ordinal));
+                _ = index.RemoveAll(e => string.Equals(e.ReplayId, replayId, StringComparison.Ordinal));
                 index.Insert(0, entry);
                 EnforceRetentionInternal(
                     index,
@@ -413,7 +414,7 @@ namespace TextureSwapper.Services
             {
                 List<ReplayIndexEntry> index = LoadIndexInternal();
                 int before = index.Count;
-                index.RemoveAll(e =>
+                _ = index.RemoveAll(e =>
                     !IsSafeReplayId(e.ReplayId) || !File.Exists(GetReplayFilePath(e.ReplayId))
                 );
                 if (index.Count != before)
@@ -692,7 +693,7 @@ namespace TextureSwapper.Services
                 WriteAtomicBytes(GetReplayFilePath(replayId), compressed);
 
                 List<ReplayIndexEntry> index = LoadIndexInternal();
-                index.RemoveAll(e => string.Equals(e.ReplayId, replayId, StringComparison.Ordinal));
+                _ = index.RemoveAll(e => string.Equals(e.ReplayId, replayId, StringComparison.Ordinal));
                 index.Insert(0, parsed);
                 SaveIndexInternal(index);
                 return parsed;
@@ -768,7 +769,7 @@ namespace TextureSwapper.Services
                 WriteAtomicBytes(GetReplayFilePath(candidateId), zstdBytes.ToArray());
 
                 List<ReplayIndexEntry> index = LoadIndexInternal();
-                index.RemoveAll(e =>
+                _ = index.RemoveAll(e =>
                     string.Equals(e.ReplayId, candidateId, StringComparison.Ordinal)
                 );
                 index.Insert(0, parsed);
@@ -978,7 +979,7 @@ namespace TextureSwapper.Services
             if (toDelete.Count > 0)
             {
                 HashSet<string> delSet = new(toDelete, StringComparer.Ordinal);
-                index.RemoveAll(e => delSet.Contains(e.ReplayId));
+                _ = index.RemoveAll(e => delSet.Contains(e.ReplayId));
                 foreach (string id in toDelete)
                 {
                     TryDeleteFile(GetReplayFilePath(id));

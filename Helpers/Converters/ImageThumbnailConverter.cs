@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Windows.Data;
@@ -7,6 +8,9 @@ namespace TextureSwapper.Helpers.Converters
 {
     public class ImageThumbnailConverter : IValueConverter
     {
+        private static readonly ConcurrentDictionary<string, WeakReference<BitmapImage>> ThumbnailCache =
+            new(StringComparer.OrdinalIgnoreCase);
+
         public object? Convert(
             object? value,
             Type targetType,
@@ -48,6 +52,15 @@ namespace TextureSwapper.Helpers.Converters
 
             if (uri != null)
             {
+                string cacheKey = uri.AbsoluteUri;
+                if (
+                    ThumbnailCache.TryGetValue(cacheKey, out WeakReference<BitmapImage>? weakRef)
+                    && weakRef.TryGetTarget(out BitmapImage? cached)
+                )
+                {
+                    return cached;
+                }
+
                 try
                 {
                     BitmapImage image = new();
@@ -57,6 +70,7 @@ namespace TextureSwapper.Helpers.Converters
                     image.CacheOption = BitmapCacheOption.OnLoad;
                     image.EndInit();
                     image.Freeze();
+                    ThumbnailCache[cacheKey] = new WeakReference<BitmapImage>(image);
                     return image;
                 }
                 catch

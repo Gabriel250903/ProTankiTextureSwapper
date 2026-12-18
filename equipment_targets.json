@@ -9,6 +9,9 @@
       },
       "M1": {
         "ResourceId": 2072
+      },
+      "M0": {
+        "ResourceId": 2070
       }
     },
     "Freeze": {
@@ -20,6 +23,9 @@
       },
       "M1": {
         "ResourceId": 2080
+      },
+      "M0": {
+        "ResourceId": 2078
       }
     },
     "Hammer": {
@@ -31,6 +37,9 @@
       },
       "M1": {
         "ResourceId": 2418
+      },
+      "M0": {
+        "ResourceId": 2416
       }
     },
     "Isida": {
@@ -42,6 +51,9 @@
       },
       "M1": {
         "ResourceId": 2088
+      },
+      "M0": {
+        "ResourceId": 2086
       }
     },
     "Railgun": {
@@ -53,6 +65,9 @@
       },
       "M1": {
         "ResourceId": 2096
+      },
+      "M0": {
+        "ResourceId": 2094
       }
     },
     "Ricochet": {
@@ -64,6 +79,9 @@
       },
       "M1": {
         "ResourceId": 2170
+      },
+      "M0": {
+        "ResourceId": 2168
       }
     },
     "Shaft": {
@@ -75,6 +93,9 @@
       },
       "M1": {
         "ResourceId": 2178
+      },
+      "M0": {
+        "ResourceId": 2176
       }
     },
     "Smoky": {
@@ -86,6 +107,9 @@
       },
       "M1": {
         "ResourceId": 2186
+      },
+      "M0": {
+        "ResourceId": 2184
       }
     },
     "Thunder": {
@@ -97,6 +121,9 @@
       },
       "M1": {
         "ResourceId": 2402
+      },
+      "M0": {
+        "ResourceId": 2400
       }
     },
     "Twins": {
@@ -108,6 +135,9 @@
       },
       "M1": {
         "ResourceId": 2410
+      },
+      "M0": {
+        "ResourceId": 2408
       }
     },
     "Vulcan": {
@@ -119,6 +149,9 @@
       },
       "M1": {
         "ResourceId": 2426
+      },
+      "M0": {
+        "ResourceId": 2424
       }
     }
   },
@@ -132,6 +165,9 @@
       },
       "M1": {
         "ResourceId": 1742
+      },
+      "M0": {
+        "ResourceId": 1740
       }
     },
     "Hornet": {
@@ -143,6 +179,9 @@
       },
       "M1": {
         "ResourceId": 1750
+      },
+      "M0": {
+        "ResourceId": 1748
       }
     },
     "Hunter": {
@@ -154,6 +193,9 @@
       },
       "M1": {
         "ResourceId": 1816
+      },
+      "M0": {
+        "ResourceId": 1814
       }
     },
     "Mammoth": {
@@ -165,6 +207,9 @@
       },
       "M1": {
         "ResourceId": 1824
+      },
+      "M0": {
+        "ResourceId": 1822
       }
     },
     "Titan": {
@@ -176,6 +221,9 @@
       },
       "M1": {
         "ResourceId": 1832
+      },
+      "M0": {
+        "ResourceId": 1830
       }
     },
     "Viking": {
@@ -187,6 +235,9 @@
       },
       "M1": {
         "ResourceId": 1848
+      },
+      "M0": {
+        "ResourceId": 1846
       }
     },
     "Wasp": {
@@ -198,6 +249,9 @@
       },
       "M1": {
         "ResourceId": 2056
+      },
+      "M0": {
+        "ResourceId": 2054
       }
     }
   }

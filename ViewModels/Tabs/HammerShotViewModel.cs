@@ -39,7 +39,10 @@ namespace TextureSwapper.ViewModels.Tabs
         }
 
         protected override string TurretKey => "Hammer";
-        protected override void OnColorOptionsChanged() => UpdatePreview();
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
 
         public HammerShotRenderOptions ToRenderOptions()
         {

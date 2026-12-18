@@ -1,7 +1,7 @@
+using Serilog;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
-using Serilog;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 
@@ -9,8 +9,7 @@ namespace TextureSwapper.Services
 {
     public sealed class LocalizationService : ILocalizationService
     {
-        private static LocalizationService? _instance;
-        public static LocalizationService Instance => _instance ??= new LocalizationService();
+        public static LocalizationService Instance { get => field ??= new LocalizationService(); private set; }
 
         private readonly Dictionary<string, string> _translations = new(
             StringComparer.OrdinalIgnoreCase
@@ -38,7 +37,7 @@ namespace TextureSwapper.Services
 
         public LocalizationService()
         {
-            _instance = this;
+            Instance = this;
             LoadFallbackTranslations();
         }
 

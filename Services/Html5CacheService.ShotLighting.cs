@@ -1,7 +1,7 @@
+using Serilog;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Serilog;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Utilities;
@@ -67,7 +67,7 @@ namespace TextureSwapper.Services
         private static partial Regex ShotLightZySfxOrigRegex();
 
         [GeneratedRegex(
-            @"(?<a>[A-Za-z0-9_$]+)\['color'\]>>>(?<shift>[A-Za-z0-9_$]+)&0xff\)\/0xff,\((?<b>[A-Za-z0-9_$]+)\['color'\]>>>\k<shift>&0xff\)\/0xff\)\*0xff\)\/0xff;return\{'intensity':(?<interp>[A-Za-z0-9_$]+)\(\k<a>\['intensity'\],\k<b>\['intensity'\]\),'attenuationBegin':\k<interp>\(\k<a>\['attenuationBegin'\],\k<b>\['attenuationBegin'\]\),'attenuationEnd':\k<interp>\(\k<a>\['attenuationEnd'\],\k<b>\['attenuationEnd'\]\),'color':\{'r':(?<colFn>[A-Za-z0-9_$]+)\(0x10\),'g':\k<colFn>\(0x8\),'b':\k<colFn>\(0x0\)\}\};"
+            @"(?<a>[A-Za-z0-9_$]+)\['color'\]>>>(?<shift>[A-Za-z0-9_$]+)&0xff\)\/0xff,\((?<b>[A-Za-z0-9_$]+)\['color'\]>>>\k<shift>&0xff\)\/0xff(?:,[A-Za-z0-9_$]+)?\)\*0xff\)\/0xff;return\{'intensity':(?<interp>[A-Za-z0-9_$]+)\(\k<a>\['intensity'\],\k<b>\['intensity'\](?:,[A-Za-z0-9_$]+)?\),'attenuationBegin':\k<interp>\(\k<a>\['attenuationBegin'\],\k<b>\['attenuationBegin'\](?:,[A-Za-z0-9_$]+)?\),'attenuationEnd':\k<interp>\(\k<a>\['attenuationEnd'\],\k<b>\['attenuationEnd'\](?:,[A-Za-z0-9_$]+)?\),'color':\{'r':(?<colFn>[A-Za-z0-9_$]+)\(0x10\),'g':\k<colFn>\(0x8\),'b':\k<colFn>\(0x0\)\}\};"
         )]
         private static partial Regex ShotLightMpOrigRegex();
 
@@ -635,14 +635,15 @@ namespace TextureSwapper.Services
         {
             ok = false;
 
-            bool matchFr = ShotLightFrOrigRegex().Matches(jsText).Count == 1;
-            bool matchP986 = ShotLightP986OrigRegex().Matches(jsText).Count == 1;
-            bool matchZy = ShotLightZySfxOrigRegex().Matches(jsText).Count == 1;
-            bool matchMp = ShotLightMpOrigRegex().Matches(jsText).Count == 1;
-            bool matchJt = ShotLightJtOrigRegex().Matches(jsText).Count == 1;
-            bool matchSe = ShotLightSeOrigRegex().Matches(jsText).Count == 1;
-            bool matchFe = ShotLightFeOrigRegex().Matches(jsText).Count == 1;
-            bool matchXk = ShotLightSmokyXkOrigRegex().Matches(jsText).Count == 1;
+            bool matchFr = PatchSignatureProvider.MatchesHook("ShotLighting.FrOrig", jsText, ShotLightFrOrigRegex()).Count == 1;
+            bool matchP986 = PatchSignatureProvider.MatchesHook("ShotLighting.P986Orig", jsText, ShotLightP986OrigRegex()).Count == 1;
+            bool matchZy = PatchSignatureProvider.MatchesHook("ShotLighting.ZySfxOrig", jsText, ShotLightZySfxOrigRegex()).Count == 1;
+            bool matchMp = PatchSignatureProvider.MatchesHook("ShotLighting.MpOrig", jsText, ShotLightMpOrigRegex()).Count == 1;
+            bool matchJt = PatchSignatureProvider.MatchesHook("ShotLighting.JtOrig", jsText, ShotLightJtOrigRegex()).Count == 1;
+            bool matchSe = PatchSignatureProvider.MatchesHook("ShotLighting.SeOrig", jsText, ShotLightSeOrigRegex()).Count == 1;
+            bool matchFe = PatchSignatureProvider.MatchesHook("ShotLighting.FeOrig", jsText, ShotLightFeOrigRegex()).Count == 1;
+            bool hasSmokyXk = jsText.Contains("'smokyMuzzleAlpha'", StringComparison.Ordinal);
+            bool matchXk = PatchSignatureProvider.MatchesHook("ShotLighting.SmokyXkOrig", jsText, ShotLightSmokyXkOrigRegex()).Count == 1;
             bool matchBk = CountOccurrences(jsText, BkGroundOrig) == 1;
             bool matchWk = CountOccurrences(jsText, WkSpriteOrig) == 1;
             bool matchUvLim = CountOccurrences(jsText, UvLimitOrig) == 1;
@@ -651,29 +652,64 @@ namespace TextureSwapper.Services
             if (matchedHooks != null)
             {
                 if (matchFr)
+                {
                     matchedHooks.Add("ShotLightFr");
+                }
+
                 if (matchP986)
+                {
                     matchedHooks.Add("ShotLightP986");
+                }
+
                 if (matchZy)
+                {
                     matchedHooks.Add("ShotLightZySfx");
+                }
+
                 if (matchMp)
+                {
                     matchedHooks.Add("ShotLightMp");
+                }
+
                 if (matchJt)
+                {
                     matchedHooks.Add("ShotLightJt");
+                }
+
                 if (matchSe)
+                {
                     matchedHooks.Add("ShotLightSe");
+                }
+
                 if (matchFe)
+                {
                     matchedHooks.Add("ShotLightFe");
+                }
+
                 if (matchXk)
+                {
                     matchedHooks.Add("ShotLightSmokyXk");
+                }
+
                 if (matchBk)
+                {
                     matchedHooks.Add("BkGround");
+                }
+
                 if (matchWk)
+                {
                     matchedHooks.Add("WkSprite");
+                }
+
                 if (matchUvLim)
+                {
                     matchedHooks.Add("UvLimit");
+                }
+
                 if (matchUvOut)
+                {
                     matchedHooks.Add("UvOut");
+                }
             }
 
             if (
@@ -684,7 +720,7 @@ namespace TextureSwapper.Services
                 || !matchJt
                 || !matchSe
                 || !matchFe
-                || !matchXk
+                || (hasSmokyXk && !matchXk)
                 || !matchBk
                 || !matchWk
                 || !matchUvLim
@@ -694,45 +730,81 @@ namespace TextureSwapper.Services
                 if (missingSignatures != null)
                 {
                     if (!matchFr)
+                    {
                         missingSignatures.Add("ShotLightFrOrig");
+                    }
+
                     if (!matchP986)
+                    {
                         missingSignatures.Add("ShotLightP986Orig");
+                    }
+
                     if (!matchZy)
+                    {
                         missingSignatures.Add("ShotLightZySfxOrig");
+                    }
+
                     if (!matchMp)
+                    {
                         missingSignatures.Add("ShotLightMpOrig");
+                    }
+
                     if (!matchJt)
+                    {
                         missingSignatures.Add("ShotLightJtOrig");
+                    }
+
                     if (!matchSe)
+                    {
                         missingSignatures.Add("ShotLightSeOrig");
+                    }
+
                     if (!matchFe)
+                    {
                         missingSignatures.Add("ShotLightFeOrig");
-                    if (!matchXk)
+                    }
+
+                    if (hasSmokyXk && !matchXk)
+                    {
                         missingSignatures.Add("ShotLightSmokyXkOrig");
+                    }
+
                     if (!matchBk)
+                    {
                         missingSignatures.Add("BkGroundOrig");
+                    }
+
                     if (!matchWk)
+                    {
                         missingSignatures.Add("WkSpriteOrig");
+                    }
+
                     if (!matchUvLim)
+                    {
                         missingSignatures.Add("UvLimitOrig");
+                    }
+
                     if (!matchUvOut)
+                    {
                         missingSignatures.Add("UvOutOrig");
+                    }
                 }
                 return jsText;
             }
 
-            string result = ShotLightFrOrigRegex()
-                .Replace(
-                    jsText,
-                    m =>
-                        $"function {m.Groups["fn"].Value}({m.Groups["arg"].Value}){{if({m.Groups["arg"].Value}<0)return{{'r':-1,'g':-1,'b':-1}};return {m.Groups["ft"].Value}({m.Groups["arg"].Value}>>0x10&0xff,{m.Groups["arg"].Value}>>0x8&0xff,{m.Groups["arg"].Value}&0xff);}}",
-                    1
-                );
+            string result = PatchSignatureProvider.ReplaceFirst(
+                "ShotLighting.FrOrig",
+                jsText,
+                ShotLightFrOrigRegex(),
+                m =>
+                    $"function {m.Groups["fn"].Value}({m.Groups["arg"].Value}){{if({m.Groups["arg"].Value}<0)return{{'r':-1,'g':-1,'b':-1}};return {m.Groups["ft"].Value}({m.Groups["arg"].Value}>>0x10&0xff,{m.Groups["arg"].Value}>>0x8&0xff,{m.Groups["arg"].Value}&0xff);}}"
+            );
 
-            result = ShotLightZySfxOrigRegex()
-                .Replace(
-                    result,
-                    m =>
+            result = PatchSignatureProvider.ReplaceFirst(
+                "ShotLighting.ZySfxOrig",
+                result,
+                ShotLightZySfxOrigRegex(),
+                m =>
                     {
                         string dataVar = m.Groups["dataVar"].Value;
                         string kindVar = m.Groups["kindVar"].Value;
@@ -786,14 +858,14 @@ namespace TextureSwapper.Services
                             + $"__tsW(__tsO[__tsK],__tsD+1,__tsInHit||__tsK==='hit',__tsNR);}}}}"
                             + $"}};__tsW(__tsS,0,false,0);}}return __tsS;}}){ShotLightSfxDarkEnd}";
                         return injectBefore + m.Value + injectAfterLoad;
-                    },
-                    1
+                    }
                 );
 
-            result = ShotLightSeOrigRegex()
-                .Replace(
-                    result,
-                    m =>
+            result = PatchSignatureProvider.ReplaceFirst(
+                "ShotLighting.SeOrig",
+                result,
+                ShotLightSeOrigRegex(),
+                m =>
                     {
                         string tex = m.Groups["tex"].Value;
                         string blend = m.Groups["blend"].Value;
@@ -807,14 +879,14 @@ namespace TextureSwapper.Services
                             match => $"{inject}{match.Value}",
                             RegexOptions.CultureInvariant
                         );
-                    },
-                    1
+                    }
                 );
 
-            result = ShotLightFeOrigRegex()
-                .Replace(
-                    result,
-                    m =>
+            result = PatchSignatureProvider.ReplaceFirst(
+                "ShotLighting.FeOrig",
+                result,
+                ShotLightFeOrigRegex(),
+                m =>
                     {
                         string tex = m.Groups["tex"].Value;
                         string blend = m.Groups["blend"].Value;
@@ -828,33 +900,36 @@ namespace TextureSwapper.Services
                             match => $"{inject}{match.Value}",
                             RegexOptions.CultureInvariant
                         );
-                    },
-                    1
+                    }
                 );
 
-            result = ShotLightSmokyXkOrigRegex()
-                .Replace(
+            if (matchXk)
+            {
+                result = PatchSignatureProvider.ReplaceFirst(
+                    "ShotLighting.SmokyXkOrig",
                     result,
+                    ShotLightSmokyXkOrigRegex(),
                     m =>
-                    {
-                        string mat = m.Groups["mat"].Value;
-                        string wrap = m.Groups["wrap"].Value;
-                        string inject =
-                            $"{ShotLightSmokyXkStart}if(globalThis['__tsShotLightCfg']?.['map']?.['smoky']?.['p']<0){{{mat}['blending']=1;return {mat};}}{ShotLightSmokyXkEnd}";
-                        return Regex.Replace(
-                            m.Value,
-                            $@"\breturn\s+{Regex.Escape(wrap)}\(",
-                            match => $"{inject}{match.Value}",
-                            RegexOptions.CultureInvariant
-                        );
-                    },
-                    1
-                );
+                        {
+                            string mat = m.Groups["mat"].Value;
+                            string wrap = m.Groups["wrap"].Value;
+                            string inject =
+                                $"{ShotLightSmokyXkStart}if(globalThis['__tsShotLightCfg']?.['map']?.['smoky']?.['p']<0){{{mat}['blending']=1;return {mat};}}{ShotLightSmokyXkEnd}";
+                            return Regex.Replace(
+                                m.Value,
+                                $@"\breturn\s+{Regex.Escape(wrap)}\(",
+                                match => $"{inject}{match.Value}",
+                                RegexOptions.CultureInvariant
+                            );
+                        }
+                    );
+            }
 
-            result = ShotLightP986OrigRegex()
-                .Replace(
-                    result,
-                    m =>
+            result = PatchSignatureProvider.ReplaceFirst(
+                "ShotLighting.P986Orig",
+                result,
+                ShotLightP986OrigRegex(),
+                m =>
                     {
                         string fn = m.Groups["fn"].Value;
                         string kind = m.Groups["kind"].Value;
@@ -871,14 +946,14 @@ namespace TextureSwapper.Services
                             + $"return __tsCol===undefined?__tsE:Object['assign']({{}},__tsE,{{'records':(__tsE['records']??[])['map'](function(__tsR){{return __tsR?Object['assign']({{}},__tsR,{{'color':__tsCol}}):__tsR;}})}});"
                             + $"}})}});}}{ShotLightP986End}";
                         return $"['{fn}']({kind},{mod},{lit}){{{inject}for(let {eff} of {lit}?.['effects']??[]){{";
-                    },
-                    1
+                    }
                 );
 
-            result = ShotLightMpOrigRegex()
-                .Replace(
-                    result,
-                    m =>
+            result = PatchSignatureProvider.ReplaceFirst(
+                "ShotLighting.MpOrig",
+                result,
+                ShotLightMpOrigRegex(),
+                m =>
                     {
                         string a = m.Groups["a"].Value;
                         string b = m.Groups["b"].Value;
@@ -892,14 +967,14 @@ namespace TextureSwapper.Services
                             patchedColorProp,
                             StringComparison.Ordinal
                         );
-                    },
-                    1
+                    }
                 );
 
-            result = ShotLightJtOrigRegex()
-                .Replace(
-                    result,
-                    m =>
+            result = PatchSignatureProvider.ReplaceFirst(
+                "ShotLighting.JtOrig",
+                result,
+                ShotLightJtOrigRegex(),
+                m =>
                     {
                         string col = m.Groups["col"].Value;
                         string cidx = m.Groups["cidx"].Value;
@@ -908,8 +983,7 @@ namespace TextureSwapper.Services
                         string patchedMax =
                             $"Math['max'](Math['abs']({col}[{cidx}]),Math['abs']({col}[{cidx}+0x1]),Math['abs']({col}[{cidx}+0x2]))";
                         return m.Value.Replace(origMax, patchedMax, StringComparison.Ordinal);
-                    },
-                    1
+                    }
                 );
 
             result = result
@@ -943,7 +1017,10 @@ namespace TextureSwapper.Services
                     && (
                         !jsText.Contains(ShotLightDarkBlendStart, StringComparison.Ordinal)
                         || !jsText.Contains(ShotLightSfxDarkStart, StringComparison.Ordinal)
-                        || !jsText.Contains(ShotLightSmokyXkStart, StringComparison.Ordinal)
+                        || (
+                            jsText.Contains("'smokyMuzzleAlpha'", StringComparison.Ordinal)
+                            && !jsText.Contains(ShotLightSmokyXkStart, StringComparison.Ordinal)
+                        )
                     )
                 )
                 || !jsText.Contains(ShotLightMpStart, StringComparison.Ordinal)
@@ -1006,19 +1083,19 @@ namespace TextureSwapper.Services
         )
         {
             ok = false;
-            if (ShotLightFmOrigRegex().Matches(jsText).Count != 1)
+            if (PatchSignatureProvider.MatchesHook("ShotLighting.FmOrig", jsText, ShotLightFmOrigRegex()).Count != 1)
             {
                 missingSignatures?.Add("ShotLightFmOrig");
                 return jsText;
             }
 
-            string result = ShotLightFmOrigRegex()
-                .Replace(
-                    jsText,
-                    m =>
-                        $"function {m.Groups["fn"].Value}({m.Groups["arg1"].Value},{m.Groups["arg2"].Value}){{let {m.Groups["idx"].Value}={m.Groups["arg2"].Value}*0x3;return {ShotLightCoreMarker}Math['abs']({m.Groups["weights"].Value}[0x0]*{m.Groups["arg1"].Value}['colors'][{m.Groups["idx"].Value}]+{m.Groups["weights"].Value}[0x1]*{m.Groups["arg1"].Value}['colors'][{m.Groups["idx"].Value}+0x1]+{m.Groups["weights"].Value}[0x2]*{m.Groups["arg1"].Value}['colors'][{m.Groups["idx"].Value}+0x2]);}}",
-                    1
-                );
+            string result = PatchSignatureProvider.ReplaceFirst(
+                "ShotLighting.FmOrig",
+                jsText,
+                ShotLightFmOrigRegex(),
+                m =>
+                    $"function {m.Groups["fn"].Value}({m.Groups["arg1"].Value},{m.Groups["arg2"].Value}){{let {m.Groups["idx"].Value}={m.Groups["arg2"].Value}*0x3;return {ShotLightCoreMarker}Math['abs']({m.Groups["weights"].Value}[0x0]*{m.Groups["arg1"].Value}['colors'][{m.Groups["idx"].Value}]+{m.Groups["weights"].Value}[0x1]*{m.Groups["arg1"].Value}['colors'][{m.Groups["idx"].Value}+0x1]+{m.Groups["weights"].Value}[0x2]*{m.Groups["arg1"].Value}['colors'][{m.Groups["idx"].Value}+0x2]);}}"
+            );
             ok = true;
             return result;
         }

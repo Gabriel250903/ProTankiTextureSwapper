@@ -1,8 +1,8 @@
+using Serilog;
 using System.Buffers.Binary;
 using System.IO;
 using System.Text;
 using System.Xml;
-using Serilog;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 

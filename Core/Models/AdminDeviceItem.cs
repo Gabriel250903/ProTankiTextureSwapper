@@ -14,82 +14,72 @@ namespace TextureSwapper.Core.Models
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        private string _hwid = string.Empty;
-
         [JsonPropertyName("hwid")]
         public string Hwid
         {
-            get => _hwid;
+            get;
             set
             {
-                if (_hwid != value)
+                if (field != value)
                 {
-                    _hwid = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ShortHwid));
                 }
             }
-        }
-
-        private string _firstSeen = string.Empty;
+        } = string.Empty;
 
         [JsonPropertyName("first_seen")]
         public string FirstSeen
         {
-            get => _firstSeen;
+            get;
             set
             {
-                if (_firstSeen != value)
+                if (field != value)
                 {
-                    _firstSeen = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
-
-        private string _lastSeen = string.Empty;
+        } = string.Empty;
 
         [JsonPropertyName("last_seen")]
         public string LastSeen
         {
-            get => _lastSeen;
+            get;
             set
             {
-                if (_lastSeen != value)
+                if (field != value)
                 {
-                    _lastSeen = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
-
-        private string _ipAddress = string.Empty;
+        } = string.Empty;
 
         [JsonPropertyName("ip")]
         public string IpAddress
         {
-            get => _ipAddress;
+            get;
             set
             {
-                if (_ipAddress != value)
+                if (field != value)
                 {
-                    _ipAddress = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
-
-        private bool _isBanned;
+        } = string.Empty;
 
         [JsonPropertyName("is_banned")]
         public bool IsBanned
         {
-            get => _isBanned;
+            get;
             set
             {
-                if (_isBanned != value)
+                if (field != value)
                 {
-                    _isBanned = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(StatusDisplay));
                     OnPropertyChanged(nameof(IsPermanentBan));
@@ -98,50 +88,44 @@ namespace TextureSwapper.Core.Models
             }
         }
 
-        private string _banScope = string.Empty;
-
         [JsonPropertyName("ban_scope")]
         public string BanScope
         {
-            get => _banScope;
+            get;
             set
             {
-                if (_banScope != value)
+                if (field != value)
                 {
-                    _banScope = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(BanScopeDisplay));
                 }
             }
-        }
-
-        private string _licenseKeyShort = string.Empty;
+        } = string.Empty;
 
         [JsonPropertyName("license_key_short")]
         public string LicenseKeyShort
         {
-            get => _licenseKeyShort;
+            get;
             set
             {
-                if (_licenseKeyShort != value)
+                if (field != value)
                 {
-                    _licenseKeyShort = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
-
-        private bool _isIpBanned;
+        } = string.Empty;
 
         [JsonPropertyName("is_ip_banned")]
         public bool IsIpBanned
         {
-            get => _isIpBanned;
+            get;
             set
             {
-                if (_isIpBanned != value)
+                if (field != value)
                 {
-                    _isIpBanned = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
@@ -156,33 +140,29 @@ namespace TextureSwapper.Core.Models
                 _ => string.Empty,
             };
 
-        private string _banReason = string.Empty;
-
         [JsonPropertyName("ban_reason")]
         public string BanReason
         {
-            get => _banReason;
+            get;
             set
             {
-                if (_banReason != value)
+                if (field != value)
                 {
-                    _banReason = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
-
-        private bool _isTempBan;
+        } = string.Empty;
 
         [JsonPropertyName("is_temp_ban")]
         public bool IsTempBan
         {
-            get => _isTempBan;
+            get;
             set
             {
-                if (_isTempBan != value)
+                if (field != value)
                 {
-                    _isTempBan = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(StatusDisplay));
                     OnPropertyChanged(nameof(IsPermanentBan));
@@ -191,162 +171,150 @@ namespace TextureSwapper.Core.Models
             }
         }
 
-        private string _banExpiresAt = string.Empty;
-
         [JsonPropertyName("ban_expires_at")]
         public string BanExpiresAt
         {
-            get => _banExpiresAt;
+            get;
             set
             {
-                if (_banExpiresAt != value)
+                if (field != value)
                 {
-                    _banExpiresAt = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(StatusDisplay));
                     OnPropertyChanged(nameof(FormattedBanExpires));
                 }
             }
-        }
-
-        private bool _isTrial;
+        } = string.Empty;
 
         [JsonPropertyName("is_trial")]
         public bool IsTrial
         {
-            get => _isTrial;
+            get;
             set
             {
-                if (_isTrial != value)
+                if (field != value)
                 {
-                    _isTrial = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(UserDisplay));
                 }
             }
         }
-
-        private string _nickname = string.Empty;
 
         [JsonPropertyName("nickname")]
         public string Nickname
         {
             get
             {
-                if (!string.IsNullOrEmpty(_nickname))
+                if (!string.IsNullOrEmpty(field))
                 {
-                    return _nickname;
+                    return field;
                 }
 
-                if (!string.IsNullOrEmpty(_ipAddress))
+                if (!string.IsNullOrEmpty(IpAddress))
                 {
-                    if (_ipAddress.StartsWith("Trial: ", StringComparison.OrdinalIgnoreCase))
+                    if (IpAddress.StartsWith("Trial: ", StringComparison.OrdinalIgnoreCase))
                     {
-                        return _ipAddress[7..].Trim();
+                        return IpAddress[7..].Trim();
                     }
 
-                    if (_ipAddress.StartsWith("User: ", StringComparison.OrdinalIgnoreCase))
+                    if (IpAddress.StartsWith("User: ", StringComparison.OrdinalIgnoreCase))
                     {
-                        return _ipAddress[6..].Trim();
+                        return IpAddress[6..].Trim();
                     }
                 }
                 return string.Empty;
             }
             set
             {
-                if (_nickname != value)
+                if (field != value)
                 {
-                    _nickname = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(UserDisplay));
                 }
             }
-        }
-
-        private string _licenseKey = string.Empty;
+        } = string.Empty;
 
         [JsonPropertyName("license_key")]
         public string LicenseKey
         {
-            get => _licenseKey;
+            get;
             set
             {
-                if (_licenseKey != value)
+                if (field != value)
                 {
-                    _licenseKey = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
-
-        private string _tier = string.Empty;
+        } = string.Empty;
 
         [JsonPropertyName("tier")]
         public string Tier
         {
             get =>
-                !string.IsNullOrEmpty(_tier) ? _tier
+                !string.IsNullOrEmpty(field) ? field
                 : IsTrial
                 || (
-                    !string.IsNullOrEmpty(_ipAddress)
-                    && _ipAddress.StartsWith("Trial:", StringComparison.OrdinalIgnoreCase)
+                    !string.IsNullOrEmpty(IpAddress)
+                    && IpAddress.StartsWith("Trial:", StringComparison.OrdinalIgnoreCase)
                 )
                     ? "3-Day Free Trial"
-                : !string.IsNullOrEmpty(_ipAddress)
-                && _ipAddress.StartsWith("User:", StringComparison.OrdinalIgnoreCase)
+                : !string.IsNullOrEmpty(IpAddress)
+                && IpAddress.StartsWith("User:", StringComparison.OrdinalIgnoreCase)
                     ? "Lifetime Supporter"
-                : string.Equals(_lastSeen, "Free User", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(_ipAddress, "Free User", StringComparison.OrdinalIgnoreCase)
+                : string.Equals(LastSeen, "Free User", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(IpAddress, "Free User", StringComparison.OrdinalIgnoreCase)
                     ? "Free User"
                 : "Free User";
             set
             {
-                if (_tier != value)
+                if (field != value)
                 {
-                    _tier = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(UserDisplay));
                 }
             }
-        }
-
-        private string _location = string.Empty;
+        } = string.Empty;
 
         [JsonPropertyName("location")]
         public string Location
         {
-            get => _location;
+            get;
             set
             {
-                if (_location != value)
+                if (field != value)
                 {
-                    _location = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
+        } = string.Empty;
 
         [JsonIgnore]
         public string DisplayIpAddress =>
-            string.IsNullOrWhiteSpace(_ipAddress)
-            || _ipAddress.StartsWith("User:", StringComparison.OrdinalIgnoreCase)
-            || _ipAddress.StartsWith("Trial:", StringComparison.OrdinalIgnoreCase)
-            || _ipAddress.Equals("Free User", StringComparison.OrdinalIgnoreCase)
-            || _ipAddress.Equals("Banned Device", StringComparison.OrdinalIgnoreCase)
+            string.IsNullOrWhiteSpace(IpAddress)
+            || IpAddress.StartsWith("User:", StringComparison.OrdinalIgnoreCase)
+            || IpAddress.StartsWith("Trial:", StringComparison.OrdinalIgnoreCase)
+            || IpAddress.Equals("Free User", StringComparison.OrdinalIgnoreCase)
+            || IpAddress.Equals("Banned Device", StringComparison.OrdinalIgnoreCase)
                 ? "Unknown"
-                : _ipAddress;
+                : IpAddress;
 
         [JsonIgnore]
         public string DisplayLastSeen =>
-            string.IsNullOrWhiteSpace(_lastSeen)
-            || _lastSeen.Equals("Free User", StringComparison.OrdinalIgnoreCase)
-            || _lastSeen.Equals("Active", StringComparison.OrdinalIgnoreCase)
-            || _lastSeen.Equals("Banned", StringComparison.OrdinalIgnoreCase)
-            || _lastSeen.StartsWith("Expires:", StringComparison.OrdinalIgnoreCase)
-            || _lastSeen.StartsWith("Ban Exp:", StringComparison.OrdinalIgnoreCase)
-                ? !string.IsNullOrWhiteSpace(_firstSeen)
+            string.IsNullOrWhiteSpace(LastSeen)
+            || LastSeen.Equals("Free User", StringComparison.OrdinalIgnoreCase)
+            || LastSeen.Equals("Active", StringComparison.OrdinalIgnoreCase)
+            || LastSeen.Equals("Banned", StringComparison.OrdinalIgnoreCase)
+            || LastSeen.StartsWith("Expires:", StringComparison.OrdinalIgnoreCase)
+            || LastSeen.StartsWith("Ban Exp:", StringComparison.OrdinalIgnoreCase)
+                ? !string.IsNullOrWhiteSpace(FirstSeen)
                 && DateTime.TryParse(
-                    _firstSeen,
+                    FirstSeen,
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
                     out DateTime fsUtc
@@ -354,13 +322,13 @@ namespace TextureSwapper.Core.Models
                     ? FormatTimestamp(fsUtc)
                     : "Recent"
                 : DateTime.TryParse(
-                    _lastSeen,
+                    LastSeen,
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
                     out DateTime dtUtc
                 )
                     ? FormatTimestamp(dtUtc)
-                    : _lastSeen;
+                    : LastSeen;
 
         [JsonIgnore]
         public string UserDisplay

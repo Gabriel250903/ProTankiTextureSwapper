@@ -230,7 +230,7 @@ namespace TextureSwapper.Services
             patchedJs = cleanJs;
             error = null;
 
-            Match itemsMatch = BattleSortItemsRegex().Match(patchedJs);
+            Match itemsMatch = PatchSignatureProvider.MatchHook("BattleListSort.Items", patchedJs, BattleSortItemsRegex());
             if (!itemsMatch.Success)
             {
                 missingSignatures?.Add("BattleSortItems");
@@ -252,7 +252,7 @@ namespace TextureSwapper.Services
 
             string compFn = itemsMatch.Groups["compFn"].Value;
             string expr = itemsMatch.Groups["expr"].Value;
-            string sigFn = itemsMatch.Groups["sigFn"].Value;
+            _ = itemsMatch.Groups["sigFn"].Value;
 
             int winStart = itemsMatch.Index;
             int winLen = Math.Min(patchedJs.Length - winStart, 8000);
@@ -261,7 +261,7 @@ namespace TextureSwapper.Services
             List<string> metaParts = [];
             string? dmProp = null;
 
-            Match rowMatch = BattleSortRowRegex().Match(blWindow);
+            Match rowMatch = PatchSignatureProvider.MatchHook("BattleListSort.Row", blWindow, BattleSortRowRegex());
             if (rowMatch.Success)
             {
                 matchedHooks?.Add("BattleSortRow");
@@ -284,7 +284,7 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BattleSortRow");
             }
 
-            Match counterMatch = BattleSortCounterRegex().Match(blWindow);
+            Match counterMatch = PatchSignatureProvider.MatchHook("BattleListSort.Counter", blWindow, BattleSortCounterRegex());
             if (counterMatch.Success)
             {
                 matchedHooks?.Add("BattleSortCounter");
@@ -315,7 +315,7 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BattleSortCounter");
             }
 
-            Match friendsMatch = BattleSortFriendsRegex().Match(blWindow);
+            Match friendsMatch = PatchSignatureProvider.MatchHook("BattleListSort.Friends", blWindow, BattleSortFriendsRegex());
             if (friendsMatch.Success)
             {
                 matchedHooks?.Add("BattleSortFriends");
@@ -324,8 +324,7 @@ namespace TextureSwapper.Services
                 {
                     dmProp = frDmProp;
                     metaParts.Add($"dm:'{dmProp}'");
-                    if (resolvedSymbols != null)
-                        resolvedSymbols["dmProp"] = dmProp;
+                    resolvedSymbols?["dmProp"] = dmProp;
                 }
                 string fr1Prop = friendsMatch.Groups["fr1Prop"].Value;
                 string fr2Prop = friendsMatch.Groups["fr2Prop"].Value;
@@ -343,13 +342,13 @@ namespace TextureSwapper.Services
             }
 
             string metaObj = "{" + string.Join(",", metaParts) + "}";
-            Match preBiMatch = BattleInfoBattleRegex().Match(patchedJs);
+            Match preBiMatch = PatchSignatureProvider.MatchHook("BattleListSort.BattleInfoBattle", patchedJs, BattleInfoBattleRegex());
             string writableSig = preBiMatch.Success
                 ? preBiMatch.Groups["writableSig"].Value
                 : string.Empty;
             if (string.IsNullOrEmpty(writableSig) || writableSig == compFn)
             {
-                Match wsMatch = BattleListWritableSigRegex().Match(blWindow);
+                Match wsMatch = PatchSignatureProvider.MatchHook("BattleListSort.WritableSig", blWindow, BattleListWritableSigRegex());
                 if (wsMatch.Success)
                 {
                     writableSig = wsMatch.Groups["writableSig"].Value;
@@ -371,7 +370,7 @@ namespace TextureSwapper.Services
                 patchedJs.AsSpan(itemsMatch.Index + replaceLen)
             );
 
-            Match biMatch = BattleInfoBattleRegex().Match(patchedJs);
+            Match biMatch = PatchSignatureProvider.MatchHook("BattleListSort.BattleInfoBattle", patchedJs, BattleInfoBattleRegex());
             if (!biMatch.Success)
             {
                 missingSignatures?.Add("BattleInfoBattle");
@@ -398,13 +397,12 @@ namespace TextureSwapper.Services
 
                     List<string> biMetaParts = [];
 
-                    Match biModeMatch = BattleInfoModeRegex().Match(biWindow);
+                    Match biModeMatch = PatchSignatureProvider.MatchHook("BattleListSort.BattleInfoMode", biWindow, BattleInfoModeRegex());
                     if (biModeMatch.Success)
                     {
                         matchedHooks?.Add("BattleInfoMode");
                         string modeProp = biModeMatch.Groups["modeProp"].Value;
-                        if (resolvedSymbols != null)
-                            resolvedSymbols["modeProp"] = modeProp;
+                        resolvedSymbols?["modeProp"] = modeProp;
                         biMetaParts.Add($"mode:'{modeProp}'");
                     }
                     else
@@ -412,13 +410,12 @@ namespace TextureSwapper.Services
                         missingSignatures?.Add("BattleInfoMode");
                     }
 
-                    Match biTimeLimMatch = BattleInfoTimeLimitRegex().Match(biWindow);
+                    Match biTimeLimMatch = PatchSignatureProvider.MatchHook("BattleListSort.BattleInfoTimeLimit", biWindow, BattleInfoTimeLimitRegex());
                     if (biTimeLimMatch.Success)
                     {
                         matchedHooks?.Add("BattleInfoTimeLimit");
                         string timeLimProp = biTimeLimMatch.Groups["timeLimProp"].Value;
-                        if (resolvedSymbols != null)
-                            resolvedSymbols["timeLimProp"] = timeLimProp;
+                        resolvedSymbols?["timeLimProp"] = timeLimProp;
                         biMetaParts.Add($"timeLim:'{timeLimProp}'");
                     }
                     else
@@ -426,13 +423,12 @@ namespace TextureSwapper.Services
                         missingSignatures?.Add("BattleInfoTimeLimit");
                     }
 
-                    Match biTimeLeftMatch = BattleInfoTimeLeftRegex().Match(biWindow);
+                    Match biTimeLeftMatch = PatchSignatureProvider.MatchHook("BattleListSort.BattleInfoTimeLeft", biWindow, BattleInfoTimeLeftRegex());
                     if (biTimeLeftMatch.Success)
                     {
                         matchedHooks?.Add("BattleInfoTimeLeft");
                         string timeLeftProp = biTimeLeftMatch.Groups["timeLeftProp"].Value;
-                        if (resolvedSymbols != null)
-                            resolvedSymbols["timeLeftProp"] = timeLeftProp;
+                        resolvedSymbols?["timeLeftProp"] = timeLeftProp;
                         biMetaParts.Add($"timeLeft:'{timeLeftProp}'");
                     }
                     else
@@ -471,7 +467,7 @@ namespace TextureSwapper.Services
             Dictionary<string, string>? resolvedSymbols = null
         )
         {
-            Match fieldsMatch = BattleCreateFieldsRegex().Match(patchedJs);
+            Match fieldsMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateFields", patchedJs, BattleCreateFieldsRegex());
             if (!fieldsMatch.Success)
             {
                 missingSignatures?.Add("BattleCreateFields");
@@ -482,7 +478,7 @@ namespace TextureSwapper.Services
             int bcLen = Math.Min(patchedJs.Length - bcStart, 8000);
             string bcWindow = patchedJs.Substring(bcStart, bcLen);
 
-            Match ctorMatch = BattleCreateCtorRegex().Match(bcWindow);
+            Match ctorMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateCtor", bcWindow, BattleCreateCtorRegex());
             if (!ctorMatch.Success)
             {
                 missingSignatures?.Add("BattleCreateCtor");
@@ -491,67 +487,59 @@ namespace TextureSwapper.Services
             matchedHooks?.Add("BattleCreate");
 
             string rangeProp = fieldsMatch.Groups["rangeProp"].Value;
-            if (resolvedSymbols != null)
-                resolvedSymbols["rangeProp"] = rangeProp;
+            resolvedSymbols?["rangeProp"] = rangeProp;
             List<string> bcMeta = [$"range:'{rangeProp}'"];
 
-            Match scoresMatch = BattleCreateScoresRegex().Match(bcWindow);
+            Match scoresMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateScores", bcWindow, BattleCreateScoresRegex());
             if (scoresMatch.Success)
             {
                 string scoresProp = scoresMatch.Groups["scoresProp"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["scoresProp"] = scoresProp;
+                resolvedSymbols?["scoresProp"] = scoresProp;
                 bcMeta.Add($"scores:'{scoresProp}'");
             }
 
-            Match mapMatch = BattleCreateSetMapRegex().Match(bcWindow);
+            Match mapMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateSetMap", bcWindow, BattleCreateSetMapRegex());
             if (mapMatch.Success)
             {
                 string fn = mapMatch.Groups["setMapFn"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["setMapFn"] = fn;
+                resolvedSymbols?["setMapFn"] = fn;
                 bcMeta.Add($"setMap:'{fn}'");
             }
 
-            Match themeMatch = BattleCreateSetThemeRegex().Match(bcWindow);
+            Match themeMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateSetTheme", bcWindow, BattleCreateSetThemeRegex());
             if (themeMatch.Success)
             {
                 string fn = themeMatch.Groups["setThemeFn"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["setThemeFn"] = fn;
+                resolvedSymbols?["setThemeFn"] = fn;
                 bcMeta.Add($"setTheme:'{fn}'");
             }
 
-            Match modeMatch = BattleCreateSetModeRegex().Match(bcWindow);
+            Match modeMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateSetMode", bcWindow, BattleCreateSetModeRegex());
             if (modeMatch.Success)
             {
                 string fn = modeMatch.Groups["setModeFn"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["setModeFn"] = fn;
+                resolvedSymbols?["setModeFn"] = fn;
                 bcMeta.Add($"setMode:'{fn}'");
             }
 
-            Match playersMatch = BattleCreateSetPlayersRegex().Match(bcWindow);
+            Match playersMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateSetPlayers", bcWindow, BattleCreateSetPlayersRegex());
             if (playersMatch.Success)
             {
                 string fn = playersMatch.Groups["setPlayersFn"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["setPlayersFn"] = fn;
+                resolvedSymbols?["setPlayersFn"] = fn;
                 bcMeta.Add($"setPlayers:'{fn}'");
             }
 
-            Match scoreMatch = BattleCreateSetScoreRegex().Match(bcWindow);
+            Match scoreMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateSetScore", bcWindow, BattleCreateSetScoreRegex());
             if (scoreMatch.Success)
             {
                 string fn = scoreMatch.Groups["setScoreFn"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["setScoreFn"] = fn;
+                resolvedSymbols?["setScoreFn"] = fn;
                 bcMeta.Add($"setScore:'{fn}'");
             }
 
             int tplLen = Math.Min(patchedJs.Length - bcStart, 16000);
-            Match nameFnsMatch = BattleCreateNameFnsRegex()
-                .Match(patchedJs.Substring(bcStart, tplLen));
+            Match nameFnsMatch = PatchSignatureProvider.MatchHook("BattleListSort.CreateNameFns", patchedJs.Substring(bcStart, tplLen), BattleCreateNameFnsRegex());
             if (nameFnsMatch.Success)
             {
                 string sn = nameFnsMatch.Groups["setNameFn"].Value;

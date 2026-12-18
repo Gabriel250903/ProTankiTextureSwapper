@@ -832,5 +832,74 @@
     "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8yMjYvMzIwMjM1MTA0Mjc0NzQvbGlnaHRtYXAuanBn",
     "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8yMjYvMzIwMjM1MTA0Mjc0NzQvZGV0YWlsc19hbHBoYS5qcGc=",
     "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMC8yMjYvMzIwMjM1MTA0Mjc0NzQvb2JqZWN0LjNkcw=="
+  },
+  {
+    "Category": "Turrets",
+    "ItemName": "Twins",
+    "Name": "Twins LC on XT",
+    "SourceFolder": "Textures/Turrets/Twins/Legacy/M3",
+    "PreviewImage": "Textures/Turrets/Twins/Legacy/M3/Twins_LC.png",
+    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2RldGFpbHMuanBn",
+    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2xpZ2h0bWFwLmpwZw==",
+    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2RldGFpbHNfYWxwaGEuanBn"
+  },
+  {
+    "Category": "Turrets",
+    "ItemName": "Twins",
+    "Name": "Twins TX SP on XT",
+    "SourceFolder": "Textures/Encrypted/Turrets/Twins/TX_SP/M3",
+    "PreviewImage": "Textures/Encrypted/Turrets/Twins/TX_SP/M3/Twins_TX_SP.png",
+    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2RldGFpbHMuanBn",
+    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2xpZ2h0bWFwLmpwZw==",
+    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2RldGFpbHNfYWxwaGEuanBn",
+    "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL29iamVjdC4zZHM=",
+    "IsPremium": true
+  },
+  {
+    "Category": "Turrets",
+    "ItemName": "Twins",
+    "Name": "Twins TX XT on XT",
+    "SourceFolder": "Textures/Encrypted/Turrets/Twins/TX_XT/M3",
+    "PreviewImage": "Textures/Encrypted/Turrets/Twins/TX_XT/M3/Twins_TX_XT.png",
+    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2RldGFpbHMuanBn",
+    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2xpZ2h0bWFwLmpwZw==",
+    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL2RldGFpbHNfYWxwaGEuanBn",
+    "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTQ3LzMyMTE2NzEwMDYzMjUwL29iamVjdC4zZHM=",
+    "IsPremium": true
+  },
+  {
+    "Category": "Turrets",
+    "ItemName": "Smoky",
+    "Name": "Smoky LC on XT",
+    "SourceFolder": "Textures/Turrets/Smoky/Legacy/M3",
+    "PreviewImage": "Textures/Turrets/Smoky/Legacy/M3/Smoky_LC.png",
+    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2RldGFpbHMuanBn",
+    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2xpZ2h0bWFwLmpwZw==",
+    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2RldGFpbHNfYWxwaGEuanBn"
+  },
+  {
+    "Category": "Turrets",
+    "ItemName": "Smoky",
+    "Name": "Smoky XT (Old) on XT",
+    "SourceFolder": "Textures/Turrets/Smoky/XT_Old/M3",
+    "PreviewImage": "Textures/Turrets/Smoky/XT_Old/M3/Smoky_XT_Old.png",
+    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2RldGFpbHMuanBn",
+    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2xpZ2h0bWFwLmpwZw==",
+    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2RldGFpbHNfYWxwaGEuanBn"
+  },
+  {
+    "Category": "Turrets",
+    "ItemName": "Smoky",
+    "Name": "Smoky VT on XT",
+    "SourceFolder": "Textures/Encrypted/Turrets/Smoky/VT/M3",
+    "PreviewImage": "Textures/Encrypted/Turrets/Smoky/VT/M3/Smoky_VT.png",
+    "DetailsTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2RldGFpbHMuanBn",
+    "LightmapTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2xpZ2h0bWFwLmpwZw==",
+    "AlphaTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL2RldGFpbHNfYWxwaGEuanBn",
+    "ModelTarget": "aHR0cDovLzE0Ni41OS4xMTAuMTAzLzAvMC8xMDQvMTY2LzMyMTE3NDIxMjcyMTcwL29iamVjdC4zZHM=",
+    "Tags": [
+      "VT"
+    ],
+    "IsPremium": true
   }
 ]

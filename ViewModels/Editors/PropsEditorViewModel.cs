@@ -1,3 +1,5 @@
+using Microsoft.Win32;
+using Serilog;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -8,8 +10,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Xml;
-using Microsoft.Win32;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -40,13 +40,7 @@ namespace TextureSwapper.ViewModels.Editors
         private string? _lcNormalMeshPath;
         private string? _lcWinterTexturePath;
         private string? _lcWinterMeshPath;
-        private bool _hasLcNormalVersion;
-        private bool _hasLcWinterVersion;
-        private PropVariant _currentInGameVariant = PropVariant.Default;
         private PropVariant _selectedVariant = PropVariant.Default;
-        private string? _associatedMeshName;
-        private bool _isMeshShared;
-        private string _sharedMeshWarning = string.Empty;
         private List<TaraEntry>? _currentTaraEntries;
         private string? _currentTaraBase64Url;
         private readonly Dictionary<string, string> _libToPrimaryLcFolderCache = new(
@@ -61,60 +55,52 @@ namespace TextureSwapper.ViewModels.Editors
 
         #region Observable Properties
 
-        private ObservableCollection<PropModel> _allProps = [];
         public ObservableCollection<PropModel> AllProps
         {
-            get => _allProps;
-            set => SetProperty(ref _allProps, value);
-        }
-
-        private ObservableCollection<PropModel> _filteredProps = [];
+            get;
+            set => SetProperty(ref field, value);
+        } = [];
         public ObservableCollection<PropModel> FilteredProps
         {
-            get => _filteredProps;
-            set => SetProperty(ref _filteredProps, value);
-        }
-
-        private ObservableCollection<string> _categories = [];
+            get;
+            set => SetProperty(ref field, value);
+        } = [];
         public ObservableCollection<string> Categories
         {
-            get => _categories;
-            set => SetProperty(ref _categories, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = [];
 
-        private string _selectedCategory = "All";
         public string SelectedCategory
         {
-            get => _selectedCategory;
+            get;
             set
             {
-                if (SetProperty(ref _selectedCategory, value))
+                if (SetProperty(ref field, value))
                 {
                     ApplyFilter();
                 }
             }
-        }
+        } = "All";
 
-        private string _searchText = string.Empty;
         public string SearchText
         {
-            get => _searchText;
+            get;
             set
             {
-                if (SetProperty(ref _searchText, value))
+                if (SetProperty(ref field, value))
                 {
                     ApplyFilter();
                 }
             }
-        }
+        } = string.Empty;
 
-        private PropModel? _selectedProp;
         public PropModel? SelectedProp
         {
-            get => _selectedProp;
+            get;
             set
             {
-                if (SetProperty(ref _selectedProp, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(ShowNoLcNotice));
                     OnPropertyChanged(nameof(ShowSelectPropNotice));
@@ -123,18 +109,15 @@ namespace TextureSwapper.ViewModels.Editors
             }
         }
 
-        private BitmapSource? _previewImage;
         public BitmapSource? PreviewImage
         {
-            get => _previewImage;
-            set => SetProperty(ref _previewImage, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private BitmapSource? _originalPreviewImage;
         public BitmapSource? OriginalPreviewImage
         {
-            get => _originalPreviewImage;
-            set => SetProperty(ref _originalPreviewImage, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         private bool _flipHorizontal;
@@ -355,26 +338,20 @@ namespace TextureSwapper.ViewModels.Editors
             get => _decals;
             set => SetProperty(ref _decals, value);
         }
-
-        private DecalOverlay? _selectedDecal;
         public DecalOverlay? SelectedDecal
         {
-            get => _selectedDecal;
-            set => SetProperty(ref _selectedDecal, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private string _loadingMessage = string.Empty;
         public string LoadingMessage
         {
-            get => _loadingMessage;
-            set => SetProperty(ref _loadingMessage, value);
-        }
-
-        private bool _isWorking;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public bool IsWorking
         {
-            get => _isWorking;
-            set => SetProperty(ref _isWorking, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         private string _selectedPresetName = string.Empty;
@@ -384,13 +361,12 @@ namespace TextureSwapper.ViewModels.Editors
             set => SetProperty(ref _selectedPresetName, value);
         }
 
-        private bool _isBatching;
         public bool IsBatching
         {
-            get => _isBatching;
+            get;
             set
             {
-                if (SetProperty(ref _isBatching, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(IsNotBatching));
                 }
@@ -399,18 +375,15 @@ namespace TextureSwapper.ViewModels.Editors
 
         public bool IsNotBatching => !IsBatching;
 
-        private bool _isMassThemingEnabled;
         public bool IsMassThemingEnabled
         {
-            get => _isMassThemingEnabled;
-            set => SetProperty(ref _isMassThemingEnabled, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private double _batchProgress;
         public double BatchProgress
         {
-            get => _batchProgress;
-            set => SetProperty(ref _batchProgress, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         public bool IsAdmin => AdminSession.IsAuthenticated;
@@ -419,14 +392,14 @@ namespace TextureSwapper.ViewModels.Editors
         public bool ShowNoLcNotice => !IsAdmin && SelectedProp != null && !HasLcVersion;
         public bool ShowSelectPropNotice => !IsAdmin && SelectedProp == null;
 
-        public bool HasLcVersion => _hasLcNormalVersion || _hasLcWinterVersion;
+        public bool HasLcVersion => HasLcNormalVersion || HasLcWinterVersion;
 
         public bool HasLcNormalVersion
         {
-            get => _hasLcNormalVersion;
+            get;
             set
             {
-                if (SetProperty(ref _hasLcNormalVersion, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(HasLcVersion));
                     OnPropertyChanged(nameof(ShowNoLcNotice));
@@ -436,10 +409,10 @@ namespace TextureSwapper.ViewModels.Editors
 
         public bool HasLcWinterVersion
         {
-            get => _hasLcWinterVersion;
+            get;
             set
             {
-                if (SetProperty(ref _hasLcWinterVersion, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(HasLcVersion));
                     OnPropertyChanged(nameof(ShowNoLcNotice));
@@ -508,22 +481,22 @@ namespace TextureSwapper.ViewModels.Editors
 
         public PropVariant CurrentInGameVariant
         {
-            get => _currentInGameVariant;
+            get;
             set
             {
-                if (SetProperty(ref _currentInGameVariant, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(IsCurrentlyLc));
                     OnPropertyChanged(nameof(CurrentVersionBadgeText));
                     OnPropertyChanged(nameof(HasPendingChanges));
                 }
             }
-        }
+        } = PropVariant.Default;
 
-        public bool IsCurrentlyLc => _currentInGameVariant != PropVariant.Default;
+        public bool IsCurrentlyLc => CurrentInGameVariant != PropVariant.Default;
 
         public string CurrentVersionBadgeText =>
-            _currentInGameVariant switch
+            CurrentInGameVariant switch
             {
                 PropVariant.LcWinter => "In-Game: LC Winter",
                 PropVariant.LcNormal => "In-Game: LC Normal",
@@ -532,10 +505,10 @@ namespace TextureSwapper.ViewModels.Editors
 
         public string? AssociatedMeshName
         {
-            get => _associatedMeshName;
+            get;
             set
             {
-                if (SetProperty(ref _associatedMeshName, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(HasMesh));
                     OnPropertyChanged(nameof(HasNoMesh));
@@ -543,23 +516,23 @@ namespace TextureSwapper.ViewModels.Editors
             }
         }
 
-        public bool HasMesh => !string.IsNullOrEmpty(_associatedMeshName);
+        public bool HasMesh => !string.IsNullOrEmpty(AssociatedMeshName);
         public bool HasNoMesh => !HasMesh && SelectedProp != null;
 
         public bool IsMeshShared
         {
-            get => _isMeshShared;
-            set => SetProperty(ref _isMeshShared, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         public string SharedMeshWarning
         {
-            get => _sharedMeshWarning;
-            set => SetProperty(ref _sharedMeshWarning, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
         public bool HasPendingChanges =>
-            HasLcVersion && (_selectedVariant != _currentInGameVariant);
+            HasLcVersion && (_selectedVariant != CurrentInGameVariant);
 
         private CancellationTokenSource? _batchCts;
 
@@ -1621,7 +1594,7 @@ namespace TextureSwapper.ViewModels.Editors
                 return cached;
             }
 
-            List<PropModel> libProps = _allProps
+            List<PropModel> libProps = AllProps
                 ?.Where(p => p.LibraryBase64Url == libraryBase64Url)
                 .ToList()
                 ?? [];
@@ -2204,14 +2177,14 @@ namespace TextureSwapper.ViewModels.Editors
             }
 
             if (
-                _allProps != null
-                && _allProps.Count > 0
+                AllProps != null
+                && AllProps.Count > 0
                 && !string.IsNullOrEmpty(AssociatedMeshName)
             )
             {
                 string meshBase = Path.GetFileNameWithoutExtension(AssociatedMeshName)
                     ?? string.Empty;
-                foreach (PropModel p in _allProps)
+                foreach (PropModel p in AllProps)
                 {
                     if (p.LibraryBase64Url == prop.LibraryBase64Url && p != prop)
                     {
@@ -3209,7 +3182,7 @@ namespace TextureSwapper.ViewModels.Editors
 
         private async Task ApplyAllLcPropsAsync(bool isWinter = false)
         {
-            if (_allProps == null || _allProps.Count == 0)
+            if (AllProps == null || AllProps.Count == 0)
             {
                 return;
             }
@@ -3242,7 +3215,7 @@ namespace TextureSwapper.ViewModels.Editors
 
             List<IGrouping<string, PropModel>> libraryGroups =
             [
-                .. _allProps.GroupBy(p => p.LibraryBase64Url),
+                .. AllProps.GroupBy(p => p.LibraryBase64Url),
             ];
 
             _batchCts = new CancellationTokenSource();
@@ -3851,7 +3824,7 @@ namespace TextureSwapper.ViewModels.Editors
                 LoadingMessage = "Restoring all props to default state...";
 
                 HashSet<string> propLibraries = new(
-                    _allProps
+                    AllProps
                         ?.Select(p => p.LibraryBase64Url)
                         .Where(lib => !string.IsNullOrEmpty(lib))
                         ?? [],

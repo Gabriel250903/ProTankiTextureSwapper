@@ -35,19 +35,17 @@ namespace TextureSwapper.Core.Models
 
         public string PreferredTextureMirror { get; set; } = "Cloudflare";
         public bool EnableProTankiPack { get; set; } = false;
-        private string _proTankiPackHotkey = "F8";
         public string ProTankiPackHotkey
         {
-            get => _proTankiPackHotkey;
-            set => _proTankiPackHotkey = Constants.NormalizeShaderHotkey(value);
-        }
+            get;
+            set => field = Constants.NormalizeShaderHotkey(value);
+        } = "F8";
         public bool EnableSkinAnimations { get; set; } = false;
-        private string _skinAnimMenuHotkey = "F9";
         public string SkinAnimMenuHotkey
         {
-            get => _skinAnimMenuHotkey;
-            set => _skinAnimMenuHotkey = Constants.NormalizeShaderHotkey(value);
-        }
+            get;
+            set => field = Constants.NormalizeShaderHotkey(value);
+        } = "F9";
         public bool DisableThematicGold { get; set; } = false;
         public bool EnablePackLogListener { get; set; } = false;
         public string PackIpcToken { get; set; } = string.Empty;

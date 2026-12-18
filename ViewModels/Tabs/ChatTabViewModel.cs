@@ -1,3 +1,4 @@
+using Serilog;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
@@ -20,72 +21,62 @@ namespace TextureSwapper.ViewModels.Tabs
         private readonly SemaphoreSlim _connectLock = new(1, 1);
 
         private string _connectedNickname = string.Empty;
-
-        private string _inputText = string.Empty;
-        private int _snowflakes;
-        private int _streak;
-        private string _badge = string.Empty;
-        private bool _isConnected;
-        private string _statusText = LocalizationService.Instance.GetString(
-            "Loc_Chat_StatusDisconnected"
-        );
-        private bool _hasPendingSkinVoucher;
-        private string _selectedBadge = "None";
         private bool _isUpdatingBadge;
-        private bool _isAuroraThemeEnabled = true;
 
         public ObservableCollection<ChatMessage> Messages { get; } = [];
         public ObservableCollection<string> UnlockedBadges { get; } = ["None"];
 
         public string InputText
         {
-            get => _inputText;
-            set => _ = SetProperty(ref _inputText, value);
-        }
+            get;
+            set => _ = SetProperty(ref field, value);
+        } = string.Empty;
 
         public int Snowflakes
         {
-            get => _snowflakes;
-            private set => _ = SetProperty(ref _snowflakes, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
 
         public int Streak
         {
-            get => _streak;
-            private set => _ = SetProperty(ref _streak, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
 
         public string Badge
         {
-            get => _badge;
-            private set => _ = SetProperty(ref _badge, value);
-        }
+            get;
+            private set => _ = SetProperty(ref field, value);
+        } = string.Empty;
 
         public bool IsConnected
         {
-            get => _isConnected;
-            private set => _ = SetProperty(ref _isConnected, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
 
         public string StatusText
         {
-            get => _statusText;
-            private set => _ = SetProperty(ref _statusText, value);
-        }
+            get;
+            private set => _ = SetProperty(ref field, value);
+        } = LocalizationService.Instance.GetString(
+            "Loc_Chat_StatusDisconnected"
+        );
 
         public bool HasPendingSkinVoucher
         {
-            get => _hasPendingSkinVoucher;
-            private set => _ = SetProperty(ref _hasPendingSkinVoucher, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
 
         public string SelectedBadge
         {
-            get => _selectedBadge;
+            get;
             set
             {
                 if (
-                    SetProperty(ref _selectedBadge, value)
+                    SetProperty(ref field, value)
                     && !_isUpdatingBadge
                     && !string.IsNullOrWhiteSpace(value)
                 )
@@ -96,7 +87,7 @@ namespace TextureSwapper.ViewModels.Tabs
                     _ = _chatService.SendAsync(cmd);
                 }
             }
-        }
+        } = "None";
 
         public bool IsEventUnlocked => _chatService.HasAccess;
 
@@ -104,15 +95,15 @@ namespace TextureSwapper.ViewModels.Tabs
 
         public bool IsAuroraThemeEnabled
         {
-            get => _isAuroraThemeEnabled;
+            get;
             set
             {
-                if (SetProperty(ref _isAuroraThemeEnabled, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(IsSpecialThemeActive));
                 }
             }
-        }
+        } = true;
 
         public bool IsSpecialThemeActive => IsSpecialThemeAllowed && IsAuroraThemeEnabled;
 
@@ -154,41 +145,31 @@ namespace TextureSwapper.ViewModels.Tabs
         public ICommand DismissRouletteCommand { get; }
 
         public ObservableCollection<RouletteSlot> RouletteSlots { get; } = [];
-
-        private bool _isRouletteVisible;
         public bool IsRouletteVisible
         {
-            get => _isRouletteVisible;
-            private set => _ = SetProperty(ref _isRouletteVisible, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
-
-        private bool _isRouletteFinished;
         public bool IsRouletteFinished
         {
-            get => _isRouletteFinished;
-            private set => _ = SetProperty(ref _isRouletteFinished, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
-
-        private string _rouletteHeaderText = "🌌 NORDKAPP GRAND RAFFLE - LIVE DRAW";
         public string RouletteHeaderText
         {
-            get => _rouletteHeaderText;
-            private set => _ = SetProperty(ref _rouletteHeaderText, value);
-        }
-
-        private string _rouletteTotalTicketsText = string.Empty;
+            get;
+            private set => _ = SetProperty(ref field, value);
+        } = "🌌 NORDKAPP GRAND RAFFLE - LIVE DRAW";
         public string RouletteTotalTicketsText
         {
-            get => _rouletteTotalTicketsText;
-            private set => _ = SetProperty(ref _rouletteTotalTicketsText, value);
-        }
-
-        private string _rouletteWinnerBannerText = string.Empty;
+            get;
+            private set => _ = SetProperty(ref field, value);
+        } = string.Empty;
         public string RouletteWinnerBannerText
         {
-            get => _rouletteWinnerBannerText;
-            private set => _ = SetProperty(ref _rouletteWinnerBannerText, value);
-        }
+            get;
+            private set => _ = SetProperty(ref field, value);
+        } = string.Empty;
 
         public event EventHandler<RaffleRouletteEventArgs>? RouletteAnimationRequested;
 
@@ -296,19 +277,28 @@ namespace TextureSwapper.ViewModels.Tabs
                     _connectedNickname = cleanNick;
                     await _chatService.ConnectAsync(cleanNick);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Ignore transient reconnect errors; user can still click Reconnect
+                    Log.Error(ex, "Failed to sync in-game nickname with chat service.");
+                    OnPropertyChanged(nameof(IsEventUnlocked));
+                    StatusText = LocalizationService.Instance.GetString(
+                        "Loc_Chat_StatusConnectionFailed",
+                        ex.Message
+                    );
                 }
                 finally
                 {
-                    _connectLock.Release();
+                    _ = _connectLock.Release();
                 }
             });
         }
 
         public async Task EnsureConnectedAsync()
         {
+            if (!_chatService.HasAccess)
+            {
+                _ = await _chatService.CheckAccessAsync();
+            }
             OnPropertyChanged(nameof(IsEventUnlocked));
             OnPropertyChanged(nameof(IsSpecialThemeAllowed));
             OnPropertyChanged(nameof(IsSpecialThemeActive));
@@ -332,6 +322,8 @@ namespace TextureSwapper.ViewModels.Tabs
             }
             catch (Exception ex)
             {
+                Log.Error(ex, "Failed to connect to chat service.");
+                OnPropertyChanged(nameof(IsEventUnlocked));
                 StatusText = LocalizationService.Instance.GetString(
                     "Loc_Chat_StatusConnectionFailed",
                     ex.Message
@@ -339,7 +331,7 @@ namespace TextureSwapper.ViewModels.Tabs
             }
             finally
             {
-                _connectLock.Release();
+                _ = _connectLock.Release();
             }
         }
 

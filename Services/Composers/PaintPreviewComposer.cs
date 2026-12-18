@@ -106,9 +106,9 @@ namespace TextureSwapper.Services.Composers
                         continue;
                     }
 
-                    bgr24[dstIdx + 0] = (byte)((resizedBgra[srcIdx + 0] * a) / 255);
-                    bgr24[dstIdx + 1] = (byte)((resizedBgra[srcIdx + 1] * a) / 255);
-                    bgr24[dstIdx + 2] = (byte)((resizedBgra[srcIdx + 2] * a) / 255);
+                    bgr24[dstIdx + 0] = (byte)(resizedBgra[srcIdx + 0] * a / 255);
+                    bgr24[dstIdx + 1] = (byte)(resizedBgra[srcIdx + 1] * a / 255);
+                    bgr24[dstIdx + 2] = (byte)(resizedBgra[srcIdx + 2] * a / 255);
                 }
             }
             else

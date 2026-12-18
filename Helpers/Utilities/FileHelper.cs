@@ -1,6 +1,6 @@
+using Serilog;
 using System.Diagnostics;
 using System.IO;
-using Serilog;
 using TextureSwapper.Core;
 
 namespace TextureSwapper.Helpers.Utilities

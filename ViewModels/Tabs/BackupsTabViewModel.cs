@@ -1,7 +1,7 @@
+using Serilog;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
-using Serilog;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
 using TextureSwapper.ViewModels.Base;
@@ -12,14 +12,13 @@ namespace TextureSwapper.ViewModels.Tabs
     public class BackupsTabViewModel : ViewModelBase
     {
         private readonly MainViewModel _mainVM;
-        private BackupModel? _selectedBackup;
 
         public ObservableCollection<BackupModel> SnapshotBackups { get; } = [];
 
         public BackupModel? SelectedBackup
         {
-            get => _selectedBackup;
-            set => SetProperty(ref _selectedBackup, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         public ICommand RestoreBackupCommand { get; }

@@ -1,3 +1,4 @@
+using Serilog;
 using System.Buffers.Binary;
 using System.IO;
 using System.Net.Http;
@@ -5,7 +6,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -28,7 +28,7 @@ namespace TextureSwapper.Services
         private readonly string _itemsDir;
         private readonly string _activeSwapsFile;
         private readonly string _originalsDir;
-        private readonly object _stateLock = new();
+        private readonly Lock _stateLock = new();
 
         private static readonly HttpClient RepoAssetHttpClient = new(
             new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) }
@@ -50,7 +50,7 @@ namespace TextureSwapper.Services
         private readonly Dictionary<string, AppliedSwapRecord> _appliedItems = new(
             StringComparer.Ordinal
         );
-        private readonly Dictionary<long, string> _activeResourceFiles = new();
+        private readonly Dictionary<long, string> _activeResourceFiles = [];
 
         private sealed class AppliedEntryOverride
         {
@@ -83,7 +83,7 @@ namespace TextureSwapper.Services
 
         static PackSwapperService()
         {
-            RepoAssetHttpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+            _ = RepoAssetHttpClient.DefaultRequestHeaders.TryAddWithoutValidation(
                 "User-Agent",
                 "TextureSwapper/2.0"
             );
@@ -158,7 +158,7 @@ namespace TextureSwapper.Services
 
         private void SaveStateLocked()
         {
-            Directory.CreateDirectory(_liveSwapsDir);
+            _ = Directory.CreateDirectory(_liveSwapsDir);
             PersistedLiveSwapsState state = new()
             {
                 Items = new Dictionary<string, AppliedSwapRecord>(
@@ -205,10 +205,9 @@ namespace TextureSwapper.Services
                 return false;
             }
 
-            // Validate archive parses cleanly before saving as an original backup
             _ = _bntArchiveService.Unpack(bntBytes);
 
-            Directory.CreateDirectory(_originalsDir);
+            _ = Directory.CreateDirectory(_originalsDir);
             string origPath = Path.Combine(_originalsDir, $"{resourceId}.bnt");
             lock (_stateLock)
             {
@@ -292,16 +291,12 @@ namespace TextureSwapper.Services
                     hwidPrefix = hwid[..8];
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // ignore
+                Log.Warning(ex, "Failed to get machine HWID.");
             }
 
-            JsonArray christmasArr = new();
-            foreach (string id in _premiumService.UnlockedChristmasSkinIds)
-            {
-                christmasArr.Add(id);
-            }
+            JsonArray christmasArr = [.. _premiumService.UnlockedChristmasSkinIds];
 
             return new JsonObject
             {
@@ -320,13 +315,9 @@ namespace TextureSwapper.Services
         {
             lock (_stateLock)
             {
-                JsonArray activeIds = new();
-                foreach (long id in _activeResourceFiles.Keys.OrderBy(x => x))
-                {
-                    activeIds.Add(id);
-                }
+                JsonArray activeIds = [.. _activeResourceFiles.Keys.OrderBy(x => x)];
 
-                JsonArray backedUpIds = new();
+                JsonArray backedUpIds = [];
                 if (Directory.Exists(_originalsDir))
                 {
                     foreach (string file in Directory.EnumerateFiles(_originalsDir, "*.bnt"))
@@ -343,7 +334,7 @@ namespace TextureSwapper.Services
                     }
                 }
 
-                JsonArray itemsArr = new();
+                JsonArray itemsArr = [];
                 foreach (AppliedSwapRecord rec in _appliedItems.Values)
                 {
                     itemsArr.Add(SerializeAppliedRecord(rec));
@@ -372,7 +363,7 @@ namespace TextureSwapper.Services
                 "NoGlow",
                 StringComparison.OrdinalIgnoreCase
             );
-            JsonObject mapObj = new();
+            JsonObject mapObj = [];
             foreach ((string kind, Html5TurretLightOverride ov) in settings.ActiveHtml5ShotLighting)
             {
                 if (
@@ -432,13 +423,13 @@ namespace TextureSwapper.Services
                     }
                     int pVal = prop.Value.TryGetProperty("p", out JsonElement pEl) ? pEl.GetInt32() : 0;
                     bool isDark = pVal < 0;
-                    string hex = isDark ? "#000000" : $"#{(pVal & 0xFFFFFF):X6}";
+                    string hex = isDark ? "#000000" : $"#{pVal & 0xFFFFFF:X6}";
                     Html5TurretLightOverride ov = new() { ColorHex = hex, IsDark = isDark };
                     if (prop.Value.TryGetProperty("s", out JsonElement sEl))
                     {
                         int sVal = sEl.GetInt32();
                         ov.IsSecondaryDark = sVal < 0;
-                        ov.SecondaryColorHex = sVal < 0 ? "#000000" : $"#{(sVal & 0xFFFFFF):X6}";
+                        ov.SecondaryColorHex = sVal < 0 ? "#000000" : $"#{sVal & 0xFFFFFF:X6}";
                     }
                     settings.ActiveHtml5ShotLighting[prop.Name] = ov;
                 }
@@ -506,7 +497,7 @@ namespace TextureSwapper.Services
 
             JsonArray BuildSkinArray(string fileName, bool includeTierMeta, bool forceAnimated = false)
             {
-                JsonArray arr = new();
+                JsonArray arr = [];
                 List<SkinModel> skins = LoadJsonList<SkinModel>(fileName);
                 SkinSyncService.ApplyDemonicPremiumFlags(skins);
 
@@ -579,16 +570,12 @@ namespace TextureSwapper.Services
                 return arr;
             }
 
-            JsonArray shotEffectsArr = new();
+            JsonArray shotEffectsArr = [];
             foreach (ShotEffectModel se in LoadJsonList<ShotEffectModel>(Constants.ShotEffectsJson))
             {
                 bool locked = se.IsPremium && !isPremiumUnlocked;
                 string itemKey = ComputeItemKey("ShotEffects", se.SourceFolder, se.Name);
-                JsonArray targetsArr = new();
-                foreach (string t in se.Targets)
-                {
-                    targetsArr.Add(t);
-                }
+                JsonArray targetsArr = [.. se.Targets];
 
                 JsonObject obj = new()
                 {
@@ -639,7 +626,7 @@ namespace TextureSwapper.Services
                 shotEffectsArr.Add(obj);
             }
 
-            JsonArray propsArr = new();
+            JsonArray propsArr = [];
             foreach (PropModel prop in LoadJsonList<PropModel>("props.json"))
             {
                 if (
@@ -672,7 +659,7 @@ namespace TextureSwapper.Services
                 );
             }
 
-            JsonArray ingamePaintsArr = new();
+            JsonArray ingamePaintsArr = [];
             foreach (InGamePaintModel ig in LoadJsonList<InGamePaintModel>(Constants.InGamePaintsJson))
             {
                 if (
@@ -729,7 +716,7 @@ namespace TextureSwapper.Services
 
         private JsonObject BuildTierInfoObject(SkinModel skin)
         {
-            JsonObject result = new();
+            JsonObject result = [];
             foreach (string tier in new[] { "M1", "M2", "M3" })
             {
                 SkinTierResolution res = _equipmentTargetService.ResolveSkinForTier(skin, tier);
@@ -807,7 +794,7 @@ namespace TextureSwapper.Services
                             string? dir = Path.GetDirectoryName(primary);
                             if (!string.IsNullOrEmpty(dir))
                             {
-                                Directory.CreateDirectory(dir);
+                                _ = Directory.CreateDirectory(dir);
                             }
                             File.WriteAllBytes(primary, bytes);
                         }
@@ -1047,7 +1034,6 @@ namespace TextureSwapper.Services
                 return ErrorJson($"Texture files for '{skin.Name}' were not found locally.");
             }
 
-            // Ensure original 1BNT backups exist before applying
             List<long> targetIds = [.. resolvedOps.Select(op => op.Target.ResourceId).Distinct()];
             long? previewResId = SwapService.ResolvePaintPreviewResourceId(skin);
 
@@ -1073,7 +1059,6 @@ namespace TextureSwapper.Services
                 return NeedsOriginalJson(missingOrigIds);
             }
 
-            // Multi-entry resources require original 1BNT from game cache
             if (!isPaint)
             {
                 foreach (long id in targetIds)
@@ -1179,7 +1164,6 @@ namespace TextureSwapper.Services
                     : ComputeItemKey(category, sourceFolder, name);
 
             List<long> displacedTargets = [.. entryPayloads.Select(e => e.ResourceId).Distinct()];
-            // For paints, also displace any prior paint mapped onto the same target paint resourceId
             return CommitAppliedSwap(
                 itemKey,
                 name: skin.Name,
@@ -1192,10 +1176,10 @@ namespace TextureSwapper.Services
                 entryPayloads: entryPayloads,
                 allowStandaloneSingleImage: isPaint,
                 displaceSameResourceCategories: isPaint
-                    ? new[] { "Paints", "CustomPaint" }
+                    ? ["Paints", "CustomPaint"]
                     : category is "Hulls" or "Turrets" or "Supplies" or "Spawners"
-                        ? new[] { category }
-                        : Array.Empty<string>(),
+                        ? [category]
+                        : [],
                 displacedResourceIds: displacedTargets
             );
         }
@@ -1239,11 +1223,7 @@ namespace TextureSwapper.Services
                 if (enc)
                 {
                     byte[]? key = decKey ?? await _premiumService.GetAssetDecryptionKeyAsync();
-                    if (key == null || key.Length != 32)
-                    {
-                        return null;
-                    }
-                    return await SwapService.DecryptAssetToBytesAsync(found, key, ct);
+                    return key == null || key.Length != 32 ? null : await SwapService.DecryptAssetToBytesAsync(found, key, ct);
                 }
                 return await File.ReadAllBytesAsync(found, ct);
             }
@@ -1587,7 +1567,7 @@ namespace TextureSwapper.Services
                     AppSettings settings = _settingsService.Load();
                     settings.ActiveHtml5ShotLighting[kind] = new Html5TurretLightOverride
                     {
-                        ColorHex = isDark ? "#000000" : $"#{(pVal & 0xFFFFFF):X6}",
+                        ColorHex = isDark ? "#000000" : $"#{pVal & 0xFFFFFF:X6}",
                         IsDark = isDark,
                         ResourceIds = [.. entryPayloads.Select(e => e.ResourceId).Distinct()],
                     };
@@ -1609,8 +1589,8 @@ namespace TextureSwapper.Services
                 entryPayloads: entryPayloads,
                 allowStandaloneSingleImage: isCustomPaint,
                 displaceSameResourceCategories: isCustomPaint
-                    ? new[] { "Paints", "CustomPaint" }
-                    : Array.Empty<string>(),
+                    ? ["Paints", "CustomPaint"]
+                    : [],
                 displacedResourceIds: [.. entryPayloads.Select(e => e.ResourceId).Distinct()]
             );
 
@@ -1647,11 +1627,9 @@ namespace TextureSwapper.Services
             byte[]? origBnt = GetOriginalBntBytes(target.ResourceId);
             if (origBnt == null)
             {
-                if (!triedBackupIds.Contains(target.ResourceId))
-                {
-                    return NeedsOriginalJson([target.ResourceId]);
-                }
-                return ErrorJson(
+                return !triedBackupIds.Contains(target.ResourceId)
+                    ? NeedsOriginalJson([target.ResourceId])
+                    : ErrorJson(
                     $"Prop library #{target.ResourceId} is not cached in ProTanki yet. Play a map containing this prop once, then retry."
                 );
             }
@@ -1675,18 +1653,15 @@ namespace TextureSwapper.Services
                         .Equals(Path.GetFileName(texFilename), StringComparison.OrdinalIgnoreCase)
                 );
 
-            if (matched?.Data == null)
-            {
-                return ErrorJson($"Texture '{texFilename}' not found in {target.EntryFileName}.");
-            }
-
-            return new JsonObject
-            {
-                ["ok"] = true,
-                ["fileName"] = matched.FileName,
-                ["mime"] = GetMimeForFile(matched.FileName),
-                ["dataBase64"] = Convert.ToBase64String(matched.Data),
-            };
+            return matched?.Data == null
+                ? ErrorJson($"Texture '{texFilename}' not found in {target.EntryFileName}.")
+                : new JsonObject
+                {
+                    ["ok"] = true,
+                    ["fileName"] = matched.FileName,
+                    ["mime"] = GetMimeForFile(matched.FileName),
+                    ["dataBase64"] = Convert.ToBase64String(matched.Data),
+                };
         }
 
         public JsonObject ApplyCustomPropTexture(JsonElement req)
@@ -1720,18 +1695,15 @@ namespace TextureSwapper.Services
             byte[]? origBnt = GetOriginalBntBytes(target.ResourceId);
             if (origBnt == null)
             {
-                if (!triedBackupIds.Contains(target.ResourceId))
-                {
-                    return NeedsOriginalJson([target.ResourceId]);
-                }
-                return ErrorJson($"Prop library #{target.ResourceId} is not cached in ProTanki yet.");
+                return !triedBackupIds.Contains(target.ResourceId)
+                    ? NeedsOriginalJson([target.ResourceId])
+                    : ErrorJson($"Prop library #{target.ResourceId} is not cached in ProTanki yet.");
             }
 
             byte[] newTexBytes = Convert.FromBase64String(dataB64);
 
             lock (_stateLock)
             {
-                // Merge into the live or original library.tara, storing the single prop override cleanly
                 byte[] workingBnt = GetLiveSwappedBntBytes(target.ResourceId) ?? origBnt;
                 List<TaraEntry> bntEntries = _bntArchiveService.Unpack(workingBnt);
                 TaraEntry? libEntry = bntEntries.FirstOrDefault(e =>
@@ -1812,7 +1784,7 @@ namespace TextureSwapper.Services
             }
 
             List<PropModel> allProps = LoadJsonList<PropModel>("props.json");
-            Dictionary<long, (Html5ResourceTarget Target, List<PropModel> Props)> groups = new();
+            Dictionary<long, (Html5ResourceTarget Target, List<PropModel> Props)> groups = [];
             foreach (PropModel p in allProps)
             {
                 if (
@@ -1833,7 +1805,7 @@ namespace TextureSwapper.Services
                 {
                     continue;
                 }
-                if (!groups.TryGetValue(target.ResourceId, out var grp))
+                if (!groups.TryGetValue(target.ResourceId, out (Html5ResourceTarget Target, List<PropModel> Props) grp))
                 {
                     grp = (target, []);
                     groups[target.ResourceId] = grp;
@@ -1841,29 +1813,27 @@ namespace TextureSwapper.Services
                 grp.Props.Add(p);
             }
 
-            List<long> unbacked = groups.Keys
+            List<long> unbacked = [.. groups.Keys
                 .Where(id =>
                     !File.Exists(Path.Combine(_originalsDir, $"{id}.bnt"))
                     && !triedBackupIds.Contains(id)
-                )
-                .ToList();
+                )];
             if (unbacked.Count > 0)
             {
                 return NeedsOriginalJson(unbacked);
             }
 
-            // Build fast index of LC assets in normal and winter folders
             Dictionary<string, string> normalAssetByFile = new(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, string> winterAssetByFile = new(StringComparer.OrdinalIgnoreCase);
             foreach (string subDir in Directory.EnumerateDirectories(lcDir))
             {
                 bool isW = Path.GetFileName(subDir)
                     .Contains("winter", StringComparison.OrdinalIgnoreCase);
-                var dict = isW ? winterAssetByFile : normalAssetByFile;
+                Dictionary<string, string> dict = isW ? winterAssetByFile : normalAssetByFile;
                 foreach (string file in Directory.EnumerateFiles(subDir))
                 {
                     string fn = Path.GetFileName(file);
-                    dict.TryAdd(fn, file);
+                    _ = dict.TryAdd(fn, file);
                 }
             }
 
@@ -1985,7 +1955,7 @@ namespace TextureSwapper.Services
                     {
                         foreach (long id in rec.ResourceIds)
                         {
-                            touchedResIds.Add(id);
+                            _ = touchedResIds.Add(id);
                         }
                         if (
                             rec.Category.Equals("ShotEffects", StringComparison.OrdinalIgnoreCase)
@@ -1995,7 +1965,7 @@ namespace TextureSwapper.Services
                             clearedShotKinds.Add(kind);
                         }
                         DeleteItemPayloadFolderLocked(k);
-                        _appliedItems.Remove(k);
+                        _ = _appliedItems.Remove(k);
                     }
                 }
 
@@ -2019,21 +1989,9 @@ namespace TextureSwapper.Services
                 List<long> restoredIds = RebuildTouchedResourcesLocked(touchedResIds);
                 SaveStateLocked();
 
-                JsonArray evictArr = new();
-                foreach (long id in touchedResIds.OrderBy(x => x))
-                {
-                    evictArr.Add(id);
-                }
-                JsonArray restoredArr = new();
-                foreach (long id in restoredIds)
-                {
-                    restoredArr.Add(id);
-                }
-                JsonArray clrArr = new();
-                foreach (string kind in clearedShotKinds.Distinct(StringComparer.OrdinalIgnoreCase))
-                {
-                    clrArr.Add(kind);
-                }
+                JsonArray evictArr = [.. touchedResIds.OrderBy(x => x)];
+                JsonArray restoredArr = [.. restoredIds];
+                JsonArray clrArr = [.. clearedShotKinds.Distinct(StringComparer.OrdinalIgnoreCase)];
 
                 return new JsonObject
                 {
@@ -2064,16 +2022,8 @@ namespace TextureSwapper.Services
 
                 ClearLiveSwapsState();
 
-                JsonArray evictArr = new();
-                foreach (long id in allIds)
-                {
-                    evictArr.Add(id);
-                }
-                JsonArray clrArr = new();
-                foreach (string kind in clearedKinds)
-                {
-                    clrArr.Add(kind);
-                }
+                JsonArray evictArr = [.. allIds];
+                JsonArray clrArr = [.. clearedKinds];
 
                 return new JsonObject
                 {
@@ -2097,7 +2047,7 @@ namespace TextureSwapper.Services
         )
         {
             string itemDir = GetItemStorageDir(itemKey);
-            Directory.CreateDirectory(itemDir);
+            _ = Directory.CreateDirectory(itemDir);
             string relPath = Path.Combine(
                 Path.GetFileName(itemDir),
                 $"{resourceId}_{SanitizeName(entryFileName)}.bin"
@@ -2127,7 +2077,7 @@ namespace TextureSwapper.Services
             byte[]? origBnt = GetOriginalBntBytes(resourceId);
             List<TaraEntry> entries = origBnt != null ? _bntArchiveService.Unpack(origBnt) : [];
             SwapService.UpsertTaraEntry(entries, entryFileName, libBytes);
-            Directory.CreateDirectory(_liveSwapsDir);
+            _ = Directory.CreateDirectory(_liveSwapsDir);
             string bntPath = Path.Combine(_liveSwapsDir, $"{resourceId}.bnt");
             File.WriteAllBytes(bntPath, _bntArchiveService.Pack(entries));
             return bntPath;
@@ -2144,7 +2094,7 @@ namespace TextureSwapper.Services
             bool isPremium,
             List<(long ResourceId, string EntryFileName, byte[] Data, bool IsAlpha)> entryPayloads,
             bool allowStandaloneSingleImage,
-            IReadOnlyList<string> displaceSameResourceCategories,
+            string[] displaceSameResourceCategories,
             List<long> displacedResourceIds
         )
         {
@@ -2152,11 +2102,10 @@ namespace TextureSwapper.Services
             {
                 HashSet<long> touchedIds = [.. displacedResourceIds];
 
-                // Displace conflicting items on the same resourceId & category group (e.g., old Viking M3 skin when applying new Viking M3 skin, or old paint on same paint target)
-                if (displaceSameResourceCategories.Count > 0)
+                if (displaceSameResourceCategories.Length > 0)
                 {
                     HashSet<long> resSet = [.. displacedResourceIds];
-                    List<string> displacedKeys = _appliedItems.Values
+                    List<string> displacedKeys = [.. _appliedItems.Values
                         .Where(existing =>
                             !existing.ItemKey.Equals(itemKey, StringComparison.Ordinal)
                             && displaceSameResourceCategories.Contains(
@@ -2165,8 +2114,7 @@ namespace TextureSwapper.Services
                             )
                             && existing.ResourceIds.Any(resSet.Contains)
                         )
-                        .Select(existing => existing.ItemKey)
-                        .ToList();
+                        .Select(existing => existing.ItemKey)];
 
                     foreach (string dk in displacedKeys)
                     {
@@ -2174,17 +2122,17 @@ namespace TextureSwapper.Services
                         {
                             foreach (long id in oldRec.ResourceIds)
                             {
-                                touchedIds.Add(id);
+                                _ = touchedIds.Add(id);
                             }
                             DeleteItemPayloadFolderLocked(dk);
-                            _appliedItems.Remove(dk);
+                            _ = _appliedItems.Remove(dk);
                         }
                     }
                 }
 
                 DeleteItemPayloadFolderLocked(itemKey);
                 string itemDir = GetItemStorageDir(itemKey);
-                Directory.CreateDirectory(itemDir);
+                _ = Directory.CreateDirectory(itemDir);
 
                 AppliedSwapRecord record = new()
                 {
@@ -2215,18 +2163,14 @@ namespace TextureSwapper.Services
                             IsUpdatedAlpha = isAlpha,
                         }
                     );
-                    touchedIds.Add(resId);
+                    _ = touchedIds.Add(resId);
                 }
 
                 _appliedItems[itemKey] = record;
                 _ = RebuildTouchedResourcesLocked(touchedIds, allowStandaloneSingleImage);
                 SaveStateLocked();
 
-                JsonArray appliedArr = new();
-                foreach (long id in record.ResourceIds)
-                {
-                    appliedArr.Add(id);
-                }
+                JsonArray appliedArr = [.. record.ResourceIds];
 
                 return new JsonObject
                 {
@@ -2245,19 +2189,18 @@ namespace TextureSwapper.Services
         )
         {
             List<long> restoredIds = [];
-            Directory.CreateDirectory(_liveSwapsDir);
+            _ = Directory.CreateDirectory(_liveSwapsDir);
 
             foreach (long resId in touchedIds)
             {
-                List<AppliedEntryOverride> activeOverrides = _appliedItems.Values
+                List<AppliedEntryOverride> activeOverrides = [.. _appliedItems.Values
                     .SelectMany(rec => rec.Overrides)
-                    .Where(ov => ov.ResourceId == resId)
-                    .ToList();
+                    .Where(ov => ov.ResourceId == resId)];
 
                 string outPath = Path.Combine(_liveSwapsDir, $"{resId}.bnt");
                 if (activeOverrides.Count == 0)
                 {
-                    _activeResourceFiles.Remove(resId);
+                    _ = _activeResourceFiles.Remove(resId);
                     if (File.Exists(outPath))
                     {
                         File.Delete(outPath);
@@ -2326,9 +2269,9 @@ namespace TextureSwapper.Services
                 {
                     Directory.Delete(dir, recursive: true);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // ignore
+                    Log.Warning(ex, "Failed to delete item payload folder for key: {ItemKey}", itemKey);
                 }
             }
         }
@@ -2346,18 +2289,14 @@ namespace TextureSwapper.Services
             StringBuilder sb = new(name.Length);
             foreach (char c in name)
             {
-                sb.Append(invalid.Contains(c) || c == '/' || c == '\\' ? '_' : c);
+                _ = sb.Append(invalid.Contains(c) || c == '/' || c == '\\' ? '_' : c);
             }
             return sb.ToString();
         }
 
         private static JsonObject SerializeAppliedRecord(AppliedSwapRecord rec)
         {
-            JsonArray resArr = new();
-            foreach (long id in rec.ResourceIds)
-            {
-                resArr.Add(id);
-            }
+            JsonArray resArr = [.. rec.ResourceIds];
             return new JsonObject
             {
                 ["itemKey"] = rec.ItemKey,
@@ -2398,27 +2337,28 @@ namespace TextureSwapper.Services
             }
         }
 
-        private static string ComputeItemKey(string category, string sourceFolder, string name) =>
-            $"{category}:{sourceFolder}:{name}";
+        private static string ComputeItemKey(string category, string sourceFolder, string name)
+        {
+            return $"{category}:{sourceFolder}:{name}";
+        }
 
         private static string ComputeTierItemKey(
             string category,
             string sourceFolder,
             string name,
             string tier
-        ) => $"{category}:{sourceFolder}:{name}:{tier}";
+        )
+        {
+            return $"{category}:{sourceFolder}:{name}:{tier}";
+        }
 
         private static string GetStr(JsonElement el, string prop)
         {
-            if (
-                el.ValueKind == JsonValueKind.Object
+            return el.ValueKind == JsonValueKind.Object
                 && el.TryGetProperty(prop, out JsonElement val)
                 && val.ValueKind == JsonValueKind.String
-            )
-            {
-                return val.GetString() ?? string.Empty;
-            }
-            return string.Empty;
+                ? val.GetString() ?? string.Empty
+                : string.Empty;
         }
 
         private static HashSet<long> ParseIdSet(JsonElement el, string prop)
@@ -2434,7 +2374,7 @@ namespace TextureSwapper.Services
                 {
                     if (item.ValueKind == JsonValueKind.Number && item.TryGetInt64(out long id))
                     {
-                        set.Add(id);
+                        _ = set.Add(id);
                     }
                 }
             }
@@ -2443,11 +2383,7 @@ namespace TextureSwapper.Services
 
         private static JsonObject NeedsOriginalJson(IEnumerable<long> missingIds)
         {
-            JsonArray arr = new();
-            foreach (long id in missingIds.Distinct())
-            {
-                arr.Add(id);
-            }
+            JsonArray arr = [.. missingIds.Distinct()];
             return new JsonObject
             {
                 ["ok"] = false,
@@ -2455,8 +2391,10 @@ namespace TextureSwapper.Services
             };
         }
 
-        private static JsonObject ErrorJson(string error) =>
-            new() { ["ok"] = false, ["error"] = error };
+        private static JsonObject ErrorJson(string error)
+        {
+            return new() { ["ok"] = false, ["error"] = error };
+        }
 
         private static string GetMimeForFile(string fileName)
         {
@@ -2469,15 +2407,9 @@ namespace TextureSwapper.Services
             {
                 return "image/webp";
             }
-            if (lower.EndsWith(".json", StringComparison.Ordinal))
-            {
-                return "application/json";
-            }
-            if (lower.EndsWith(".xml", StringComparison.Ordinal))
-            {
-                return "application/xml";
-            }
-            return "image/jpeg";
+            return lower.EndsWith(".json", StringComparison.Ordinal)
+                ? "application/json"
+                : lower.EndsWith(".xml", StringComparison.Ordinal) ? "application/xml" : "image/jpeg";
         }
     }
 }

@@ -56,7 +56,7 @@ namespace TextureSwapper.Helpers.Utilities
 
         public static (string ColorHex, bool IsDark) ComputeFromOptions(IShotColorOptions options)
         {
-            double normalizedHue = (((options.Hue % 360.0) + 360.0) % 360.0) / 360.0;
+            double normalizedHue = ((options.Hue % 360.0) + 360.0) % 360.0 / 360.0;
             double sat = Math.Clamp(options.Saturation / 100.0, 0.0, 2.0);
             double baseLum = options.Invert ? 0.30 : 0.50;
             double brightnessOffset = options.Brightness / 100.0;
@@ -180,9 +180,8 @@ namespace TextureSwapper.Helpers.Utilities
                 };
             }
 
-            if (turret.Equals("Isida", StringComparison.OrdinalIgnoreCase))
-            {
-                return name.Equals("Classic 2010", StringComparison.OrdinalIgnoreCase)
+            return turret.Equals("Isida", StringComparison.OrdinalIgnoreCase)
+                ? name.Equals("Classic 2010", StringComparison.OrdinalIgnoreCase)
                     ? new Html5TurretLightOverride
                     {
                         ColorHex = "#FF2233",
@@ -190,18 +189,11 @@ namespace TextureSwapper.Helpers.Utilities
                         SecondaryColorHex = "#00FF66",
                         IsSecondaryDark = false,
                     }
-                    : ResolvePresetNameFallback(effect);
-            }
-
-            if (
-                turret.Equals("Twins", StringComparison.OrdinalIgnoreCase)
+                    : ResolvePresetNameFallback(effect)
+                : turret.Equals("Twins", StringComparison.OrdinalIgnoreCase)
                 && name.Equals("Classic 2010", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                return CreateOverride("#00FF44");
-            }
-
-            return turret.Equals("Firebird", StringComparison.OrdinalIgnoreCase)
+                ? CreateOverride("#00FF44")
+                : turret.Equals("Firebird", StringComparison.OrdinalIgnoreCase)
                 && name.Equals("Classic 2010", StringComparison.OrdinalIgnoreCase)
                     ? CreateOverride("#FF6600")
                 : turret.Equals("Freeze", StringComparison.OrdinalIgnoreCase)
@@ -294,19 +286,13 @@ namespace TextureSwapper.Helpers.Utilities
             {
                 return CreateOverride("#FFD700");
             }
-            if (combined.Contains("orange", StringComparison.Ordinal))
-            {
-                return CreateOverride("#FF6600");
-            }
-            if (
-                combined.Contains("cyan", StringComparison.Ordinal)
+            return combined.Contains("orange", StringComparison.Ordinal)
+                ? CreateOverride("#FF6600")
+                : combined.Contains("cyan", StringComparison.Ordinal)
                 || combined.Contains("ice", StringComparison.Ordinal)
                 || combined.Contains("snow", StringComparison.Ordinal)
-            )
-            {
-                return CreateOverride("#44DDFF");
-            }
-            return combined.Contains("pink", StringComparison.Ordinal)
+                ? CreateOverride("#44DDFF")
+                : combined.Contains("pink", StringComparison.Ordinal)
                 || combined.Contains("magenta", StringComparison.Ordinal)
                     ? CreateOverride("#FF44CC")
                 : combined.Contains("white", StringComparison.Ordinal) ? CreateOverride("#FFFFFF")

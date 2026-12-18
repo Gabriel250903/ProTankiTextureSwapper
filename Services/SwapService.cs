@@ -1,3 +1,4 @@
+using Serilog;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
@@ -6,7 +7,6 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -58,12 +58,7 @@ namespace TextureSwapper.Services
 
         public bool IsTargetCached(string cachePath, string target)
         {
-            if (string.IsNullOrWhiteSpace(cachePath) || string.IsNullOrWhiteSpace(target))
-            {
-                return false;
-            }
-
-            return Html5ResourceMapper.TryDecodeBase64Target(
+            return !string.IsNullOrWhiteSpace(cachePath) && !string.IsNullOrWhiteSpace(target) && Html5ResourceMapper.TryDecodeBase64Target(
                     target,
                     out Html5ResourceTarget? decoded
                 )
@@ -349,32 +344,22 @@ namespace TextureSwapper.Services
                 return skin.PreviewResourceId;
             }
 
-            if (
-                !string.IsNullOrEmpty(skin.PreviewTargetUrl)
+            return !string.IsNullOrEmpty(skin.PreviewTargetUrl)
                 && Html5ResourceMapper.TryDecodeBase64Target(
                     skin.PreviewTargetUrl,
                     out Html5ResourceTarget? previewDecoded
                 )
                 && previewDecoded != null
                 && previewDecoded.ResourceId > 0
-            )
-            {
-                return previewDecoded.ResourceId;
-            }
-
-            if (
-                Html5ResourceMapper.TryDecodeBase64Target(
+                ? previewDecoded.ResourceId
+                : Html5ResourceMapper.TryDecodeBase64Target(
                     skin.DetailsTarget,
                     out Html5ResourceTarget? decoded
                 )
                 && decoded != null
                 && decoded.ResourceId > 0
-            )
-            {
-                return decoded.ResourceId + 1;
-            }
-
-            return null;
+                ? decoded.ResourceId + 1
+                : null;
         }
 
         private string[] GetBackupTargets(string cachePath, SkinModel skin)
@@ -1214,12 +1199,9 @@ namespace TextureSwapper.Services
                 return "Cache directory not found.";
             }
 
-            if (FileHelper.IsCacheFileLocked(cachePath))
-            {
-                return "Cache files are currently locked by another process. Please close ProTanki and any browser/tools using the cache.";
-            }
-
-            return await SwapHtml5SkinAsync(cachePath, skin, inGamePaintName, ct);
+            return FileHelper.IsCacheFileLocked(cachePath)
+                ? "Cache files are currently locked by another process. Please close ProTanki and any browser/tools using the cache."
+                : await SwapHtml5SkinAsync(cachePath, skin, inGamePaintName, ct);
         }
 
         public string? Swap(
@@ -1666,6 +1648,8 @@ namespace TextureSwapper.Services
                     Directory.Delete(cacheDataDir, true);
                 }
 
+                Html5CacheService.ClearCodeCacheJs(cachePath);
+
                 Log.Information("Successfully cleared HTML5 IndexedDB and Cache_Data directories.");
                 ClearAllHtml5ShotLighting(cachePath);
             }
@@ -1907,12 +1891,9 @@ namespace TextureSwapper.Services
                 return "Cache directory not found.";
             }
 
-            if (FileHelper.IsCacheFileLocked(cachePath))
-            {
-                return "Cache files are currently locked by another process. Please close ProTanki and any browser/tools using the cache.";
-            }
-
-            return await SwapHtml5ShotEffectAsync(cachePath, shotEffect, ct);
+            return FileHelper.IsCacheFileLocked(cachePath)
+                ? "Cache files are currently locked by another process. Please close ProTanki and any browser/tools using the cache."
+                : await SwapHtml5ShotEffectAsync(cachePath, shotEffect, ct);
         }
 
         public string? SwapShotEffect(

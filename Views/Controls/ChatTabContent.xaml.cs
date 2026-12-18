@@ -120,14 +120,8 @@ namespace TextureSwapper.Views.Controls
 
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
-            if (_observedCollection != null)
-            {
-                _observedCollection.CollectionChanged -= OnMessagesCollectionChanged;
-            }
-            if (_observedVm != null)
-            {
-                _observedVm.RouletteAnimationRequested -= OnRouletteAnimationRequested;
-            }
+            _observedCollection?.CollectionChanged -= OnMessagesCollectionChanged;
+            _observedVm?.RouletteAnimationRequested -= OnRouletteAnimationRequested;
 
             if (e.NewValue is ChatTabViewModel vm)
             {

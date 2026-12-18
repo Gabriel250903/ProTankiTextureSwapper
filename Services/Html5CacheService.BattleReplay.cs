@@ -1,6 +1,4 @@
 using System.Text.RegularExpressions;
-using Serilog;
-using TextureSwapper.Core.Models;
 
 namespace TextureSwapper.Services
 {
@@ -190,7 +188,7 @@ namespace TextureSwapper.Services
         private static partial Regex BrDeathFadeClockRegex();
 
         [GeneratedRegex(
-            @"for\(let\s+(?<snap>[A-Za-z0-9_$]+)\s+of\s+[A-Za-z0-9_$]+\)\{let\s+(?<ent>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\['get'\]\(\k<snap>\['userId'\]\);[\s\S]{1,420}?!\s*\k<ent>\)\{[^}]+continue;\};\}"
+            @"for\(let\s+(?<snap>[A-Za-z0-9_$]+)\s+of\s+[A-Za-z0-9_$]+\)\{let\s+(?<ent>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\['get'\]\(\k<snap>\['userId'\]\);[\s\S]{1,420}?!\s*\k<ent>\)\{[^}]+continue;\}(?:;\}|this\['links'\]\['snapshot'\]\['apply'\]\(\k<ent>,\k<snap>\);\})"
         )]
         private static partial Regex BrRosterReconcileRegex();
 
@@ -377,7 +375,7 @@ namespace TextureSwapper.Services
             patchedJs = cleanJs;
             error = null;
 
-            Match dsp = BrDispatchRegex().Match(patchedJs);
+            Match dsp = PatchSignatureProvider.MatchHook("BattleReplay.Dispatch", patchedJs, BrDispatchRegex());
             if (!dsp.Success)
             {
                 missingSignatures?.Add("BrDispatch");
@@ -390,7 +388,7 @@ namespace TextureSwapper.Services
                 $"{BrDispatchStart}window.__tsReplayNet=this;if(window.__tsBattleReplay&&window.__tsBattleReplay.onIncoming(this,{dsp.Groups["id"].Value},{dsp.Groups["buf"].Value})===false)return;{BrDispatchEnd}"
             );
 
-            Match snd = BrSendRegex().Match(patchedJs);
+            Match snd = PatchSignatureProvider.MatchHook("BattleReplay.Send", patchedJs, BrSendRegex());
             if (!snd.Success)
             {
                 missingSignatures?.Add("BrSend");
@@ -403,7 +401,7 @@ namespace TextureSwapper.Services
                 $"{BrSendStart}window.__tsReplayNet=this;if(window.__tsBattleReplay&&window.__tsBattleReplay.onOutgoing(this,{snd.Groups["id"].Value},{snd.Groups["buf"].Value})===false)return;{BrSendEnd}"
             );
 
-            Match ini = BrBattleInitRegex().Match(patchedJs);
+            Match ini = PatchSignatureProvider.MatchHook("BattleReplay.BattleInit", patchedJs, BrBattleInitRegex());
             if (!ini.Success)
             {
                 missingSignatures?.Add("BrBattleInit");
@@ -421,7 +419,7 @@ namespace TextureSwapper.Services
                 $"{BrBattleInitStart}if(window.__tsBattleReplay&&window.__tsBattleReplay.onBattleInit){ini.Groups["d"].Value}=window.__tsBattleReplay.onBattleInit({ini.Groups["d"].Value})||{ini.Groups["d"].Value};{BrBattleInitEnd}"
             );
 
-            Match spc = BrStatsSpecRegex().Match(patchedJs);
+            Match spc = PatchSignatureProvider.MatchHook("BattleReplay.StatsSpec", patchedJs, BrStatsSpecRegex());
             if (!spc.Success)
             {
                 missingSignatures?.Add("BrStatsSpec");
@@ -443,7 +441,7 @@ namespace TextureSwapper.Services
                 );
             }
 
-            Match loc = BrTankLocalRegex().Match(patchedJs);
+            Match loc = PatchSignatureProvider.MatchHook("BattleReplay.TankLocal", patchedJs, BrTankLocalRegex());
             if (!loc.Success)
             {
                 missingSignatures?.Add("BrTankLocal");
@@ -452,8 +450,7 @@ namespace TextureSwapper.Services
             }
             matchedHooks?.Add("BrTankLocal");
             string uProp = loc.Groups["u"].Value;
-            if (resolvedSymbols != null)
-                resolvedSymbols["replaySelfUidProp"] = uProp;
+            resolvedSymbols?["replaySelfUidProp"] = uProp;
             string locExpr = $"{loc.Groups["t"].Value}['nickname']===this['{uProp}']";
             int locRel = patchedJs.IndexOf(locExpr, loc.Index, StringComparison.Ordinal);
             if (locRel >= 0)
@@ -467,7 +464,7 @@ namespace TextureSwapper.Services
                 );
             }
 
-            Match spd = BrSpeedhackRegex().Match(patchedJs);
+            Match spd = PatchSignatureProvider.MatchHook("BattleReplay.Speedhack", patchedJs, BrSpeedhackRegex());
             if (!spd.Success)
             {
                 missingSignatures?.Add("BrSpeedhack");
@@ -481,7 +478,7 @@ namespace TextureSwapper.Services
                 $"{BrSpeedhackStart}if(window.__tsBattleReplay&&window.__tsBattleReplay.isPlaying())return;{BrSpeedhackEnd}"
             );
 
-            Match lay = BrLayoutRegex().Match(patchedJs);
+            Match lay = PatchSignatureProvider.MatchHook("BattleReplay.Layout", patchedJs, BrLayoutRegex());
             if (lay.Success)
             {
                 matchedHooks?.Add("BrLayout");
@@ -496,7 +493,7 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BrLayout");
             }
 
-            Match laySw = BrLayoutSwitchRegex().Match(patchedJs);
+            Match laySw = PatchSignatureProvider.MatchHook("BattleReplay.LayoutSwitch", patchedJs, BrLayoutSwitchRegex());
             if (laySw.Success)
             {
                 matchedHooks?.Add("BrLayoutSwitch");
@@ -507,8 +504,8 @@ namespace TextureSwapper.Services
                 );
             }
 
-            Match effStart = BrEffectStartClockRegex().Match(patchedJs);
-            Match effInit = BrEffectsInitClockRegex().Match(patchedJs);
+            Match effStart = PatchSignatureProvider.MatchHook("BattleReplay.EffectStartClock", patchedJs, BrEffectStartClockRegex());
+            Match effInit = PatchSignatureProvider.MatchHook("BattleReplay.EffectsInitClock", patchedJs, BrEffectsInitClockRegex());
             if (effStart.Success && effInit.Success)
             {
                 matchedHooks?.Add("BrEffectClock");
@@ -520,7 +517,7 @@ namespace TextureSwapper.Services
                     "performance['now']()"
                 );
                 patchedJs = ReplaceGroupSpan(patchedJs, effStart.Groups["perf"], clkExpr);
-                effInit = BrEffectsInitClockRegex().Match(patchedJs);
+                effInit = PatchSignatureProvider.MatchHook("BattleReplay.EffectsInitClock", patchedJs, BrEffectsInitClockRegex());
                 if (effInit.Success)
                 {
                     patchedJs = ReplaceGroupSpan(patchedJs, effInit.Groups["perf"], clkExpr);
@@ -546,7 +543,7 @@ namespace TextureSwapper.Services
             patchedJs = cleanJs;
             error = null;
 
-            Match wld = BrQhWorldTickRegex().Match(patchedJs);
+            Match wld = PatchSignatureProvider.MatchHook("BattleReplay.QhWorldTick", patchedJs, BrQhWorldTickRegex());
             if (!wld.Success)
             {
                 missingSignatures?.Add("BrQhWorldTick");
@@ -572,7 +569,7 @@ namespace TextureSwapper.Services
                 $"{BrWorldTickStart}window.__tsReplayEngine=this;if(window.__tsBattleReplay&&window.__tsBattleReplay.isPlaying()){{{fVar}=window.__tsBattleReplay.transformSimFrame({fVar},'{p1}','{p2}','{p3}',this,'{nowKey}');if(!{fVar})return;}}{BrWorldTickEnd}"
             );
 
-            Match aud = BrQhSoundTickRegex().Match(patchedJs);
+            Match aud = PatchSignatureProvider.MatchHook("BattleReplay.QhSoundTick", patchedJs, BrQhSoundTickRegex());
             if (!aud.Success)
             {
                 missingSignatures?.Add("BrQhSoundTick");
@@ -586,7 +583,7 @@ namespace TextureSwapper.Services
                 $"{BrSoundTickStart}if(window.__tsBattleReplay&&window.__tsBattleReplay.shouldMuteSound())return;{BrSoundTickEnd}"
             );
 
-            Match rnd = BrQhRenderFrameRegex().Match(patchedJs);
+            Match rnd = PatchSignatureProvider.MatchHook("BattleReplay.QhRenderFrame", patchedJs, BrQhRenderFrameRegex());
             if (!rnd.Success)
             {
                 missingSignatures?.Add("BrQhRenderFrame");
@@ -600,13 +597,12 @@ namespace TextureSwapper.Services
                 $"{BrRenderSkipStart}if(window.__tsBattleReplay&&window.__tsBattleReplay.shouldSkipRender())return;{BrRenderSkipEnd}"
             );
 
-            Match cam = BrSpectatorBridgeRegex().Match(patchedJs);
+            Match cam = PatchSignatureProvider.MatchHook("BattleReplay.SpectatorBridge", patchedJs, BrSpectatorBridgeRegex());
             if (cam.Success)
             {
                 matchedHooks?.Add("BrSpectatorBridge");
                 string worldKey = cam.Groups["w"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["replayWorldKey"] = worldKey;
+                resolvedSymbols?["replayWorldKey"] = worldKey;
                 patchedJs = patchedJs.Insert(
                     cam.Index + cam.Length,
                     $"{BrSpectatorBridgeStart},(window.__tsReplayStage=this,window.__tsReplayWorldKey='{worldKey}'){BrSpectatorBridgeEnd}"
@@ -624,31 +620,39 @@ namespace TextureSwapper.Services
                 BrTitleClockEnd,
                 "performance['now']()"
             );
-            Match tc1 = BrGbHideClockRegex().Match(patchedJs);
-            Match tc2 = BrTbSetEffectsClockRegex().Match(patchedJs);
-            Match tc3 = BrTbCtorClockRegex().Match(patchedJs);
-            Match tc4 = BrTbRedrawClockRegex().Match(patchedJs);
+            Match tc1 = PatchSignatureProvider.MatchHook("BattleReplay.GbHideClock", patchedJs, BrGbHideClockRegex());
+            Match tc2 = PatchSignatureProvider.MatchHook("BattleReplay.TbSetEffectsClock", patchedJs, BrTbSetEffectsClockRegex());
+            Match tc3 = PatchSignatureProvider.MatchHook("BattleReplay.TbCtorClock", patchedJs, BrTbCtorClockRegex());
+            Match tc4 = PatchSignatureProvider.MatchHook("BattleReplay.TbRedrawClock", patchedJs, BrTbRedrawClockRegex());
             if (tc1.Success && tc2.Success && tc3.Success && tc4.Success)
             {
                 matchedHooks?.Add("BrTitleClock");
                 patchedJs = ReplaceGroupSpan(patchedJs, tc1.Groups["perf"], tClkExpr);
-                tc2 = BrTbSetEffectsClockRegex().Match(patchedJs);
+                tc2 = PatchSignatureProvider.MatchHook("BattleReplay.TbSetEffectsClock", patchedJs, BrTbSetEffectsClockRegex());
                 if (tc2.Success)
+                {
                     patchedJs = ReplaceGroupSpan(patchedJs, tc2.Groups["perf"], tClkExpr);
-                tc3 = BrTbCtorClockRegex().Match(patchedJs);
+                }
+
+                tc3 = PatchSignatureProvider.MatchHook("BattleReplay.TbCtorClock", patchedJs, BrTbCtorClockRegex());
                 if (tc3.Success)
+                {
                     patchedJs = ReplaceGroupSpan(patchedJs, tc3.Groups["perf"], tClkExpr);
-                tc4 = BrTbRedrawClockRegex().Match(patchedJs);
+                }
+
+                tc4 = PatchSignatureProvider.MatchHook("BattleReplay.TbRedrawClock", patchedJs, BrTbRedrawClockRegex());
                 if (tc4.Success)
+                {
                     patchedJs = ReplaceGroupSpan(patchedJs, tc4.Groups["perf"], tClkExpr);
+                }
             }
             else
             {
                 missingSignatures?.Add("BrTitleClock");
             }
 
-            Match gbProps = BrGbPropsRegex().Match(patchedJs);
-            Match gbUpd = BrGbUpdateRegex().Match(patchedJs);
+            Match gbProps = PatchSignatureProvider.MatchHook("BattleReplay.GbProps", patchedJs, BrGbPropsRegex());
+            Match gbUpd = PatchSignatureProvider.MatchHook("BattleReplay.GbUpdate", patchedJs, BrGbUpdateRegex());
             if (gbProps.Success && gbUpd.Success)
             {
                 matchedHooks?.Add("BrEffectExpire");
@@ -672,13 +676,12 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BrEffectExpire");
             }
 
-            Match fuStep = BrFuStepRegex().Match(patchedJs);
+            Match fuStep = PatchSignatureProvider.MatchHook("BattleReplay.FuStep", patchedJs, BrFuStepRegex());
             if (fuStep.Success)
             {
                 matchedHooks?.Add("BrBonusClock");
                 string lastProp = fuStep.Groups["last"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["fuLastProp"] = lastProp;
+                resolvedSymbols?["fuLastProp"] = lastProp;
                 string bClkExpr = WrapReplayClockExpr(
                     BrBonusClockOrig,
                     BrBonusClockOrigEnd,
@@ -698,8 +701,8 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BrBonusClock");
             }
 
-            Match gcRef = BrGcRefreshRegex().Match(patchedJs);
-            Match gcCfg = BrGcConfigRegex().Match(patchedJs);
+            Match gcRef = PatchSignatureProvider.MatchHook("BattleReplay.GcRefresh", patchedJs, BrGcRefreshRegex());
+            Match gcCfg = PatchSignatureProvider.MatchHook("BattleReplay.GcConfig", patchedJs, BrGcConfigRegex());
             if (
                 gcRef.Success
                 && gcCfg.Success
@@ -726,7 +729,7 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BrTitleHealth");
             }
 
-            Match tbDt = BrTbDtRegex().Match(patchedJs);
+            Match tbDt = PatchSignatureProvider.MatchHook("BattleReplay.TbDt", patchedJs, BrTbDtRegex());
             if (tbDt.Success)
             {
                 matchedHooks?.Add("BrTitleDt");
@@ -741,8 +744,8 @@ namespace TextureSwapper.Services
                 }
             }
 
-            Match dStart = BrDeathStartClockRegex().Match(patchedJs);
-            Match dFade = BrDeathFadeClockRegex().Match(patchedJs);
+            Match dStart = PatchSignatureProvider.MatchHook("BattleReplay.DeathStartClock", patchedJs, BrDeathStartClockRegex());
+            Match dFade = PatchSignatureProvider.MatchHook("BattleReplay.DeathFadeClock", patchedJs, BrDeathFadeClockRegex());
             if (dStart.Success && dFade.Success)
             {
                 matchedHooks?.Add("BrDeathClock");
@@ -754,7 +757,7 @@ namespace TextureSwapper.Services
                     "performance['now']()"
                 );
                 patchedJs = ReplaceGroupSpan(patchedJs, dStart.Groups["perf"], dClkExpr);
-                dFade = BrDeathFadeClockRegex().Match(patchedJs);
+                dFade = PatchSignatureProvider.MatchHook("BattleReplay.DeathFadeClock", patchedJs, BrDeathFadeClockRegex());
                 if (dFade.Success)
                 {
                     patchedJs = ReplaceGroupSpan(patchedJs, dFade.Groups["perf"], dClkExpr);
@@ -765,24 +768,27 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BrDeathClock");
             }
 
-            Match rec = BrRosterReconcileRegex().Match(patchedJs);
+            Match rec = PatchSignatureProvider.MatchHook("BattleReplay.RosterReconcile", patchedJs, BrRosterReconcileRegex());
             if (rec.Success)
             {
                 matchedHooks?.Add("BrRosterReconcile");
-                string entVar = rec.Groups["ent"].Value;
-                string snapVar = rec.Groups["snap"].Value;
-                int closeIdx = rec.Index + rec.Length - 1;
-                patchedJs = patchedJs.Insert(
-                    closeIdx,
-                    $"{BrReconcileStart}if(window.__tsBattleReplay&&window.__tsBattleReplay.isPlaying())this['links']['snapshot']['apply']({entVar},{snapVar});{BrReconcileEnd}"
-                );
+                if (!rec.Value.Contains("['snapshot']['apply']", StringComparison.Ordinal))
+                {
+                    string entVar = rec.Groups["ent"].Value;
+                    string snapVar = rec.Groups["snap"].Value;
+                    int closeIdx = rec.Index + rec.Length - 1;
+                    patchedJs = patchedJs.Insert(
+                        closeIdx,
+                        $"{BrReconcileStart}if(window.__tsBattleReplay&&window.__tsBattleReplay.isPlaying())this['links']['snapshot']['apply']({entVar},{snapVar});{BrReconcileEnd}"
+                    );
+                }
             }
             else
             {
                 missingSignatures?.Add("BrRosterReconcile");
             }
 
-            Match tck = BrYaTickerRegex().Match(patchedJs);
+            Match tck = PatchSignatureProvider.MatchHook("BattleReplay.YaTicker", patchedJs, BrYaTickerRegex());
             if (tck.Success)
             {
                 matchedHooks?.Add("BrTicker");

@@ -1,8 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
+using Serilog;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
-using Microsoft.Extensions.DependencyInjection;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Seasonal;

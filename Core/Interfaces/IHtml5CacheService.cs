@@ -33,6 +33,12 @@ namespace TextureSwapper.Core.Interfaces
         );
         (bool Success, string? ErrorMessage) RestoreDefaultSkinAnimations(string cacheRootPath);
         bool IsShadersUpdatePending(string cacheRootPath, string shaderHotkey);
+        bool HasPendingHtml5Patches(
+            string cacheRootPath,
+            Models.AppSettings settings,
+            string shaderHotkey,
+            string skinAnimHotkey = "F9"
+        );
         void SyncAppliedScripts(
             string cacheRootPath,
             bool shadersEnabled,

@@ -46,12 +46,7 @@ namespace TextureSwapper.Helpers.Utilities
 
         internal static bool VerifyAssemblySignature(string assemblyPath, string sigPath)
         {
-            if (string.IsNullOrEmpty(assemblyPath) || string.IsNullOrEmpty(sigPath))
-            {
-                return false;
-            }
-
-            return NativeVerifyAssemblySignature(assemblyPath, sigPath) == 1;
+            return !string.IsNullOrEmpty(assemblyPath) && !string.IsNullOrEmpty(sigPath) && NativeVerifyAssemblySignature(assemblyPath, sigPath) == 1;
         }
 
         internal static bool VerifyLicenseSignature(string message, string signatureBase64)
@@ -81,12 +76,7 @@ namespace TextureSwapper.Helpers.Utilities
                 out int actualLen
             );
 
-            if (ok != 1 || actualLen != plaintextLen)
-            {
-                throw new CryptographicException("Native asset decryption failed.");
-            }
-
-            return plaintext;
+            return ok != 1 || actualLen != plaintextLen ? throw new CryptographicException("Native asset decryption failed.") : plaintext;
         }
     }
 }

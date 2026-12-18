@@ -1,6 +1,6 @@
+using Serilog;
 using System.IO;
 using System.Text.Json;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -428,7 +428,7 @@ namespace TextureSwapper.Services
             string? fallbackModelPath
         )
         {
-            return new SkinModel
+            SkinModel clone = new()
             {
                 Category = original.Category,
                 SubCategory = original.SubCategory,
@@ -452,6 +452,8 @@ namespace TextureSwapper.Services
                 FallbackModelPath = fallbackModelPath,
                 SelectedModification = selectedMod,
             };
+            clone.RefreshAvailableModifications();
+            return clone;
         }
 
         private static EquipmentTargetsCatalog NormalizeCatalog(EquipmentTargetsCatalog parsed)

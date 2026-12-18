@@ -1,7 +1,6 @@
-using System.IO;
-using System.Text;
-using System.Text.RegularExpressions;
 using Serilog;
+using System.IO;
+using System.Text.RegularExpressions;
 using TextureSwapper.Core.Models;
 
 namespace TextureSwapper.Services
@@ -79,7 +78,7 @@ namespace TextureSwapper.Services
         private static partial Regex BfHistUidRegex();
 
         [GeneratedRegex(
-            @"this\['app'\]\['\$p\d+'\]\((?<pn>[A-Za-z0-9_$]+\['playerName'\])\),[^}]*?\['open'\]\('panel'"
+            @"this\['app'\]\['\$p\d+'\]\(\(*(?<pn>[A-Za-z0-9_$]+\['playerName'\])\)*\),[^}]*?\['open'\]\('panel'"
         )]
         private static partial Regex BfPanelNickRegex();
 
@@ -605,7 +604,7 @@ namespace TextureSwapper.Services
             patchedJs = cleanJs;
             error = null;
 
-            Match hdsp = BfHistDispatchRegex().Match(patchedJs);
+            Match hdsp = PatchSignatureProvider.MatchHook("BattleFeatures.HistDispatch", patchedJs, BfHistDispatchRegex());
             if (hdsp.Success)
             {
                 matchedHooks?.Add("BfHistDispatch");
@@ -619,13 +618,12 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BfHistDispatch");
             }
 
-            Match huid = BfHistUidRegex().Match(patchedJs);
+            Match huid = PatchSignatureProvider.MatchHook("BattleFeatures.HistUid", patchedJs, BfHistUidRegex());
             if (huid.Success)
             {
                 matchedHooks?.Add("BfHistUid");
                 string uProp = huid.Groups["u"].Value;
-                if (resolvedSymbols != null)
-                    resolvedSymbols["selfUidProp"] = uProp;
+                resolvedSymbols?["selfUidProp"] = uProp;
                 patchedJs = patchedJs.Insert(
                     huid.Index,
                     $"{BfHistUidHookStart}window.__tsBattleHistory?.setSelfUserId?.(this['{uProp}']);{BfHistUidHookEnd}"
@@ -636,14 +634,18 @@ namespace TextureSwapper.Services
                 missingSignatures?.Add("BfHistUid");
             }
 
-            Match pnick = BfPanelNickRegex().Match(patchedJs);
+            Match pnick = PatchSignatureProvider.MatchHook("BattleFeatures.PanelNick", patchedJs, BfPanelNickRegex());
             if (pnick.Success)
             {
                 matchedHooks?.Add("BfPanelNick");
-                string pnExpr = pnick.Groups["pn"].Value;
-                patchedJs = patchedJs.Insert(
-                    pnick.Index,
-                    $"{BfPanelNickHookStart}window.__tsReportSelfNickname?.({pnExpr});{BfPanelNickHookEnd}"
+                Group pnGroup = pnick.Groups["pn"];
+                string pnExpr = pnGroup.Value;
+                string pnWrapped =
+                    $"({BfPanelNickHookStart}window.__tsReportSelfNickname?.({pnExpr}),{BfPanelNickHookEnd}{pnExpr})";
+                patchedJs = string.Concat(
+                    patchedJs.AsSpan(0, pnGroup.Index),
+                    pnWrapped,
+                    patchedJs.AsSpan(pnGroup.Index + pnGroup.Length)
                 );
             }
             else
@@ -653,7 +655,7 @@ namespace TextureSwapper.Services
 
             if (includeSupplyTimers)
             {
-                Match lst = BfBonusListRegex().Match(patchedJs);
+                Match lst = PatchSignatureProvider.MatchHook("BattleFeatures.BonusList", patchedJs, BfBonusListRegex());
                 if (lst.Success)
                 {
                     matchedHooks?.Add("BfBonusList");
@@ -667,7 +669,7 @@ namespace TextureSwapper.Services
                     missingSignatures?.Add("BfBonusList");
                 }
 
-                Match spn = BfBonusSpawnRegex().Match(patchedJs);
+                Match spn = PatchSignatureProvider.MatchHook("BattleFeatures.BonusSpawn", patchedJs, BfBonusSpawnRegex());
                 if (!spn.Success)
                 {
                     missingSignatures?.Add("BfBonusSpawn");
@@ -680,7 +682,7 @@ namespace TextureSwapper.Services
                         $"{BfSpawnHookStart}window.__tsSupplyTimers?.onBonusSpawn?.({spn.Groups["a"].Value},{spn.Groups["b"].Value},{spn.Groups["c"].Value});{BfSpawnHookEnd}"
                     );
 
-                    Match tkn = BfBonusTakenRegex().Match(patchedJs);
+                    Match tkn = PatchSignatureProvider.MatchHook("BattleFeatures.BonusTaken", patchedJs, BfBonusTakenRegex());
                     if (tkn.Success)
                     {
                         matchedHooks?.Add("BfBonusTaken");
@@ -695,7 +697,7 @@ namespace TextureSwapper.Services
                     }
                 }
 
-                Match rem = BfBonusRemoveRegex().Match(patchedJs);
+                Match rem = PatchSignatureProvider.MatchHook("BattleFeatures.BonusRemove", patchedJs, BfBonusRemoveRegex());
                 if (rem.Success)
                 {
                     matchedHooks?.Add("BfBonusRemove");
@@ -705,7 +707,7 @@ namespace TextureSwapper.Services
                     );
                 }
 
-                Match unl = BfBattleUnloadRegex().Match(patchedJs);
+                Match unl = PatchSignatureProvider.MatchHook("BattleFeatures.BattleUnload", patchedJs, BfBattleUnloadRegex());
                 if (unl.Success)
                 {
                     matchedHooks?.Add("BfBattleUnload");
@@ -741,7 +743,7 @@ namespace TextureSwapper.Services
             patchedJs = cleanJs;
             error = null;
 
-            Match cam = BtlCamVpRegex().Match(patchedJs);
+            Match cam = PatchSignatureProvider.MatchHook("BattleFeatures.CamVp", patchedJs, BtlCamVpRegex());
             if (!cam.Success)
             {
                 missingSignatures?.Add("BtlCamVp");
@@ -750,8 +752,7 @@ namespace TextureSwapper.Services
             }
             matchedHooks?.Add("BtlCamVp");
             string vpProp = cam.Groups["vp"].Value;
-            if (resolvedSymbols != null)
-                resolvedSymbols["camVpProp"] = vpProp;
+            resolvedSymbols?["camVpProp"] = vpProp;
             int insertPos = cam.Index + cam.Length;
             while (
                 insertPos + 1 < patchedJs.Length
@@ -766,7 +767,7 @@ namespace TextureSwapper.Services
                 $"{BtlCamHookStart},(window.__ptCamVP=this['{vpProp}']['elements']){BtlCamHookEnd}"
             );
 
-            Match rec = BtlHuReconcileRegex().Match(patchedJs);
+            Match rec = PatchSignatureProvider.MatchHook("BattleFeatures.HuReconcile", patchedJs, BtlHuReconcileRegex());
             if (rec.Success)
             {
                 matchedHooks?.Add("BtlHuReconcile");
@@ -780,7 +781,7 @@ namespace TextureSwapper.Services
                 }
             }
 
-            Match pck = BtlHuPickupRegex().Match(patchedJs);
+            Match pck = PatchSignatureProvider.MatchHook("BattleFeatures.HuPickup", patchedJs, BtlHuPickupRegex());
             if (pck.Success)
             {
                 matchedHooks?.Add("BtlHuPickup");
@@ -794,7 +795,7 @@ namespace TextureSwapper.Services
                 }
             }
 
-            Match rem = BtlHuRemoveRegex().Match(patchedJs);
+            Match rem = PatchSignatureProvider.MatchHook("BattleFeatures.HuRemove", patchedJs, BtlHuRemoveRegex());
             if (rem.Success)
             {
                 matchedHooks?.Add("BtlHuRemove");

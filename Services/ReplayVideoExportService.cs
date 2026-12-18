@@ -1,10 +1,10 @@
+using Serilog;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Text.RegularExpressions;
-using Serilog;
 
 namespace TextureSwapper.Services
 {
@@ -20,7 +20,7 @@ namespace TextureSwapper.Services
         private static HttpClient CreateDownloadClient()
         {
             HttpClient client = new() { Timeout = TimeSpan.FromMinutes(20) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation(
+            _ = client.DefaultRequestHeaders.TryAddWithoutValidation(
                 "User-Agent",
                 "TextureSwapper-ReplayExporter/1.0"
             );
@@ -52,7 +52,7 @@ namespace TextureSwapper.Services
             public required string VideoPath { get; init; }
             public string? AudioPath { get; init; }
             public required string FileBaseName { get; init; }
-            public required string StreamFormat { get; init; } // "h264" | "ivf" | "mjpeg"
+            public required string StreamFormat { get; init; }
             public string VideoCodec { get; init; } = string.Empty;
             public int Width { get; init; }
             public int Height { get; init; }
@@ -94,7 +94,6 @@ namespace TextureSwapper.Services
 
         private readonly string _stagingDir;
         private readonly string _ffmpegToolDir;
-        private readonly string _outputDir;
         private readonly ConcurrentDictionary<string, VideoStagingSession> _sessions = new(
             StringComparer.Ordinal
         );
@@ -130,7 +129,8 @@ namespace TextureSwapper.Services
                     Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
                     "TextureSwapper Replays"
                 )
-            ) { }
+            )
+        { }
 
         public ReplayVideoExportService(
             string stagingDirectory,
@@ -140,17 +140,19 @@ namespace TextureSwapper.Services
         {
             _stagingDir = stagingDirectory;
             _ffmpegToolDir = ffmpegToolDirectory;
-            _outputDir = outputDirectory;
-            Directory.CreateDirectory(_stagingDir);
-            Directory.CreateDirectory(_ffmpegToolDir);
-            Directory.CreateDirectory(_outputDir);
+            OutputDirectory = outputDirectory;
+            _ = Directory.CreateDirectory(_stagingDir);
+            _ = Directory.CreateDirectory(_ffmpegToolDir);
+            _ = Directory.CreateDirectory(OutputDirectory);
             CleanupStaleStaging();
         }
 
-        public string OutputDirectory => _outputDir;
+        public string OutputDirectory { get; }
 
-        public static bool IsSafeSessionId(string? id) =>
-            !string.IsNullOrWhiteSpace(id) && SafeSessionIdRegex().IsMatch(id);
+        public static bool IsSafeSessionId(string? id)
+        {
+            return !string.IsNullOrWhiteSpace(id) && SafeSessionIdRegex().IsMatch(id);
+        }
 
         private void CleanupStaleStaging()
         {
@@ -248,7 +250,7 @@ namespace TextureSwapper.Services
                     Ok = true,
                     FfmpegAvailable = hasFfmpeg,
                     FfmpegPath = ffmpeg ?? string.Empty,
-                    OutputDirectory = _outputDir,
+                    OutputDirectory = OutputDirectory,
                     Formats = hasFfmpeg ? ["mp4", "mkv", "webm"] : ["webm"],
                     InstallState =
                         hasFfmpeg && _installState == "idle" ? "installed" : _installState,
@@ -310,7 +312,7 @@ namespace TextureSwapper.Services
             long readTotal = 0;
             try
             {
-                Directory.CreateDirectory(_ffmpegToolDir);
+                _ = Directory.CreateDirectory(_ffmpegToolDir);
                 using (
                     HttpResponseMessage resp = await DownloadClient
                         .GetAsync(FfmpegDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct)
@@ -324,7 +326,7 @@ namespace TextureSwapper.Services
                         resp.RequestMessage?.RequestUri,
                         total
                     );
-                    resp.EnsureSuccessStatusCode();
+                    _ = resp.EnsureSuccessStatusCode();
                     await using Stream netStream = await resp
                         .Content.ReadAsStreamAsync(ct)
                         .ConfigureAwait(false);
@@ -462,7 +464,7 @@ namespace TextureSwapper.Services
         public string StartSession(string? fileBaseName, string? videoCodec, int fps)
         {
             long nowMs = Environment.TickCount64;
-            foreach (var kv in _sessions)
+            foreach (KeyValuePair<string, VideoStagingSession> kv in _sessions)
             {
                 if (
                     nowMs - Volatile.Read(ref kv.Value.LastActivityUtcMs) > 1_800_000
@@ -571,7 +573,7 @@ namespace TextureSwapper.Services
                     };
                 }
 
-                Directory.CreateDirectory(_outputDir);
+                _ = Directory.CreateDirectory(OutputDirectory);
                 string outputPath = AllocateUniqueOutputPath(session.FileBaseName, ext);
                 string? ffmpeg = FindFfmpegExecutable();
 
@@ -619,7 +621,7 @@ namespace TextureSwapper.Services
                     Ok = true,
                     Format = ext,
                     FilePath = outputPath,
-                    FolderPath = _outputDir,
+                    FolderPath = OutputDirectory,
                     FileName = Path.GetFileName(outputPath),
                     Bytes = fi.Exists ? fi.Length : 0,
                 };
@@ -639,7 +641,7 @@ namespace TextureSwapper.Services
             CancellationToken ct
         )
         {
-            if (format == "mkv" || format == "webm")
+            if (format is "mkv" or "webm")
             {
                 (bool remuxOk, string remuxErr) = await RunFfmpegProcessAsync(
                         ffmpegExe,
@@ -716,7 +718,6 @@ namespace TextureSwapper.Services
                 return fbOk ? (true, string.Empty) : (false, string.IsNullOrWhiteSpace(fbErr) ? remuxErr : fbErr);
             }
 
-            // MP4: zero-cost video copy when MediaRecorder already produced H.264, otherwise fast high-quality H.264 encode
             if (
                 videoCodec.Contains("h264", StringComparison.Ordinal)
                 || videoCodec.Contains("avc1", StringComparison.Ordinal)
@@ -805,7 +806,7 @@ namespace TextureSwapper.Services
             }
 
             using Process proc = new() { StartInfo = psi };
-            proc.Start();
+            _ = proc.Start();
             Task<string> stderrTask = proc.StandardError.ReadToEndAsync(ct);
             Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
             try
@@ -838,8 +839,6 @@ namespace TextureSwapper.Services
             return (false, lastLine);
         }
 
-        // --- Offline Fast Replay-to-Video Staging & Muxing ---
-
         public string StartOfflineSession(
             string? fileBaseName,
             string? streamFormat,
@@ -853,7 +852,7 @@ namespace TextureSwapper.Services
         )
         {
             long nowMs = Environment.TickCount64;
-            foreach (var kv in _offlineSessions)
+            foreach (KeyValuePair<string, VideoOfflineSession> kv in _offlineSessions)
             {
                 if (
                     nowMs - Volatile.Read(ref kv.Value.LastActivityUtcMs) > 1_800_000
@@ -1025,7 +1024,7 @@ namespace TextureSwapper.Services
                     && File.Exists(session.AudioPath)
                     && session.AudioBytesWritten > 0;
 
-                Directory.CreateDirectory(_outputDir);
+                _ = Directory.CreateDirectory(OutputDirectory);
                 string outputPath = AllocateUniqueOutputPath(session.FileBaseName, ext);
 
                 (bool ok, string err) = await MuxOfflineWithFfmpegAsync(
@@ -1055,7 +1054,7 @@ namespace TextureSwapper.Services
                     Ok = true,
                     Format = ext,
                     FilePath = outputPath,
-                    FolderPath = _outputDir,
+                    FolderPath = OutputDirectory,
                     FileName = Path.GetFileName(outputPath),
                     Bytes = fi.Exists ? fi.Length : 0,
                 };
@@ -1096,7 +1095,7 @@ namespace TextureSwapper.Services
                 inputArgs.Add("-i");
                 inputArgs.Add(session.VideoPath);
             }
-            else // "ivf"
+            else
             {
                 inputArgs.Add("-i");
                 inputArgs.Add(session.VideoPath);
@@ -1114,7 +1113,6 @@ namespace TextureSwapper.Services
                 inputArgs.Add(session.AudioPath);
             }
 
-            // Fast zero-reencode remux paths
             if (session.StreamFormat == "h264" && ext is "mp4" or "mkv")
             {
                 List<string> args =
@@ -1143,7 +1141,6 @@ namespace TextureSwapper.Services
                 return await RunFfmpegProcessAsync(ffmpegExe, [.. args], ct).ConfigureAwait(false);
             }
 
-            // Transcode fallback: WebM (VP9)
             if (ext == "webm")
             {
                 List<string> args =
@@ -1167,7 +1164,6 @@ namespace TextureSwapper.Services
                 return await RunFfmpegProcessAsync(ffmpegExe, [.. args], ct).ConfigureAwait(false);
             }
 
-            // Transcode fallback: MP4 / MKV (try GPU H.264 encoder first, then libx264)
             string? hwEnc = await DetectHardwareH264EncoderAsync(ffmpegExe, ct)
                 .ConfigureAwait(false);
             if (!string.IsNullOrEmpty(hwEnc))
@@ -1296,7 +1292,7 @@ namespace TextureSwapper.Services
             }
             finally
             {
-                _hwProbeLock.Release();
+                _ = _hwProbeLock.Release();
             }
         }
 
@@ -1354,8 +1350,8 @@ namespace TextureSwapper.Services
         {
             try
             {
-                Directory.CreateDirectory(_outputDir);
-                string rootFull = Path.GetFullPath(_outputDir);
+                _ = Directory.CreateDirectory(OutputDirectory);
+                string rootFull = Path.GetFullPath(OutputDirectory);
                 if (
                     !string.IsNullOrWhiteSpace(filePath)
                     && Path.GetFullPath(filePath) is string candidate
@@ -1363,7 +1359,7 @@ namespace TextureSwapper.Services
                     && File.Exists(candidate)
                 )
                 {
-                    Process.Start(
+                    _ = Process.Start(
                         new ProcessStartInfo("explorer.exe", $"/select,\"{candidate}\"")
                         {
                             UseShellExecute = true,
@@ -1372,7 +1368,7 @@ namespace TextureSwapper.Services
                     return true;
                 }
 
-                Process.Start(
+                _ = Process.Start(
                     new ProcessStartInfo("explorer.exe", $"\"{rootFull}\"")
                     {
                         UseShellExecute = true,
@@ -1389,21 +1385,21 @@ namespace TextureSwapper.Services
 
         private string AllocateUniqueOutputPath(string baseName, string ext)
         {
-            string candidate = Path.Combine(_outputDir, $"{baseName}.{ext}");
+            string candidate = Path.Combine(OutputDirectory, $"{baseName}.{ext}");
             if (!File.Exists(candidate))
             {
                 return candidate;
             }
             for (int n = 2; n < 1000; n++)
             {
-                string next = Path.Combine(_outputDir, $"{baseName}_{n}.{ext}");
+                string next = Path.Combine(OutputDirectory, $"{baseName}_{n}.{ext}");
                 if (!File.Exists(next))
                 {
                     return next;
                 }
             }
             return Path.Combine(
-                _outputDir,
+                OutputDirectory,
                 $"{baseName}_{Guid.NewGuid().ToString("N")[..6]}.{ext}"
             );
         }

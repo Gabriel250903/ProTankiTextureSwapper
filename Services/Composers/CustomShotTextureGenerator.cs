@@ -1,5 +1,3 @@
-using TextureSwapper.Core.Models;
-
 namespace TextureSwapper.Services.Composers
 {
     public sealed class CustomShotEffectInfo
@@ -339,7 +337,7 @@ namespace TextureSwapper.Services.Composers
                     }
                     break;
 
-                default: // Dust / Other effects
+                default:
                     if (width > height * 2)
                     {
                         DrawLedTracerStrips(grayBuf, alphaBuf, width, height, 1);
@@ -401,13 +399,20 @@ namespace TextureSwapper.Services.Composers
 
         private static void Plot(double[] g, double[] a, int stride, int x, int y, double gray, double alpha)
         {
-            if (x < 0 || y < 0 || y * stride + x >= g.Length || x >= stride)
+            if (x < 0 || y < 0 || (y * stride) + x >= g.Length || x >= stride)
             {
                 return;
             }
             int idx = (y * stride) + x;
-            if (gray > g[idx]) g[idx] = Math.Min(1.0, gray);
-            if (alpha > a[idx]) a[idx] = Math.Min(1.0, alpha);
+            if (gray > g[idx])
+            {
+                g[idx] = Math.Min(1.0, gray);
+            }
+
+            if (alpha > a[idx])
+            {
+                a[idx] = Math.Min(1.0, alpha);
+            }
         }
 
         private static void DrawMatrixBoltCell(
@@ -432,19 +437,20 @@ namespace TextureSwapper.Services.Composers
                     double dx = (x - cx) / (cw * 0.42);
                     double dy = (y - cy) / (ch * 0.42);
                     double r = Math.Sqrt((dx * dx) + (dy * dy));
-                    if (r > 1.0) continue;
+                    if (r > 1.0)
+                    {
+                        continue;
+                    }
 
-                    // Crisp central LED laser rays (cross + diagonal matrix streams)
                     double rayH = Math.Exp(-Math.Pow(Math.Abs(dy) * 7.5, 2)) * (1.0 - Math.Abs(dx));
                     double rayV = Math.Exp(-Math.Pow(Math.Abs(dx) * 9.0, 2)) * (1.0 - Math.Abs(dy));
                     double core = Math.Exp(-r * r * 14.0);
 
-                    // Digital Matrix rain columns
                     int colIdx = x / 10;
                     int rowIdx = (y + (frame * 14) + (colIdx * 23)) / 10;
                     uint h = Hash((uint)colIdx, (uint)rowIdx);
                     double rain = (h & 0xFF) > 175 && Math.Abs(dx) < 0.75 && Math.Abs(dy) < 0.75
-                        ? (0.55 + (0.45 * ((h >> 8) & 0xFF) / 255.0)) * (1.0 - r * 0.6)
+                        ? (0.55 + (0.45 * ((h >> 8) & 0xFF) / 255.0)) * (1.0 - (r * 0.6))
                         : 0.0;
 
                     double pulse = 0.85 + (0.15 * Math.Sin(phase + (r * 6.0)));
@@ -478,7 +484,10 @@ namespace TextureSwapper.Services.Composers
                     double dx = (x - cx) / (cw * 0.45);
                     double dy = (y - cy) / (ch * 0.45);
                     double r = Math.Sqrt((dx * dx) + (dy * dy));
-                    if (r > 1.0) continue;
+                    if (r > 1.0)
+                    {
+                        continue;
+                    }
 
                     double ring = Math.Exp(-Math.Pow((r - radius) * 10.0, 2));
                     int bx = x / 6;
@@ -512,7 +521,10 @@ namespace TextureSwapper.Services.Composers
                     double dx = (x - cx) / (cw * 0.45);
                     double dy = (y - cy) / (ch * 0.45);
                     double r = Math.Sqrt((dx * dx) + (dy * dy));
-                    if (r > 1.0) continue;
+                    if (r > 1.0)
+                    {
+                        continue;
+                    }
 
                     double ang = Math.Atan2(dy, dx) + angleOffset;
                     double blades = Math.Pow(Math.Max(0.0, Math.Cos(ang * 6.0)), 3.0) * Math.Exp(-r * 1.8);
@@ -548,11 +560,14 @@ namespace TextureSwapper.Services.Composers
                     double dx = (x - cx) / (cw * 0.46);
                     double dy = (y - cy) / (ch * 0.46);
                     double r = Math.Sqrt((dx * dx) + (dy * dy));
-                    if (r > 1.0) continue;
+                    if (r > 1.0)
+                    {
+                        continue;
+                    }
 
                     double ang = Math.Atan2(dy, dx);
-                    double sector = (2.0 * Math.PI) / sides;
-                    double polyR = r * Math.Cos(((ang % sector) + sector) % sector - (sector * 0.5));
+                    double sector = 2.0 * Math.PI / sides;
+                    double polyR = r * Math.Cos((((ang % sector) + sector) % sector) - (sector * 0.5));
                     double ring1 = Math.Exp(-Math.Pow((polyR - targetR) * 15.0, 2));
                     double ring2 = Math.Exp(-Math.Pow((polyR - (targetR * 0.55)) * 18.0, 2)) * 0.6;
                     double val = Math.Clamp((ring1 + ring2) * fade, 0.0, 1.0);
@@ -589,7 +604,7 @@ namespace TextureSwapper.Services.Composers
 
             for (int l = 0; l < len; l++)
             {
-                double t = (double)l / Math.Max(1, len - 1);
+                _ = (double)l / Math.Max(1, len - 1);
                 bool isTick = addTicks && (l % 24 < 4);
                 for (int k = 0; k < thick; k++)
                 {
@@ -599,8 +614,14 @@ namespace TextureSwapper.Services.Composers
                     double core = Math.Exp(-Math.Pow((u - 0.5) * 8.0, 2)) * 0.8;
                     double tickGlow = isTick ? Math.Exp(-Math.Pow((u - 0.5) * 4.5, 2)) * 0.7 : 0.0;
                     double val = Math.Clamp(rail1 + rail2 + core + tickGlow, 0.0, 1.0);
-                    if (horizontal) Plot(g, a, w, l, k, val, val);
-                    else Plot(g, a, w, k, l, val, val);
+                    if (horizontal)
+                    {
+                        Plot(g, a, w, l, k, val, val);
+                    }
+                    else
+                    {
+                        Plot(g, a, w, k, l, val, val);
+                    }
                 }
             }
         }
@@ -650,7 +671,7 @@ namespace TextureSwapper.Services.Composers
                 {
                     double u = ((double)x / Math.Max(1, w - 1)) - 0.5;
                     double core = Math.Exp(-u * u * 30.0);
-                    double node = Math.Exp(-Math.Pow((v * 8.0) % 1.0 - 0.5, 2) * 20.0) * Math.Exp(-u * u * 12.0);
+                    double node = Math.Exp(-Math.Pow((v * 8.0 % 1.0) - 0.5, 2) * 20.0) * Math.Exp(-u * u * 12.0);
                     double sideRails = Math.Exp(-Math.Pow((Math.Abs(u) - 0.26) * 16.0, 2)) * 0.7;
                     double val = Math.Clamp(core + (node * 0.9) + sideRails, 0.0, 1.0);
                     Plot(g, a, w, x, y, val, Math.Min(1.0, val * 1.15));
@@ -693,7 +714,11 @@ namespace TextureSwapper.Services.Composers
                     double dx = (x - cx) / (w * 0.46);
                     double dy = (y - cy) / (h * 0.46);
                     double r = Math.Sqrt((dx * dx) + (dy * dy));
-                    if (r > 1.0) continue;
+                    if (r > 1.0)
+                    {
+                        continue;
+                    }
+
                     double ang = Math.Atan2(dy, dx) + rot;
                     double rays = Math.Pow(Math.Abs(Math.Cos(ang * (points * 0.5))), 6.0) * (1.0 - r);
                     double core = Math.Exp(-r * r * 16.0);
@@ -743,7 +768,10 @@ namespace TextureSwapper.Services.Composers
                     double dx = (x - cx) / (cw * 0.44);
                     double dy = (y - cy) / (ch * 0.44);
                     double r = Math.Sqrt((dx * dx) + (dy * dy));
-                    if (r > 1.0) continue;
+                    if (r > 1.0)
+                    {
+                        continue;
+                    }
 
                     double hexPattern = 0.5 + (0.5 * Math.Sin((x * 0.25) + frame) * Math.Cos((y * 0.25) - frame));
                     double core = Math.Exp(-r * r * 6.0);
@@ -774,10 +802,13 @@ namespace TextureSwapper.Services.Composers
                     double dx = (x - cx) / (cw * 0.45 * scale);
                     double dy = (y - cy) / (ch * 0.45 * scale);
                     double r = Math.Sqrt((dx * dx) + (dy * dy));
-                    if (r > 1.0) continue;
+                    if (r > 1.0)
+                    {
+                        continue;
+                    }
 
                     double ang = Math.Atan2(dy, dx) + rot;
-                    double arms = Math.Pow(Math.Abs(Math.Cos(ang * 3.0)), 8.0) * (1.0 - r * 0.7);
+                    double arms = Math.Pow(Math.Abs(Math.Cos(ang * 3.0)), 8.0) * (1.0 - (r * 0.7));
                     double branches = Math.Abs(Math.Sin(r * 16.0)) * Math.Pow(Math.Abs(Math.Cos(ang * 3.0)), 4.0) * (1.0 - r);
                     double core = Math.Exp(-r * r * 14.0);
                     double val = Math.Clamp(core + (arms * 0.9) + (branches * 0.6), 0.0, 1.0);
@@ -815,7 +846,11 @@ namespace TextureSwapper.Services.Composers
                     double dx = (x - cx) / (w * 0.45);
                     double dy = (y - cy) / (h * 0.45);
                     double r = Math.Sqrt((dx * dx) + (dy * dy));
-                    if (r > 1.0) continue;
+                    if (r > 1.0)
+                    {
+                        continue;
+                    }
+
                     uint hv = Hash((uint)(x / cell), (uint)(y / cell));
                     double spark = (hv & 0xFF) > 155 ? ((hv >> 8) & 0xFF) / 255.0 : 0.15;
                     double val = Math.Clamp(spark * (1.0 - r), 0.0, 1.0);

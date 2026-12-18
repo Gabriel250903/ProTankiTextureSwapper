@@ -13,59 +13,55 @@ namespace TextureSwapper.Core.Models
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        private string _licenseKey = string.Empty;
         public string LicenseKey
         {
-            get => _licenseKey;
+            get;
             set
             {
-                if (_licenseKey != value)
+                if (field != value)
                 {
-                    _licenseKey = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
+        } = string.Empty;
 
-        private string _nickname = string.Empty;
         public string Nickname
         {
-            get => _nickname;
+            get;
             set
             {
-                if (_nickname != value)
+                if (field != value)
                 {
-                    _nickname = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(CanUnbind));
                 }
             }
-        }
+        } = string.Empty;
 
-        private string _hwid = string.Empty;
         public string Hwid
         {
-            get => _hwid;
+            get;
             set
             {
-                if (_hwid != value)
+                if (field != value)
                 {
-                    _hwid = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(CanUnbind));
                 }
             }
-        }
+        } = string.Empty;
 
-        private string _status = "Inactive";
         public string Status
         {
-            get => _status;
+            get;
             set
             {
-                if (_status != value)
+                if (field != value)
                 {
-                    _status = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(CanUnbind));
                     OnPropertyChanged(nameof(IsActive));
@@ -74,46 +70,43 @@ namespace TextureSwapper.Core.Models
                     OnPropertyChanged(nameof(IsExpired));
                 }
             }
-        }
+        } = "Inactive";
 
-        private string _expiresAt = string.Empty;
         public string ExpiresAt
         {
-            get => _expiresAt;
+            get;
             set
             {
-                if (_expiresAt != value)
+                if (field != value)
                 {
-                    _expiresAt = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(FormattedExpires));
                 }
             }
-        }
+        } = string.Empty;
 
-        private bool _isTrial;
         public bool IsTrial
         {
-            get => _isTrial;
+            get;
             set
             {
-                if (_isTrial != value)
+                if (field != value)
                 {
-                    _isTrial = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
         }
 
-        private bool _isShared;
         public bool IsShared
         {
-            get => _isShared;
+            get;
             set
             {
-                if (_isShared != value)
+                if (field != value)
                 {
-                    _isShared = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(HasSharedBadge));
                     OnPropertyChanged(nameof(SharedBadgeText));
@@ -121,18 +114,17 @@ namespace TextureSwapper.Core.Models
             }
         }
 
-        private List<string> _allowedPlatforms = [];
         public List<string> AllowedPlatforms
         {
-            get => _allowedPlatforms;
+            get;
             set
             {
-                _allowedPlatforms = value ?? [];
+                field = value ?? [];
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSharedBadge));
                 OnPropertyChanged(nameof(SharedBadgeText));
             }
-        }
+        } = [];
 
         public bool HasSharedBadge => IsShared || AllowedPlatforms.Count > 0;
 

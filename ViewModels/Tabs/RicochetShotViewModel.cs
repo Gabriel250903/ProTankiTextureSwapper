@@ -20,21 +20,20 @@ namespace TextureSwapper.ViewModels.Tabs
         public List<string> ComponentOptions { get; } =
         ["Shot Ball", "Bounce Burst", "Electric Sparks"];
 
-        private string _selectedComponentOption = "Shot Ball";
         public string SelectedComponentOption
         {
-            get => _selectedComponentOption;
+            get;
             set
             {
-                if (SetProperty(ref _selectedComponentOption, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdatePreview();
                 }
             }
-        }
+        } = "Shot Ball";
 
         private RicochetShotComponent CurrentComponent =>
-            _selectedComponentOption switch
+            SelectedComponentOption switch
             {
                 "Bounce Burst" => RicochetShotComponent.Bounce,
                 "Electric Sparks" => RicochetShotComponent.Sparks,
@@ -63,7 +62,10 @@ namespace TextureSwapper.ViewModels.Tabs
         }
 
         protected override string TurretKey => "Ricochet";
-        protected override void OnColorOptionsChanged() => UpdatePreview();
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
 
         public RicochetShotRenderOptions ToRenderOptions()
         {

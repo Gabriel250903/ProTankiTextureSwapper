@@ -33,17 +33,15 @@ namespace TextureSwapper.Core.Models
             });
         }
 
-        private bool _isSelected;
-
         [JsonIgnore]
         public bool IsSelected
         {
-            get => _isSelected;
+            get;
             set
             {
-                if (_isSelected != value)
+                if (field != value)
                 {
-                    _isSelected = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
@@ -61,81 +59,72 @@ namespace TextureSwapper.Core.Models
         [JsonIgnore]
         public string? FallbackModelPath { get; set; }
 
-        private bool _usesM3ModelFallback;
-
         [JsonIgnore]
         public bool UsesM3ModelFallback
         {
-            get => _usesM3ModelFallback;
+            get;
             set
             {
-                if (_usesM3ModelFallback != value)
+                if (field != value)
                 {
-                    _usesM3ModelFallback = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
         }
-
-        private bool _isAvailableForActiveTier = true;
 
         [JsonIgnore]
         public bool IsAvailableForActiveTier
         {
-            get => _isAvailableForActiveTier;
+            get;
             set
             {
-                if (_isAvailableForActiveTier != value)
+                if (field != value)
                 {
-                    _isAvailableForActiveTier = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
-
-        private string _activeTierUnavailableReason = string.Empty;
+        } = true;
 
         [JsonIgnore]
         public string ActiveTierUnavailableReason
         {
-            get => _activeTierUnavailableReason;
+            get;
             set
             {
                 string next = value ?? string.Empty;
-                if (_activeTierUnavailableReason != next)
+                if (field != next)
                 {
-                    _activeTierUnavailableReason = next;
+                    field = next;
                     OnPropertyChanged();
                 }
             }
-        }
+        } = string.Empty;
 
-        private bool _isPremium;
         public bool IsPremium
         {
-            get => _isPremium;
+            get;
             set
             {
-                if (_isPremium != value)
+                if (field != value)
                 {
-                    _isPremium = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ShowPremiumLockBadge));
                 }
             }
         }
 
-        private bool _isEventUnlocked;
-
         [JsonIgnore]
         public bool IsEventUnlocked
         {
-            get => _isEventUnlocked;
+            get;
             set
             {
-                if (_isEventUnlocked != value)
+                if (field != value)
                 {
-                    _isEventUnlocked = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ShowPremiumLockBadge));
                 }
@@ -145,15 +134,14 @@ namespace TextureSwapper.Core.Models
         [JsonIgnore]
         public bool ShowPremiumLockBadge => IsPremium && !IsEventUnlocked;
 
-        private bool _isExperimental;
         public bool IsExperimental
         {
-            get => _isExperimental;
+            get;
             set
             {
-                if (_isExperimental != value)
+                if (field != value)
                 {
-                    _isExperimental = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ComputedTags));
                     OnPropertyChanged(nameof(WarningMessage));
@@ -161,22 +149,21 @@ namespace TextureSwapper.Core.Models
             }
         }
 
-        private List<string> _tags = [];
         public List<string> Tags
         {
-            get => _tags;
+            get;
             set
             {
-                if (_tags != value)
+                if (field != value)
                 {
-                    _tags = value ?? [];
+                    field = value ?? [];
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ComputedTags));
                     OnPropertyChanged(nameof(PrimaryThemeTag));
                     OnPropertyChanged(nameof(TagsDisplayText));
                 }
             }
-        }
+        } = [];
 
         [JsonIgnore]
         public IReadOnlyList<string> ComputedTags
@@ -365,63 +352,58 @@ namespace TextureSwapper.Core.Models
         [JsonIgnore]
         public string TagsDisplayText => string.Join(", ", ComputedTags);
 
-        private string _warningMessage = string.Empty;
         public string WarningMessage
         {
             get =>
-                !string.IsNullOrEmpty(_warningMessage) ? _warningMessage
+                !string.IsNullOrEmpty(field) ? field
                 : IsExperimental
                     ? "Complex high-polygon model: Initial loading may take slightly longer and occasional FPS stutters may occur."
                 : string.Empty;
             set
             {
-                if (_warningMessage != value)
+                if (field != value)
                 {
-                    _warningMessage = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
-        }
+        } = string.Empty;
 
-        private string _category = string.Empty;
         public string Category
         {
-            get => _category;
-            set => _category = value ?? string.Empty;
-        }
+            get;
+            set => field = value ?? string.Empty;
+        } = string.Empty;
 
-        private string _subCategory = string.Empty;
         public string SubCategory
         {
-            get => _subCategory;
+            get;
             set
             {
-                _subCategory = value ?? string.Empty;
+                field = value ?? string.Empty;
                 OnPropertyChanged();
             }
-        }
+        } = string.Empty;
 
-        private string _itemName = string.Empty;
         public string ItemName
         {
-            get => _itemName;
+            get;
             set
             {
                 string newVal = value ?? string.Empty;
-                if (_itemName != newVal)
+                if (field != newVal)
                 {
-                    _itemName = newVal;
+                    field = newVal;
                     OnPropertyChanged();
                 }
             }
-        }
+        } = string.Empty;
 
-        private string _name = string.Empty;
         public string Name
         {
-            get => _name;
-            set => _name = value ?? string.Empty;
-        }
+            get;
+            set => field = value ?? string.Empty;
+        } = string.Empty;
 
         [JsonIgnore]
         public string VersionText =>
@@ -444,18 +426,16 @@ namespace TextureSwapper.Core.Models
         [JsonIgnore]
         public ICommand SetModificationCommand { get; }
 
-        private string _selectedModification = "M3";
-
         [JsonIgnore]
         public string SelectedModification
         {
-            get => _selectedModification;
+            get;
             set
             {
                 string newVal = value ?? "M3";
-                if (_selectedModification != newVal)
+                if (field != newVal)
                 {
-                    _selectedModification = newVal;
+                    field = newVal;
                     _previewCacheValid = false;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(EffectiveSourceFolder));
@@ -467,87 +447,77 @@ namespace TextureSwapper.Core.Models
                     OnPropertyChanged(nameof(IsM3Selected));
                 }
             }
-        }
-
-        private bool _hasModifications;
+        } = "M3";
 
         [JsonIgnore]
         public bool HasModifications
         {
-            get => _hasModifications;
+            get;
             private set
             {
-                if (_hasModifications != value)
+                if (field != value)
                 {
-                    _hasModifications = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(VersionDisplay));
                 }
             }
         }
 
-        private bool _isM0Available;
-
         [JsonIgnore]
         public bool IsM0Available
         {
-            get => _isM0Available;
+            get;
             private set
             {
-                if (_isM0Available != value)
+                if (field != value)
                 {
-                    _isM0Available = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(M0ToolTip));
                 }
             }
         }
 
-        private bool _isM1Available;
-
         [JsonIgnore]
         public bool IsM1Available
         {
-            get => _isM1Available;
+            get;
             private set
             {
-                if (_isM1Available != value)
+                if (field != value)
                 {
-                    _isM1Available = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(M1ToolTip));
                 }
             }
         }
 
-        private bool _isM2Available;
-
         [JsonIgnore]
         public bool IsM2Available
         {
-            get => _isM2Available;
+            get;
             private set
             {
-                if (_isM2Available != value)
+                if (field != value)
                 {
-                    _isM2Available = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(M2ToolTip));
                 }
             }
         }
 
-        private bool _isM3Available;
-
         [JsonIgnore]
         public bool IsM3Available
         {
-            get => _isM3Available;
+            get;
             private set
             {
-                if (_isM3Available != value)
+                if (field != value)
                 {
-                    _isM3Available = value;
+                    field = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(M3ToolTip));
                 }
@@ -585,16 +555,15 @@ namespace TextureSwapper.Core.Models
         [JsonIgnore]
         public ObservableCollection<string> AvailableModifications { get; } = [];
 
-        private string _sourceFolder = string.Empty;
         public string SourceFolder
         {
-            get => _sourceFolder;
+            get;
             set
             {
-                _sourceFolder = value ?? string.Empty;
+                field = value ?? string.Empty;
                 OnPropertyChanged(nameof(EffectiveSourceFolder));
             }
-        }
+        } = string.Empty;
 
         [JsonIgnore]
         public string EffectiveSourceFolder =>
@@ -810,15 +779,12 @@ namespace TextureSwapper.Core.Models
             get => string.IsNullOrEmpty(SecondaryModelTarget) ? null : SecondaryModelTarget;
             set => SecondaryModelTarget = value ?? string.Empty;
         }
-
-        private string _previewImage = string.Empty;
         public string PreviewImage
         {
-            get => _previewImage;
-            set => _previewImage = value ?? string.Empty;
-        }
+            get;
+            set => field = value ?? string.Empty;
+        } = string.Empty;
 
-        private string? _cachedFullPreviewPath;
         private bool _previewCacheValid;
 
         [JsonIgnore]
@@ -828,12 +794,12 @@ namespace TextureSwapper.Core.Models
             {
                 if (_previewCacheValid)
                 {
-                    return _cachedFullPreviewPath;
+                    return field;
                 }
 
-                _cachedFullPreviewPath = ResolveFullPreviewPath();
+                field = ResolveFullPreviewPath();
                 _previewCacheValid = true;
-                return _cachedFullPreviewPath;
+                return field;
             }
         }
 

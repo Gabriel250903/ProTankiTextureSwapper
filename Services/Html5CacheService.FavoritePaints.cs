@@ -92,7 +92,7 @@ namespace TextureSwapper.Services
             error = null;
             string candidateJs = cleanJs;
 
-            Match sortMatch = FavPaintsSortRegex().Match(candidateJs);
+            Match sortMatch = PatchSignatureProvider.MatchHook("FavoritePaints.Sort", candidateJs, FavPaintsSortRegex());
             if (!sortMatch.Success)
             {
                 missingSignatures?.Add("FavPaintsSort");
@@ -100,10 +100,7 @@ namespace TextureSwapper.Services
                 return false;
             }
             matchedHooks?.Add("FavPaintsSort");
-            if (resolvedSymbols != null)
-            {
-                resolvedSymbols["favSortProp"] = sortMatch.Groups["sortProp"].Value;
-            }
+            resolvedSymbols?["favSortProp"] = sortMatch.Groups["sortProp"].Value;
 
             Group exprGroup = sortMatch.Groups["expr"];
             string cmpVar = sortMatch.Groups["cmp"].Value;
@@ -115,7 +112,7 @@ namespace TextureSwapper.Services
                 candidateJs.AsSpan(exprGroup.Index + exprGroup.Length)
             );
 
-            Match rndMatch = FavPaintsRenderRegex().Match(candidateJs);
+            Match rndMatch = PatchSignatureProvider.MatchHook("FavoritePaints.Render", candidateJs, FavPaintsRenderRegex());
             if (!rndMatch.Success)
             {
                 missingSignatures?.Add("FavPaintsRender");
@@ -130,7 +127,7 @@ namespace TextureSwapper.Services
                 $"{FavPaintsRenderHookStart}window.__tsFavPaints&&window.__tsFavPaints.syncCards({elVar},this['items']());{FavPaintsRenderHookEnd}";
             candidateJs = candidateJs.Insert(rndInsertIdx, rndHook);
 
-            Match grgMatch = FavPaintsGarageRefreshRegex().Match(candidateJs);
+            Match grgMatch = PatchSignatureProvider.MatchHook("FavoritePaints.GarageRefresh", candidateJs, FavPaintsGarageRefreshRegex());
             if (!grgMatch.Success)
             {
                 missingSignatures?.Add("FavPaintsGarageRefresh");
@@ -140,10 +137,7 @@ namespace TextureSwapper.Services
             matchedHooks?.Add("FavPaintsGarageRefresh");
 
             string refreshFn = grgMatch.Groups["refreshFn"].Value;
-            if (resolvedSymbols != null)
-            {
-                resolvedSymbols["favRefreshFn"] = refreshFn;
-            }
+            resolvedSymbols?["favRefreshFn"] = refreshFn;
             int grgBraceIdx = candidateJs.IndexOf('{', grgMatch.Index);
             string grgHook =
                 $"{FavPaintsGarageHookStart}window.__tsFavGarage=this;this.__tsFavRefreshFn='{refreshFn}';{FavPaintsGarageHookEnd}";

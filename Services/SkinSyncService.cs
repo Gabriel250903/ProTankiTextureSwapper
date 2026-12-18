@@ -1,7 +1,7 @@
+using Serilog;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -23,8 +23,9 @@ namespace TextureSwapper.Services
 
         private static (string Name, string LocalPath, string RemoteFileName)[] GetSkinCategories(
             string baseDir
-        ) =>
-            [
+        )
+        {
+            return [
                 (
                     Name: "Hulls",
                     LocalPath: Path.Combine(baseDir, Constants.HullsSkinsJson),
@@ -56,6 +57,7 @@ namespace TextureSwapper.Services
                     RemoteFileName: Constants.AnimatedPaintsSkinsJson
                 ),
             ];
+        }
 
         internal static void ApplyDemonicPremiumFlags(IEnumerable<SkinModel> skins)
         {
@@ -83,7 +85,7 @@ namespace TextureSwapper.Services
         )
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            var categories = GetSkinCategories(baseDir);
+            (string Name, string LocalPath, string RemoteFileName)[] categories = GetSkinCategories(baseDir);
 
             List<SkinModel>[] perCategory = await Task.WhenAll(
                 categories.Select(async cat =>
@@ -132,7 +134,7 @@ namespace TextureSwapper.Services
         )> SyncAndLoadSkinsAsync(CancellationToken cancellationToken = default)
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            var categories = GetSkinCategories(baseDir);
+            (string Name, string LocalPath, string RemoteFileName)[] categories = GetSkinCategories(baseDir);
 
             List<SkinModel> combinedSkins = [];
             List<InGamePaintModel>? remoteInGamePaints = null;

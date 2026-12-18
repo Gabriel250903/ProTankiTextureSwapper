@@ -1,3 +1,4 @@
+using Serilog;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Net;
@@ -7,7 +8,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -91,7 +91,7 @@ namespace TextureSwapper.Services
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             };
             HttpClient client = new(handler) { Timeout = TimeSpan.FromSeconds(6) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation(
+            _ = client.DefaultRequestHeaders.TryAddWithoutValidation(
                 "User-Agent",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
             );
@@ -114,7 +114,7 @@ namespace TextureSwapper.Services
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             };
             HttpClient client = new(handler) { Timeout = TimeSpan.FromSeconds(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation(
+            _ = client.DefaultRequestHeaders.TryAddWithoutValidation(
                 "User-Agent",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             );
@@ -178,12 +178,10 @@ namespace TextureSwapper.Services
         private CancellationTokenSource? _cts;
         private readonly object _sync = new();
 
-        private static string? _pendingUpdateMessage;
-
         public static string? PendingUpdateMessage
         {
-            get => Volatile.Read(ref _pendingUpdateMessage);
-            set => Volatile.Write(ref _pendingUpdateMessage, value);
+            get => Volatile.Read(ref field);
+            set => Volatile.Write(ref field, value);
         }
 
         public event Action<string>? MenuHotkeyChanged;
@@ -308,7 +306,7 @@ namespace TextureSwapper.Services
                     catch { }
                     try
                     {
-                        _requestConcurrency.Release();
+                        _ = _requestConcurrency.Release();
                     }
                     catch { }
                     throw;
@@ -318,17 +316,7 @@ namespace TextureSwapper.Services
 
         private static bool IsAllowedOrigin(string? origin)
         {
-            if (string.IsNullOrWhiteSpace(origin))
-            {
-                return true;
-            }
-
-            if (string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            return Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)
+            return string.IsNullOrWhiteSpace(origin) || !string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)
                 && uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
                 && (
                     uri.Host.Equals("play-protanki.com", StringComparison.OrdinalIgnoreCase)
@@ -377,8 +365,8 @@ namespace TextureSwapper.Services
                     $"{Constants.GatekeeperWorkerUrl}{workerPath}"
                 );
                 req.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
-                req.Headers.TryAddWithoutValidation("X-Admin-Secret", AdminSession.CurrentSecret);
-                req.Headers.TryAddWithoutValidation(
+                _ = req.Headers.TryAddWithoutValidation("X-Admin-Secret", AdminSession.CurrentSecret);
+                _ = req.Headers.TryAddWithoutValidation(
                     "X-Admin-Hwid",
                     HardwareFingerprintHelper.GetMachineHwid()
                 );
@@ -774,7 +762,7 @@ namespace TextureSwapper.Services
 
                     try
                     {
-                        var (translatedText, srcLang, provider) = await TranslateWithFallbackAsync(
+                        (string? translatedText, string? srcLang, string? provider) = await TranslateWithFallbackAsync(
                                 q,
                                 sl,
                                 tl
@@ -913,7 +901,7 @@ namespace TextureSwapper.Services
                         return;
                     }
 
-                    var results = await TranslateBatchWithFallbackAsync(rawItems, sl, tl)
+                    (string Text, string SrcLang, string Provider, string? Error)[] results = await TranslateBatchWithFallbackAsync(rawItems, sl, tl)
                         .ConfigureAwait(false);
 
                     string outJson = JsonSerializer.Serialize(
@@ -955,11 +943,11 @@ namespace TextureSwapper.Services
 
                     int cleared = TranslateCache.Count;
                     TranslateCache.Clear();
-                    Interlocked.Exchange(ref _edgeCooldownUntilTicks, 0);
-                    Interlocked.Exchange(ref _clients5CooldownUntilTicks, 0);
-                    Interlocked.Exchange(ref _gtxCooldownUntilTicks, 0);
-                    Interlocked.Exchange(ref _myMemoryCooldownUntilTicks, 0);
-                    Interlocked.Exchange(ref _lingvaCooldownUntilTicks, 0);
+                    _ = Interlocked.Exchange(ref _edgeCooldownUntilTicks, 0);
+                    _ = Interlocked.Exchange(ref _clients5CooldownUntilTicks, 0);
+                    _ = Interlocked.Exchange(ref _gtxCooldownUntilTicks, 0);
+                    _ = Interlocked.Exchange(ref _myMemoryCooldownUntilTicks, 0);
+                    _ = Interlocked.Exchange(ref _lingvaCooldownUntilTicks, 0);
                     WriteJsonResponse(ctx, 200, new { ok = true, cleared });
                 }
                 else if (
@@ -1238,7 +1226,7 @@ namespace TextureSwapper.Services
                 catch { }
                 try
                 {
-                    _requestConcurrency.Release();
+                    _ = _requestConcurrency.Release();
                 }
                 catch { }
             }
@@ -1626,12 +1614,12 @@ namespace TextureSwapper.Services
                         HttpMethod.Post,
                         $"{Constants.GatekeeperWorkerUrl}/replays/share"
                     );
-                    workerReq.Headers.TryAddWithoutValidation(
+                    _ = workerReq.Headers.TryAddWithoutValidation(
                         "X-Api-Key",
                         Constants.GatekeeperClientAppId
                     );
-                    workerReq.Headers.TryAddWithoutValidation("X-HWID", hwid);
-                    workerReq.Headers.TryAddWithoutValidation("X-Replay-Meta", metaJson);
+                    _ = workerReq.Headers.TryAddWithoutValidation("X-HWID", hwid);
+                    _ = workerReq.Headers.TryAddWithoutValidation("X-Replay-Meta", metaJson);
                     ByteArrayContent content = new(zstdBytes);
                     content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
                         "application/octet-stream"
@@ -1681,7 +1669,7 @@ namespace TextureSwapper.Services
 
                     if (!string.IsNullOrWhiteSpace(code))
                     {
-                        _replayStorage.SetShareInfo(id, code, expiresAt, stripChat);
+                        _ = _replayStorage.SetShareInfo(id, code, expiresAt, stripChat);
                         Log.Information(
                             "Shared replay {ReplayId} -> {Code} ({SizeBytes} bytes).",
                             id,
@@ -1741,7 +1729,7 @@ namespace TextureSwapper.Services
                         HttpMethod.Get,
                         $"{Constants.GatekeeperWorkerUrl}/replays/share/{rawCode}/meta"
                     );
-                    workerReq.Headers.TryAddWithoutValidation(
+                    _ = workerReq.Headers.TryAddWithoutValidation(
                         "X-Api-Key",
                         Constants.GatekeeperClientAppId
                     );
@@ -1796,7 +1784,7 @@ namespace TextureSwapper.Services
                         HttpMethod.Get,
                         $"{Constants.GatekeeperWorkerUrl}/replays/share/{rawCode}"
                     );
-                    workerReq.Headers.TryAddWithoutValidation(
+                    _ = workerReq.Headers.TryAddWithoutValidation(
                         "X-Api-Key",
                         Constants.GatekeeperClientAppId
                     );
@@ -1980,14 +1968,22 @@ namespace TextureSwapper.Services
                 {
                     using JsonDocument doc = JsonDocument.Parse(body);
                     if (doc.RootElement.TryGetProperty("fileBaseName", out JsonElement bEl))
+                    {
                         fileBaseName = bEl.GetString();
+                    }
+
                     if (doc.RootElement.TryGetProperty("videoCodec", out JsonElement cEl))
+                    {
                         videoCodec = cEl.GetString();
+                    }
+
                     if (
                         doc.RootElement.TryGetProperty("fps", out JsonElement fEl)
                         && fEl.TryGetInt32(out int parsedFps)
                     )
+                    {
                         fps = parsedFps;
+                    }
                 }
                 string sessionId = _replayVideoExport.StartSession(fileBaseName, videoCodec, fps);
                 WriteJsonResponse(ctx, 200, new { ok = true, sessionId });
@@ -2073,7 +2069,9 @@ namespace TextureSwapper.Services
                 {
                     using JsonDocument doc = JsonDocument.Parse(body);
                     if (doc.RootElement.TryGetProperty("filePath", out JsonElement pEl))
+                    {
                         filePath = pEl.GetString();
+                    }
                 }
                 bool opened = _replayVideoExport.OpenOutputFolder(filePath);
                 WriteJsonResponse(ctx, 200, new { ok = opened });
@@ -2108,32 +2106,58 @@ namespace TextureSwapper.Services
                     using JsonDocument doc = JsonDocument.Parse(body);
                     JsonElement root = doc.RootElement;
                     if (root.TryGetProperty("fileBaseName", out JsonElement bEl))
+                    {
                         fileBaseName = bEl.GetString();
+                    }
+
                     if (root.TryGetProperty("streamFormat", out JsonElement sfEl))
+                    {
                         streamFormat = sfEl.GetString();
+                    }
+
                     if (root.TryGetProperty("videoCodec", out JsonElement vcEl))
+                    {
                         videoCodec = vcEl.GetString();
+                    }
+
                     if (root.TryGetProperty("width", out JsonElement wEl) && wEl.TryGetInt32(out int w))
+                    {
                         width = w;
+                    }
+
                     if (root.TryGetProperty("height", out JsonElement hEl) && hEl.TryGetInt32(out int h))
+                    {
                         height = h;
+                    }
+
                     if (root.TryGetProperty("fps", out JsonElement fEl) && fEl.TryGetInt32(out int f))
+                    {
                         fps = f;
+                    }
+
                     if (
                         root.TryGetProperty("hasAudio", out JsonElement aEl)
                         && aEl.ValueKind is JsonValueKind.True or JsonValueKind.False
                     )
+                    {
                         hasAudio = aEl.GetBoolean();
+                    }
+
                     if (
                         root.TryGetProperty("audioSampleRate", out JsonElement srEl)
                         && srEl.TryGetInt32(out int sr)
                     )
+                    {
                         audioSampleRate = sr;
+                    }
+
                     if (
                         root.TryGetProperty("audioChannels", out JsonElement chEl)
                         && chEl.TryGetInt32(out int ch)
                     )
+                    {
                         audioChannels = ch;
+                    }
                 }
                 try
                 {
@@ -2334,7 +2358,7 @@ namespace TextureSwapper.Services
                 {
                     lock (HistorySync)
                     {
-                        Directory.CreateDirectory(historyDir);
+                        _ = Directory.CreateDirectory(historyDir);
                         string targetPath = Path.Combine(historyDir, $"{key}.json");
                         string tmpPath = Path.Combine(historyDir, $"{key}.{Guid.NewGuid():N}.tmp");
                         try
@@ -2596,11 +2620,7 @@ namespace TextureSwapper.Services
         )
         {
             byte[] raw = await ReadRequestBytesAsync(request, maxBytes).ConfigureAwait(false);
-            if (raw.Length == 0)
-            {
-                return JsonDocument.Parse("{}");
-            }
-            return JsonDocument.Parse(raw);
+            return raw.Length == 0 ? JsonDocument.Parse("{}") : JsonDocument.Parse(raw);
         }
 
         private async Task HandlePackSwapperRequestAsync(HttpListenerContext ctx)
@@ -2729,7 +2749,7 @@ namespace TextureSwapper.Services
             if (path.Equals("/ptpack-swapper/repo-asset", StringComparison.OrdinalIgnoreCase))
             {
                 string relPath = ctx.Request.QueryString["path"] ?? string.Empty;
-                var asset = _packSwapperService.GetRepoAssetBytes(relPath);
+                (byte[] Bytes, string ContentType)? asset = _packSwapperService.GetRepoAssetBytes(relPath);
                 if (!asset.HasValue)
                 {
                     ctx.Response.StatusCode = 404;
@@ -3065,7 +3085,7 @@ namespace TextureSwapper.Services
         private static void SetCooldown(ref long cooldownTicks, int seconds)
         {
             long target = DateTime.UtcNow.AddSeconds(seconds).Ticks;
-            Interlocked.Exchange(ref cooldownTicks, target);
+            _ = Interlocked.Exchange(ref cooldownTicks, target);
         }
 
         private static void PruneTranslateCache()
@@ -3078,11 +3098,11 @@ namespace TextureSwapper.Services
             try
             {
                 DateTime now = DateTime.UtcNow;
-                foreach (var kvp in TranslateCache)
+                foreach (KeyValuePair<string, (string Text, string SrcLang, DateTime ExpiresUtc)> kvp in TranslateCache)
                 {
                     if (kvp.Value.ExpiresUtc <= now)
                     {
-                        TranslateCache.TryRemove(kvp.Key, out _);
+                        _ = TranslateCache.TryRemove(kvp.Key, out _);
                     }
                 }
 
@@ -3092,7 +3112,7 @@ namespace TextureSwapper.Services
                 }
 
                 int removeCount = Math.Max(1, TranslateCache.Count / 4);
-                var oldestKeys = TranslateCache
+                IEnumerable<string> oldestKeys = TranslateCache
                     .ToArray()
                     .OrderBy(kvp => kvp.Value.ExpiresUtc)
                     .Take(removeCount)
@@ -3100,7 +3120,7 @@ namespace TextureSwapper.Services
 
                 foreach (string key in oldestKeys)
                 {
-                    TranslateCache.TryRemove(key, out _);
+                    _ = TranslateCache.TryRemove(key, out _);
                 }
             }
             finally
@@ -3128,7 +3148,7 @@ namespace TextureSwapper.Services
         {
             string normSl = string.IsNullOrWhiteSpace(sl) ? "auto" : sl.Trim();
             string normTl = string.IsNullOrWhiteSpace(tl) ? "en" : tl.Trim();
-            var output = new (string Text, string SrcLang, string Provider, string? Error)[
+            (string Text, string SrcLang, string Provider, string? Error)[] output = new (string Text, string SrcLang, string Provider, string? Error)[
                 items.Count
             ];
             DateTime now = DateTime.UtcNow;
@@ -3146,7 +3166,7 @@ namespace TextureSwapper.Services
                 }
 
                 string cacheKey = $"{normSl}|{normTl}|{item}";
-                if (TranslateCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresUtc > now)
+                if (TranslateCache.TryGetValue(cacheKey, out (string Text, string SrcLang, DateTime ExpiresUtc) cached) && cached.ExpiresUtc > now)
                 {
                     output[i] = (cached.Text, cached.SrcLang, "cache", null);
                     continue;
@@ -3173,14 +3193,14 @@ namespace TextureSwapper.Services
                 {
                     output[idx] = (translated, srcLang, provider, null);
                 }
-                pendingByText.Remove(text);
+                _ = pendingByText.Remove(text);
             }
 
             if (distinctMisses.Count > 0 && !IsInCooldown(ref _edgeCooldownUntilTicks))
             {
                 try
                 {
-                    var edgeResults = await TryTranslateEdgeBatchAsync(
+                    List<(string Text, string SrcLang)?>? edgeResults = await TryTranslateEdgeBatchAsync(
                             distinctMisses,
                             normSl,
                             normTl
@@ -3190,7 +3210,7 @@ namespace TextureSwapper.Services
                     {
                         for (int i = 0; i < distinctMisses.Count && i < edgeResults.Count; i++)
                         {
-                            var res = edgeResults[i];
+                            (string Text, string SrcLang)? res = edgeResults[i];
                             if (res.HasValue && !string.IsNullOrEmpty(res.Value.Text))
                             {
                                 ResolveMiss(
@@ -3229,7 +3249,7 @@ namespace TextureSwapper.Services
                 {
                     try
                     {
-                        var c5Results = await TryTranslateClients5BatchAsync(
+                        List<(string Text, string SrcLang)?>? c5Results = await TryTranslateClients5BatchAsync(
                                 remaining,
                                 normSl,
                                 normTl
@@ -3239,7 +3259,7 @@ namespace TextureSwapper.Services
                         {
                             for (int i = 0; i < remaining.Count && i < c5Results.Count; i++)
                             {
-                                var res = c5Results[i];
+                                (string Text, string SrcLang)? res = c5Results[i];
                                 if (res.HasValue && !string.IsNullOrEmpty(res.Value.Text))
                                 {
                                     ResolveMiss(
@@ -3289,7 +3309,7 @@ namespace TextureSwapper.Services
                                     {
                                         output[idx] = (Text, SrcLang, Provider, null);
                                     }
-                                    pendingByText.Remove(text);
+                                    _ = pendingByText.Remove(text);
                                 }
                             }
                         }
@@ -3308,13 +3328,13 @@ namespace TextureSwapper.Services
                                             ex.Message
                                         );
                                     }
-                                    pendingByText.Remove(text);
+                                    _ = pendingByText.Remove(text);
                                 }
                             }
                         }
                         finally
                         {
-                            BatchFallbackThrottle.Release();
+                            _ = BatchFallbackThrottle.Release();
                         }
                     }),
                 ];
@@ -3336,7 +3356,7 @@ namespace TextureSwapper.Services
             string cacheKey = $"{normSl}|{normTl}|{q}";
 
             if (
-                TranslateCache.TryGetValue(cacheKey, out var cached)
+                TranslateCache.TryGetValue(cacheKey, out (string Text, string SrcLang, DateTime ExpiresUtc) cached)
                 && cached.ExpiresUtc > DateTime.UtcNow
             )
             {
@@ -3357,7 +3377,7 @@ namespace TextureSwapper.Services
             }
             finally
             {
-                InflightTranslations.TryRemove(
+                _ = InflightTranslations.TryRemove(
                     new KeyValuePair<
                         string,
                         Lazy<Task<(string Text, string SrcLang, string Provider)>>
@@ -3504,15 +3524,9 @@ namespace TextureSwapper.Services
             {
                 return "zh-Hans";
             }
-            if (code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase))
-            {
-                return "zh-Hant";
-            }
-            if (code.Equals("iw", StringComparison.OrdinalIgnoreCase))
-            {
-                return "he";
-            }
-            return code;
+            return code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase)
+                ? "zh-Hant"
+                : code.Equals("iw", StringComparison.OrdinalIgnoreCase) ? "he" : code;
         }
 
         private static string FromEdgeLang(string code)
@@ -3521,15 +3535,9 @@ namespace TextureSwapper.Services
             {
                 return string.Empty;
             }
-            if (code.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase))
-            {
-                return "zh-CN";
-            }
-            if (code.Equals("zh-Hant", StringComparison.OrdinalIgnoreCase))
-            {
-                return "zh-TW";
-            }
-            return code;
+            return code.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase)
+                ? "zh-CN"
+                : code.Equals("zh-Hant", StringComparison.OrdinalIgnoreCase) ? "zh-TW" : code;
         }
 
         private static async Task<(string Text, string SrcLang)?> TryTranslateEdgeAsync(
@@ -3538,7 +3546,7 @@ namespace TextureSwapper.Services
             string tl
         )
         {
-            var results = await TryTranslateEdgeBatchAsync([q], sl, tl).ConfigureAwait(false);
+            List<(string Text, string SrcLang)?>? results = await TryTranslateEdgeBatchAsync([q], sl, tl).ConfigureAwait(false);
             return results != null && results.Count > 0 ? results[0] : null;
         }
 
@@ -3562,7 +3570,7 @@ namespace TextureSwapper.Services
             using HttpResponseMessage resp = await TranslateHttpClient
                 .PostAsync(url, content)
                 .ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
+            _ = resp.EnsureSuccessStatusCode();
 
             string rawJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             using JsonDocument doc = JsonDocument.Parse(rawJson);
@@ -3611,7 +3619,7 @@ namespace TextureSwapper.Services
             string tl
         )
         {
-            var results = await TryTranslateClients5BatchAsync([q], sl, tl).ConfigureAwait(false);
+            List<(string Text, string SrcLang)?>? results = await TryTranslateClients5BatchAsync([q], sl, tl).ConfigureAwait(false);
             return results != null && results.Count > 0 ? results[0] : null;
         }
 
@@ -3625,13 +3633,13 @@ namespace TextureSwapper.Services
             );
             foreach (string item in items)
             {
-                urlBuilder.Append("&q=").Append(Uri.EscapeDataString(item));
+                _ = urlBuilder.Append("&q=").Append(Uri.EscapeDataString(item));
             }
 
             using HttpResponseMessage resp = await TranslateHttpClient
                 .GetAsync(urlBuilder.ToString())
                 .ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
+            _ = resp.EnsureSuccessStatusCode();
 
             string rawJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             using JsonDocument doc = JsonDocument.Parse(rawJson);
@@ -3684,7 +3692,7 @@ namespace TextureSwapper.Services
             using HttpResponseMessage resp = await TranslateHttpClient
                 .GetAsync(targetUrl)
                 .ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
+            _ = resp.EnsureSuccessStatusCode();
             string rawJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             using JsonDocument doc = JsonDocument.Parse(rawJson);
             StringBuilder sb = new();
@@ -3704,7 +3712,7 @@ namespace TextureSwapper.Services
                             && seg[0].ValueKind == JsonValueKind.String
                         )
                         {
-                            sb.Append(seg[0].GetString());
+                            _ = sb.Append(seg[0].GetString());
                         }
                     }
                 }
@@ -3736,7 +3744,7 @@ namespace TextureSwapper.Services
                     using HttpResponseMessage resp = await TranslateHttpClient
                         .GetAsync(url)
                         .ConfigureAwait(false);
-                    resp.EnsureSuccessStatusCode();
+                    _ = resp.EnsureSuccessStatusCode();
                     string rawJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                     using JsonDocument doc = JsonDocument.Parse(rawJson);
                     if (
@@ -3766,11 +3774,7 @@ namespace TextureSwapper.Services
                 }
             }
 
-            if (lastEx != null)
-            {
-                throw lastEx;
-            }
-            return null;
+            return lastEx != null ? throw lastEx : null;
         }
 
         private static async Task<(string Text, string SrcLang)?> TryTranslateMyMemoryAsync(
@@ -3786,7 +3790,7 @@ namespace TextureSwapper.Services
             using HttpResponseMessage resp = await TranslateHttpClient
                 .GetAsync(url)
                 .ConfigureAwait(false);
-            resp.EnsureSuccessStatusCode();
+            _ = resp.EnsureSuccessStatusCode();
             string rawJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
             using JsonDocument doc = JsonDocument.Parse(rawJson);
 
@@ -4001,7 +4005,7 @@ namespace TextureSwapper.Services
 
             if (
                 !forceRefresh
-                && ProfileCache.TryGetValue(cacheKey, out var cached)
+                && ProfileCache.TryGetValue(cacheKey, out (string Json, DateTime ExpiresUtc) cached)
                 && cached.ExpiresUtc > DateTime.UtcNow
             )
             {

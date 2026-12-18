@@ -28,21 +28,20 @@ namespace TextureSwapper.ViewModels.Tabs
             "Shockwave Ring",
         ];
 
-        private string _selectedComponentOption = "Explosion (Fireball)";
         public string SelectedComponentOption
         {
-            get => _selectedComponentOption;
+            get;
             set
             {
-                if (SetProperty(ref _selectedComponentOption, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdatePreview();
                 }
             }
-        }
+        } = "Explosion (Fireball)";
 
         private ThunderShotComponent CurrentComponent =>
-            _selectedComponentOption switch
+            SelectedComponentOption switch
             {
                 "Explosion Smoke (Crater)" => ThunderShotComponent.ExplosionSmoke,
                 "Explosion Ring" => ThunderShotComponent.ExplosionRing,
@@ -76,7 +75,10 @@ namespace TextureSwapper.ViewModels.Tabs
         }
 
         protected override string TurretKey => "Thunder";
-        protected override void OnColorOptionsChanged() => UpdatePreview();
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
 
         public ThunderShotRenderOptions ToRenderOptions()
         {

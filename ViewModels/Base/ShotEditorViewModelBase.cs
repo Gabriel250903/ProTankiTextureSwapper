@@ -18,13 +18,12 @@ namespace TextureSwapper.ViewModels.Base
         private bool _suppressHexSync;
         private bool _suppressPreview;
 
-        private double _hue;
         public double Hue
         {
-            get => _hue;
+            get;
             set
             {
-                if (SetProperty(ref _hue, Math.Clamp(value, 0.0, 360.0)))
+                if (SetProperty(ref field, Math.Clamp(value, 0.0, 360.0)))
                 {
                     SyncHexFromBsch();
                     TriggerPreviewUpdate();
@@ -32,55 +31,51 @@ namespace TextureSwapper.ViewModels.Base
             }
         }
 
-        private double _saturation = 100.0;
         public double Saturation
         {
-            get => _saturation;
+            get;
             set
             {
-                if (SetProperty(ref _saturation, Math.Clamp(value, 0.0, 200.0)))
+                if (SetProperty(ref field, Math.Clamp(value, 0.0, 200.0)))
                 {
                     SyncHexFromBsch();
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = 100.0;
 
-        private double _brightness = 0.0;
         public double Brightness
         {
-            get => _brightness;
+            get;
             set
             {
-                if (SetProperty(ref _brightness, Math.Clamp(value, -100.0, 100.0)))
+                if (SetProperty(ref field, Math.Clamp(value, -100.0, 100.0)))
                 {
                     SyncHexFromBsch();
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = 0.0;
 
-        private double _contrast = 1.0;
         public double Contrast
         {
-            get => _contrast;
+            get;
             set
             {
-                if (SetProperty(ref _contrast, Math.Clamp(value, 0.0, 3.0)))
+                if (SetProperty(ref field, Math.Clamp(value, 0.0, 3.0)))
                 {
                     OnPropertyChanged(nameof(DynamicLightHex));
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = 1.0;
 
-        private bool _invert;
         public bool Invert
         {
-            get => _invert;
+            get;
             set
             {
-                if (SetProperty(ref _invert, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(DynamicLightHex));
                     TriggerPreviewUpdate();
@@ -88,106 +83,99 @@ namespace TextureSwapper.ViewModels.Base
             }
         }
 
-        private ShotColorMode _colorMode = ShotColorMode.Solid;
         public ShotColorMode ColorMode
         {
-            get => _colorMode;
+            get;
             set
             {
-                if (SetProperty(ref _colorMode, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(IsRainbowMode));
                     OnPropertyChanged(nameof(IsDualToneMode));
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = ShotColorMode.Solid;
 
         public bool IsRainbowMode => ColorMode == ShotColorMode.Rainbow;
         public bool IsDualToneMode => ColorMode == ShotColorMode.DualTone;
 
-        private double _secondaryHue = 240.0;
         public double SecondaryHue
         {
-            get => _secondaryHue;
+            get;
             set
             {
-                if (SetProperty(ref _secondaryHue, Math.Clamp(value, 0.0, 360.0)))
+                if (SetProperty(ref field, Math.Clamp(value, 0.0, 360.0)))
                 {
                     OnPropertyChanged(nameof(SecondarySwatchBrush));
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = 240.0;
 
-        private double _secondarySaturation = 100.0;
         public double SecondarySaturation
         {
-            get => _secondarySaturation;
+            get;
             set
             {
-                if (SetProperty(ref _secondarySaturation, Math.Clamp(value, 0.0, 200.0)))
+                if (SetProperty(ref field, Math.Clamp(value, 0.0, 200.0)))
                 {
                     OnPropertyChanged(nameof(SecondarySwatchBrush));
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = 100.0;
 
-        private double _rainbowCycles = 1.5;
         public double RainbowCycles
         {
-            get => _rainbowCycles;
+            get;
             set
             {
-                if (SetProperty(ref _rainbowCycles, Math.Clamp(value, 0.25, 6.0)))
+                if (SetProperty(ref field, Math.Clamp(value, 0.25, 6.0)))
                 {
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = 1.5;
 
-        private double _coreGlow = 50.0;
         public double CoreGlow
         {
-            get => _coreGlow;
+            get;
             set
             {
-                if (SetProperty(ref _coreGlow, Math.Clamp(value, 0.0, 100.0)))
+                if (SetProperty(ref field, Math.Clamp(value, 0.0, 100.0)))
                 {
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = 50.0;
 
-        private ShotEffectStyle _effectStyle = ShotEffectStyle.Standard;
         public ShotEffectStyle EffectStyle
         {
-            get => _effectStyle;
+            get;
             set
             {
-                if (SetProperty(ref _effectStyle, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(HasCustomEffectStyle));
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = ShotEffectStyle.Standard;
 
         public bool HasCustomEffectStyle => EffectStyle != ShotEffectStyle.Standard;
 
-        private double _styleIntensity = 50.0;
         public double StyleIntensity
         {
-            get => _styleIntensity;
+            get;
             set
             {
-                if (SetProperty(ref _styleIntensity, Math.Clamp(value, 0.0, 100.0)))
+                if (SetProperty(ref field, Math.Clamp(value, 0.0, 100.0)))
                 {
                     TriggerPreviewUpdate();
                 }
             }
-        }
+        } = 50.0;
 
         private string _customEffectKey = CustomShotTextureGenerator.OriginalKey;
         public string CustomEffectKey
@@ -242,18 +230,17 @@ namespace TextureSwapper.ViewModels.Base
 
         public bool HasCustomEffects => AvailableCustomEffects.Count > 1;
 
-        private string _hexColor = "#FF0000";
         public string HexColor
         {
-            get => _hexColor;
+            get;
             set
             {
-                if (SetProperty(ref _hexColor, value) && !_suppressHexSync)
+                if (SetProperty(ref field, value) && !_suppressHexSync)
                 {
                     TryApplyHexColor(value);
                 }
             }
-        }
+        } = "#FF0000";
 
         public Brush PrimarySwatchBrush => CreateBrushFromHsb(Hue, Saturation, Brightness);
         public Brush SecondarySwatchBrush => CreateBrushFromHsb(SecondaryHue, SecondarySaturation, 0.0);
@@ -269,38 +256,34 @@ namespace TextureSwapper.ViewModels.Base
             }
         }
 
-        private string _previewBackdrop = "Dark";
         public string PreviewBackdrop
         {
-            get => _previewBackdrop;
+            get;
             set
             {
-                if (SetProperty(ref _previewBackdrop, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(IsDarkBackdrop));
                     OnPropertyChanged(nameof(IsCheckerBackdrop));
                     OnPropertyChanged(nameof(IsArenaBackdrop));
                 }
             }
-        }
+        } = "Dark";
 
         public bool IsDarkBackdrop => PreviewBackdrop == "Dark";
         public bool IsCheckerBackdrop => PreviewBackdrop == "Checker";
         public bool IsArenaBackdrop => PreviewBackdrop == "Arena";
 
-        private BitmapSource? _previewImage;
         public BitmapSource? PreviewImage
         {
-            get => _previewImage;
-            set => SetProperty(ref _previewImage, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private string _newPresetName = string.Empty;
         public string NewPresetName
         {
-            get => _newPresetName;
-            set => SetProperty(ref _newPresetName, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
         public IReadOnlyList<ShotColorMode> ColorModes { get; } =
             Enum.GetValues<ShotColorMode>();
@@ -464,7 +447,7 @@ namespace TextureSwapper.ViewModels.Base
                 : NewPresetName.Trim();
 
             List<ShotEffectPreset> list = ShotEffectPresetService.LoadCustomPresets();
-            list.RemoveAll(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            _ = list.RemoveAll(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             list.Add(
                 new ShotEffectPreset
                 {
@@ -498,7 +481,7 @@ namespace TextureSwapper.ViewModels.Base
             }
 
             List<ShotEffectPreset> list = ShotEffectPresetService.LoadCustomPresets();
-            list.RemoveAll(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase));
+            _ = list.RemoveAll(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase));
             ShotEffectPresetService.SaveCustomPresets(list);
             CustomPresetsChanged?.Invoke();
         }

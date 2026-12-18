@@ -1,8 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
+using Serilog;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using Microsoft.Extensions.DependencyInjection;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -132,13 +132,10 @@ namespace TextureSwapper.Views.Controls
             {
                 IPremiumService? premiumService =
                     App.ServiceProvider?.GetService<IPremiumService>();
-                if (premiumService != null)
-                {
-                    premiumService.PremiumStatusChanged += (_, _) =>
+                premiumService?.PremiumStatusChanged += (_, _) =>
                     {
                         Dispatcher.Invoke(RefreshTrialState);
                     };
-                }
             }
             catch (Exception ex)
             {

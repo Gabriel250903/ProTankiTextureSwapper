@@ -7,17 +7,15 @@ namespace TextureSwapper.Core.Models
 {
     public class PropModel : INotifyPropertyChanged
     {
-        private bool _isSelected;
-
         [JsonIgnore]
         public bool IsSelected
         {
-            get => _isSelected;
+            get;
             set
             {
-                if (_isSelected != value)
+                if (field != value)
                 {
-                    _isSelected = value;
+                    field = value;
                     OnPropertyChanged();
                 }
             }
@@ -32,7 +30,6 @@ namespace TextureSwapper.Core.Models
         public string ThumbnailPath { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
 
-        private string? _cachedFullThumbnailPath;
         private bool _thumbnailCacheValid;
 
         [JsonIgnore]
@@ -42,12 +39,12 @@ namespace TextureSwapper.Core.Models
             {
                 if (_thumbnailCacheValid)
                 {
-                    return _cachedFullThumbnailPath;
+                    return field;
                 }
 
-                _cachedFullThumbnailPath = ResolveFullThumbnailPath();
+                field = ResolveFullThumbnailPath();
                 _thumbnailCacheValid = true;
-                return _cachedFullThumbnailPath;
+                return field;
             }
         }
 

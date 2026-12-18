@@ -27,21 +27,20 @@ namespace TextureSwapper.ViewModels.Tabs
             "Overheat Sparks",
         ];
 
-        private string _selectedComponentOption = "Bullet Tracers";
         public string SelectedComponentOption
         {
-            get => _selectedComponentOption;
+            get;
             set
             {
-                if (SetProperty(ref _selectedComponentOption, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdatePreview();
                 }
             }
-        }
+        } = "Bullet Tracers";
 
         private VulcanShotComponent CurrentComponent =>
-            _selectedComponentOption switch
+            SelectedComponentOption switch
             {
                 "Muzzle Burst" => VulcanShotComponent.MuzzleBurst,
                 "Muzzle Flame" => VulcanShotComponent.MuzzleFlame,
@@ -74,7 +73,10 @@ namespace TextureSwapper.ViewModels.Tabs
         }
 
         protected override string TurretKey => "Vulcan";
-        protected override void OnColorOptionsChanged() => UpdatePreview();
+        protected override void OnColorOptionsChanged()
+        {
+            UpdatePreview();
+        }
 
         public VulcanShotRenderOptions ToRenderOptions()
         {

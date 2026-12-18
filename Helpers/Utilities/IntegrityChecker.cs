@@ -1,9 +1,9 @@
+using Microsoft.Win32;
+using Serilog;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Win32;
-using Serilog;
 
 namespace TextureSwapper.Helpers.Utilities
 {

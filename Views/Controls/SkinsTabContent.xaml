@@ -233,6 +233,27 @@
                 </Style>
               </Button.Style>
             </Button>
+            <Button
+              Command="{Binding SetGarageTierCommand}"
+              CommandParameter="M0"
+              Content="M0"
+              IsEnabled="{Binding IsM0TierEnabled}"
+              ToolTip="{Binding M0TierToolTip}"
+            >
+              <Button.Style>
+                <Style BasedOn="{StaticResource GarageTierPillButtonStyle}" TargetType="Button">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsM0TierSelected}" Value="True">
+                      <Setter
+                        Property="Background"
+                        Value="{DynamicResource SystemAccentColorBrush}"
+                      />
+                      <Setter Property="Foreground" Value="White" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
           </StackPanel>
         </Border>
       </StackPanel>

@@ -1,10 +1,10 @@
+using Serilog;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Net.Http;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Utilities;
@@ -100,8 +100,15 @@ namespace TextureSwapper.Services.Composers
             }
         }
 
-        private static readonly ConcurrentDictionary<string, CachedTextureData?> _textureCache =
-            new();
+        private static readonly ConcurrentDictionary<
+            string,
+            WeakReference<CachedTextureData>?
+        > _textureCache = new();
+
+        public static void ClearTextureCache()
+        {
+            _textureCache.Clear();
+        }
 
         protected static CachedTextureData? LoadTextureData(string path)
         {
@@ -111,9 +118,18 @@ namespace TextureSwapper.Services.Composers
                     ? path
                     : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, path);
 
-                if (_textureCache.TryGetValue(fullPath, out CachedTextureData? cached))
+                if (
+                    _textureCache.TryGetValue(fullPath, out WeakReference<CachedTextureData>? weakRef)
+                )
                 {
-                    return cached;
+                    if (weakRef == null)
+                    {
+                        return null;
+                    }
+                    if (weakRef.TryGetTarget(out CachedTextureData? cached))
+                    {
+                        return cached;
+                    }
                 }
 
                 if (!File.Exists(fullPath))
@@ -146,7 +162,7 @@ namespace TextureSwapper.Services.Composers
                     Height = height,
                     Pixels = pixels,
                 };
-                _textureCache[fullPath] = result;
+                _textureCache[fullPath] = new WeakReference<CachedTextureData>(result);
                 return result;
             }
             catch (Exception ex)
@@ -164,7 +180,7 @@ namespace TextureSwapper.Services.Composers
             out double tintB
         )
         {
-            double normalizedHue = (((hueDeg % 360.0) + 360.0) % 360.0) / 360.0;
+            double normalizedHue = ((hueDeg % 360.0) + 360.0) % 360.0 / 360.0;
             ColorHelper.HslToRgb(
                 normalizedHue,
                 1.0,
@@ -297,23 +313,23 @@ namespace TextureSwapper.Services.Composers
             switch (options.ColorMode)
             {
                 case ShotColorMode.Rainbow:
-                {
-                    double cycles = Math.Clamp(options.RainbowCycles, 0.25, 6.0);
-                    double localHue = options.Hue + (axisT * 360.0 * cycles);
-                    ComputeTintColor(localHue, options.Saturation, out tintR, out tintG, out tintB);
-                    return;
-                }
+                    {
+                        double cycles = Math.Clamp(options.RainbowCycles, 0.25, 6.0);
+                        double localHue = options.Hue + (axisT * 360.0 * cycles);
+                        ComputeTintColor(localHue, options.Saturation, out tintR, out tintG, out tintB);
+                        return;
+                    }
                 case ShotColorMode.DualTone:
-                {
-                    double h1 = ((options.Hue % 360.0) + 360.0) % 360.0;
-                    double h2 = ((options.SecondaryHue % 360.0) + 360.0) % 360.0;
-                    double diff = ((h2 - h1 + 540.0) % 360.0) - 180.0;
-                    double blendedHue = h1 + (diff * axisT);
-                    double blendedSat =
-                        options.Saturation + ((options.SecondarySaturation - options.Saturation) * axisT);
-                    ComputeTintColor(blendedHue, blendedSat, out tintR, out tintG, out tintB);
-                    return;
-                }
+                    {
+                        double h1 = ((options.Hue % 360.0) + 360.0) % 360.0;
+                        double h2 = ((options.SecondaryHue % 360.0) + 360.0) % 360.0;
+                        double diff = ((h2 - h1 + 540.0) % 360.0) - 180.0;
+                        double blendedHue = h1 + (diff * axisT);
+                        double blendedSat =
+                            options.Saturation + ((options.SecondarySaturation - options.Saturation) * axisT);
+                        ComputeTintColor(blendedHue, blendedSat, out tintR, out tintG, out tintB);
+                        return;
+                    }
                 default:
                     tintR = solidR;
                     tintG = solidG;
@@ -338,75 +354,71 @@ namespace TextureSwapper.Services.Composers
             if (options.EffectStyle == ShotEffectStyle.Pixelated)
             {
                 int block = Math.Max(2, (int)Math.Round(2 + (intensity * 10)));
-                srcX = Math.Clamp((x / block) * block + (block / 2), 0, width - 1);
-                srcY = Math.Clamp((y / block) * block + (block / 2), 0, height - 1);
+                srcX = Math.Clamp((x / block * block) + (block / 2), 0, width - 1);
+                srcY = Math.Clamp((y / block * block) + (block / 2), 0, height - 1);
             }
 
-            byte gray = pixels[((srcY * width) + srcX) * 4 + 2];
+            byte gray = pixels[(((srcY * width) + srcX) * 4) + 2];
 
             switch (options.EffectStyle)
             {
                 case ShotEffectStyle.PlasmaCore:
-                {
-                    double g = gray / 255.0;
-                    double power = 1.1 + (intensity * 1.1);
-                    double boosted = Math.Min(1.0, Math.Pow(g, power) * (1.2 + (intensity * 0.6)));
-                    return (byte)Math.Clamp(boosted * 255.0, 0, 255);
-                }
+                    {
+                        double g = gray / 255.0;
+                        double power = 1.1 + (intensity * 1.1);
+                        double boosted = Math.Min(1.0, Math.Pow(g, power) * (1.2 + (intensity * 0.6)));
+                        return (byte)Math.Clamp(boosted * 255.0, 0, 255);
+                    }
                 case ShotEffectStyle.NeonOutline:
-                {
-                    int xm = Math.Max(0, x - 1);
-                    int xp = Math.Min(width - 1, x + 1);
-                    int ym = Math.Max(0, y - 1);
-                    int yp = Math.Min(height - 1, y + 1);
-                    int gx =
-                        Math.Abs(
-                            pixels[((y * width) + xp) * 4 + 2]
-                                - pixels[((y * width) + xm) * 4 + 2]
-                        );
-                    int gy =
-                        Math.Abs(
-                            pixels[((yp * width) + x) * 4 + 2]
-                                - pixels[((ym * width) + x) * 4 + 2]
-                        );
-                    double edge = Math.Min(255.0, Math.Sqrt((gx * gx) + (gy * gy)) * (1.5 + (intensity * 2.5)));
-                    double hollow = gray * (0.25 * (1.0 - intensity));
-                    return (byte)Math.Clamp(Math.Max(edge, hollow), 0, 255);
-                }
+                    {
+                        int xm = Math.Max(0, x - 1);
+                        int xp = Math.Min(width - 1, x + 1);
+                        int ym = Math.Max(0, y - 1);
+                        int yp = Math.Min(height - 1, y + 1);
+                        int gx =
+                            Math.Abs(
+                                pixels[(((y * width) + xp) * 4) + 2]
+                                    - pixels[(((y * width) + xm) * 4) + 2]
+                            );
+                        int gy =
+                            Math.Abs(
+                                pixels[(((yp * width) + x) * 4) + 2]
+                                    - pixels[(((ym * width) + x) * 4) + 2]
+                            );
+                        double edge = Math.Min(255.0, Math.Sqrt((gx * gx) + (gy * gy)) * (1.5 + (intensity * 2.5)));
+                        double hollow = gray * (0.25 * (1.0 - intensity));
+                        return (byte)Math.Clamp(Math.Max(edge, hollow), 0, 255);
+                    }
                 case ShotEffectStyle.ElectricArc:
-                {
-                    if (gray < 12)
                     {
-                        return gray;
-                    }
+                        if (gray < 12)
+                        {
+                            return gray;
+                        }
 
-                    double u = (double)x / Math.Max(1, width - 1);
-                    double v = (double)y / Math.Max(1, height - 1);
-                    double arcCenter1 = 0.5 + (0.22 * Math.Sin((u * 18.0) + Math.Cos(u * 43.0)));
-                    double arcCenter2 = 0.5 + (0.18 * Math.Cos((u * 27.0) - Math.Sin(u * 31.0)));
-                    double d1 = Math.Abs(v - arcCenter1);
-                    double d2 = Math.Abs(v - arcCenter2);
-                    double dMin = Math.Min(d1, d2);
-                    double arcBoost = dMin < 0.045 ? (1.0 - (dMin / 0.045)) * (120.0 + (intensity * 135.0)) : 0.0;
-                    return (byte)Math.Clamp(gray + arcBoost, 0, 255);
-                }
+                        double u = (double)x / Math.Max(1, width - 1);
+                        double v = (double)y / Math.Max(1, height - 1);
+                        double arcCenter1 = 0.5 + (0.22 * Math.Sin((u * 18.0) + Math.Cos(u * 43.0)));
+                        double arcCenter2 = 0.5 + (0.18 * Math.Cos((u * 27.0) - Math.Sin(u * 31.0)));
+                        double d1 = Math.Abs(v - arcCenter1);
+                        double d2 = Math.Abs(v - arcCenter2);
+                        double dMin = Math.Min(d1, d2);
+                        double arcBoost = dMin < 0.045 ? (1.0 - (dMin / 0.045)) * (120.0 + (intensity * 135.0)) : 0.0;
+                        return (byte)Math.Clamp(gray + arcBoost, 0, 255);
+                    }
                 case ShotEffectStyle.GalaxySparkle:
-                {
-                    if (gray < 15)
                     {
-                        return gray;
-                    }
+                        if (gray < 15)
+                        {
+                            return gray;
+                        }
 
-                    uint h = (uint)((x * 374761393) ^ (y * 668265263));
-                    h = (h ^ (h >> 13)) * 1274126177;
-                    h ^= h >> 16;
-                    double threshold = 0.985 - (intensity * 0.025);
-                    if ((h & 0xFFFF) / 65535.0 > threshold)
-                    {
-                        return 255;
+                        uint h = (uint)((x * 374761393) ^ (y * 668265263));
+                        h = (h ^ (h >> 13)) * 1274126177;
+                        h ^= h >> 16;
+                        double threshold = 0.985 - (intensity * 0.025);
+                        return (h & 0xFFFF) / 65535.0 > threshold ? (byte)255 : gray;
                     }
-                    return gray;
-                }
                 default:
                     return gray;
             }

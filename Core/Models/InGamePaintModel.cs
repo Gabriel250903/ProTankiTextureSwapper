@@ -1,5 +1,5 @@
-using System.IO;
 using Serilog;
+using System.IO;
 
 namespace TextureSwapper.Core.Models
 {
@@ -11,7 +11,6 @@ namespace TextureSwapper.Core.Models
         public long? PreviewResourceId { get; set; }
         public string PreviewTargetUrl { get; set; } = string.Empty;
 
-        private Uri? _cachedFullPreviewPath;
         private bool _previewCacheValid;
 
         public Uri? FullPreviewPath
@@ -20,12 +19,12 @@ namespace TextureSwapper.Core.Models
             {
                 if (_previewCacheValid)
                 {
-                    return _cachedFullPreviewPath;
+                    return field;
                 }
 
-                _cachedFullPreviewPath = ResolveFullPreviewPath();
+                field = ResolveFullPreviewPath();
                 _previewCacheValid = true;
-                return _cachedFullPreviewPath;
+                return field;
             }
         }
 

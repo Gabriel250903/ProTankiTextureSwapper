@@ -5,68 +5,51 @@ namespace TextureSwapper.Core.Models
 {
     public class DecalOverlay : INotifyPropertyChanged
     {
-        private string _imagePath = string.Empty;
         public string ImagePath
         {
-            get => _imagePath;
-            set => SetProperty(ref _imagePath, value);
-        }
-
-        private double _x;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public double X
         {
-            get => _x;
-            set => SetProperty(ref _x, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private double _y;
         public double Y
         {
-            get => _y;
-            set => SetProperty(ref _y, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private double _scale = 1.0;
         public double Scale
         {
-            get => _scale;
-            set => SetProperty(ref _scale, value);
-        }
-
-        private double _rotation;
+            get;
+            set => SetProperty(ref field, value);
+        } = 1.0;
         public double Rotation
         {
-            get => _rotation;
-            set => SetProperty(ref _rotation, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private double _opacity = 1.0;
         public double Opacity
         {
-            get => _opacity;
-            set => SetProperty(ref _opacity, value);
-        }
-
-        private double _brightness;
+            get;
+            set => SetProperty(ref field, value);
+        } = 1.0;
         public double Brightness
         {
-            get => _brightness;
-            set => SetProperty(ref _brightness, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private double _contrast = 1.0;
         public double Contrast
         {
-            get => _contrast;
-            set => SetProperty(ref _contrast, value);
-        }
-
-        private DecalBlendMode _blendMode = DecalBlendMode.Normal;
+            get;
+            set => SetProperty(ref field, value);
+        } = 1.0;
         public DecalBlendMode BlendMode
         {
-            get => _blendMode;
-            set => SetProperty(ref _blendMode, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = DecalBlendMode.Normal;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 

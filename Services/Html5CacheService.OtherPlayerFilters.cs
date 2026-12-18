@@ -1,7 +1,7 @@
+using Serilog;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -27,39 +27,40 @@ namespace TextureSwapper.Services
         private const string OpfCtxStart = "/*__TS_OPF_CTX_S__*/";
         private const string OpfCtxEnd = "/*__TS_OPF_CTX_E__*/";
 
-        // Match Lb.load(tank) -> let parts = tank['parts']; if (parts['$pXXXX'] <= 0x0 || parts['$pYYYY'] <= 0x0) throw new Error('Tank\x20model\x20resources\x20are\x20invalid
         [GeneratedRegex(
             @"async\['load'\]\((?<tank>[A-Za-z0-9_$]+)\)\{let\s+(?<parts>[A-Za-z0-9_$]+)=\k<tank>\['parts'\];if\(\k<parts>\['(?<hullRes>\$p\d+)'\]<=0x0\|\|\k<parts>\['(?<turretRes>\$p\d+)'\]<=0x0\)throw\s+new\s+Error\('Tank\\x20model\\x20resources\\x20are\\x20invalid"
         )]
         private static partial Regex OpfLbLoadRegex();
 
-        // Match let [hullResVar, turretResVar, ...]=await Promise['all']([this['config']['resources']['$pXXXX'](parts['$pYYYY']),this['config']['resources']['$pXXXX'](parts['$pZZZZ']),
         private static readonly Regex _opfLbPromiseAllRegex = new(
             @"let\s+\[(?<hullVar>[A-Za-z0-9_$]+),(?<turretVar>[A-Za-z0-9_$]+),(?<paintVar>[A-Za-z0-9_$]+),(?<deadVar>[A-Za-z0-9_$]+)\]=await\s+Promise\['all'\]\(\[this\['config'\]\['resources'\]\['(?<resGet>\$p\d+)'\]\([^)]+\),this\['config'\]\['resources'\]\['\k<resGet>'\]\([^)]+\),this\['\$p\d+'\]\([^)]+\),.*?\]\);",
             RegexOptions.Compiled
         );
 
-        private static Regex OpfLbPromiseAllRegex() => _opfLbPromiseAllRegex;
+        private static Regex OpfLbPromiseAllRegex()
+        {
+            return _opfLbPromiseAllRegex;
+        }
 
-        // Match {'hull': parts['$pXXXX'], 'turret': parts['$pYYYY']} inside Lb.load
         [GeneratedRegex(
             @"\{'hull':(?<parts>[A-Za-z0-9_$]+)\['(?<hullId>\$p\d+)'\],'turret':\k<parts>\['(?<turretId>\$p\d+)'\]\}"
         )]
         private static partial Regex OpfLbIdsRegex();
 
-        // Match Oy.$pXXXX(spec, sfx, plat, sig) { let kind = fn(spec['turret']['id']), entry = this['turrets'][kind]; if (!entry?.['model']['$pYYYY'](spec)) return new cls(); sig?.['throwIfAborted']();
         [GeneratedRegex(
             @"async\['(?<fn>\$p\d+)'\]\((?<spec>[A-Za-z0-9_$]+),(?<sfx>[A-Za-z0-9_$]+),(?<plat>[A-Za-z0-9_$]+),(?<sig>[A-Za-z0-9_$]+)\)\{let\s+(?<kind>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\(\k<spec>\['turret'\]\['id'\]\),(?<entry>[A-Za-z0-9_$]+)=this\['turrets'\]\[\k<kind>\];if\(!\k<entry>\?\.\['model'\]\['\$p\d+'\]\(\k<spec>\)\)return\s+new\s+[A-Za-z0-9_$]+\(\);\k<sig>\?\.\['throwIfAborted'\]\(\);"
         )]
         private static partial Regex OpfOySfxRegex();
 
-        // Match ,(?<ctx>[A-Za-z0-9_$]+)=(?<expr>[A-Za-z0-9_$]+\([A-Za-z0-9_$]+\(\{\},this\['context'\]\),\{'\$pXXXX':new\s+[A-Za-z0-9_$]+\([^)]+\),'\$pYYYY':[A-Za-z0-9_$]+\}\)),
         private static readonly Regex _opfOyCtxRegex = new(
             @",(?<ctx>[A-Za-z0-9_$]+)=(?<expr>[A-Za-z0-9_$]+\([A-Za-z0-9_$]+\(\{\},this\['context'\]\),\{'\$p\d+':new\s+[A-Za-z0-9_$]+\([^)]+\),'\$p\d+':[A-Za-z0-9_$]+\}\)),",
             RegexOptions.Compiled
         );
 
-        private static Regex OpfOyCtxRegex() => _opfOyCtxRegex;
+        private static Regex OpfOyCtxRegex()
+        {
+            return _opfOyCtxRegex;
+        }
 
         [GeneratedRegex(
             @"\['resolvedTextures'\]=new\s+Set\(\);\['resolvedMaterials'\]=new\s+Set\(\);\['(?<setA>\$p\d+)'\]=new\s+Set\(\);\['(?<setB>\$p\d+)'\]=new\s+Set\(\);"
@@ -89,13 +90,15 @@ namespace TextureSwapper.Services
         [GeneratedRegex(@",![A-Za-z0-9_$]+\['local'\]\)/\*__TS_OPF_CTX_E__\*/")]
         private static partial Regex OpfCtxStripEndRegex();
 
-        internal static bool ContainsOtherPlayerFilterMarkers(string jsText) =>
-            OtherFilterMarkerRegex().IsMatch(jsText)
+        internal static bool ContainsOtherPlayerFilterMarkers(string jsText)
+        {
+            return OtherFilterMarkerRegex().IsMatch(jsText)
             || jsText.Contains(OpfCfgStart, StringComparison.Ordinal)
             || jsText.Contains(OpfSkinStart, StringComparison.Ordinal)
             || jsText.Contains(OpfSkinResStart, StringComparison.Ordinal)
             || jsText.Contains(OpfSfxStart, StringComparison.Ordinal)
             || jsText.Contains(OpfCtxStart, StringComparison.Ordinal);
+        }
 
         public void SyncOtherPlayerVisualFilters(string cacheRootPath)
         {
@@ -146,7 +149,7 @@ namespace TextureSwapper.Services
                     "Originals",
                     "Cache_Data"
                 );
-                Directory.CreateDirectory(originalsCacheDataDir);
+                _ = Directory.CreateDirectory(originalsCacheDataDir);
 
                 OpfConfigPayload? cfgPayload = shouldEnable
                     ? BuildOtherPlayerFilterPayload(hideSkins, hideShots)
@@ -291,7 +294,6 @@ namespace TextureSwapper.Services
             result = RemoveMarkerSection(result, OpfSkinResStart, OpfSkinResEnd);
             result = RemoveMarkerSection(result, OpfSfxStart, OpfSfxEnd);
 
-            // Auto-heal if an earlier OpfCtxStart was truncated by ShotLighting's /*__TS_SL_SFX_S__*/
             Match oyForHeal = OpfOySfxRegex().Match(result);
             if (oyForHeal.Success && result.Contains(OpfCtxStart, StringComparison.Ordinal))
             {
@@ -379,7 +381,11 @@ namespace TextureSwapper.Services
             string setBProp = "$p4286";
             string ctxMatsProp = "$p1504";
 
-            Match setsMatch = OpfResolvedSetsRegex().Match(result);
+            Match setsMatch = PatchSignatureProvider.MatchHook(
+                "Opf.ResolvedSets",
+                result,
+                OpfResolvedSetsRegex()
+            );
             if (setsMatch.Success)
             {
                 setAProp = setsMatch.Groups["setA"].Value;
@@ -388,14 +394,22 @@ namespace TextureSwapper.Services
                 resolvedSymbols["resolvedSetB"] = setBProp;
             }
 
-            Match ctxMatsMatch = OpfCtxMatsRegex().Match(result);
+            Match ctxMatsMatch = PatchSignatureProvider.MatchHook(
+                "Opf.CtxMats",
+                result,
+                OpfCtxMatsRegex()
+            );
             if (ctxMatsMatch.Success)
             {
                 ctxMatsProp = ctxMatsMatch.Groups["ctxMats"].Value;
                 resolvedSymbols["ctxMats"] = ctxMatsProp;
             }
 
-            Match lbLoadMatch = OpfLbLoadRegex().Match(result);
+            Match lbLoadMatch = PatchSignatureProvider.MatchHook(
+                "Opf.LbLoad",
+                result,
+                OpfLbLoadRegex()
+            );
             if (lbLoadMatch.Success)
             {
                 string tankVar = lbLoadMatch.Groups["tank"].Value;
@@ -407,7 +421,13 @@ namespace TextureSwapper.Services
                 string turretIdProp = "$p5616";
                 int searchStart = lbLoadMatch.Index;
                 int searchLen = Math.Min(1200, result.Length - searchStart);
-                Match idsMatch = OpfLbIdsRegex().Match(result, searchStart, searchLen);
+                Match idsMatch = PatchSignatureProvider.MatchHook(
+                    "Opf.LbIds",
+                    result,
+                    OpfLbIdsRegex(),
+                    searchStart,
+                    searchLen
+                );
                 if (idsMatch.Success && idsMatch.Groups["parts"].Value == partsVar)
                 {
                     hullIdProp = idsMatch.Groups["hullId"].Value;
@@ -428,12 +448,13 @@ namespace TextureSwapper.Services
                 result = result.Insert(injectPos, skinHook);
                 matchedHooks.Add("OpfLbLoad");
 
-                Match paMatch = OpfLbPromiseAllRegex()
-                    .Match(
-                        result,
-                        lbLoadMatch.Index,
-                        Math.Min(1500, result.Length - lbLoadMatch.Index)
-                    );
+                Match paMatch = PatchSignatureProvider.MatchHook(
+                    "Opf.LbPromiseAll",
+                    result,
+                    OpfLbPromiseAllRegex(),
+                    lbLoadMatch.Index,
+                    Math.Min(1500, result.Length - lbLoadMatch.Index)
+                );
                 if (paMatch.Success)
                 {
                     resGetProp = paMatch.Groups["resGet"].Value;
@@ -459,7 +480,7 @@ namespace TextureSwapper.Services
                 missingHooks.Add("OpfLbLoad");
             }
 
-            Match oyMatch = OpfOySfxRegex().Match(result);
+            Match oyMatch = PatchSignatureProvider.MatchHook("Opf.OySfx", result, OpfOySfxRegex());
             if (oyMatch.Success)
             {
                 string sfxVar = oyMatch.Groups["sfx"].Value;
@@ -476,8 +497,13 @@ namespace TextureSwapper.Services
                 result = result.Insert(injectPos, sfxHook);
                 matchedHooks.Add("OpfOySfx");
 
-                Match ctxMatch = OpfOyCtxRegex()
-                    .Match(result, oyMatch.Index, Math.Min(2500, result.Length - oyMatch.Index));
+                Match ctxMatch = PatchSignatureProvider.MatchHook(
+                    "Opf.OyCtx",
+                    result,
+                    OpfOyCtxRegex(),
+                    oyMatch.Index,
+                    Math.Min(2500, result.Length - oyMatch.Index)
+                );
                 if (ctxMatch.Success)
                 {
                     string ctxVar = ctxMatch.Groups["ctx"].Value;
@@ -529,7 +555,7 @@ namespace TextureSwapper.Services
             bool hideShots
         )
         {
-            var (baseIds, baseByKey) = LoadBaseEquipmentLookup();
+            (List<long>? baseIds, Dictionary<string, long>? baseByKey) = LoadBaseEquipmentLookup();
             Dictionary<string, string> origBntBase64 = LoadOriginalBntBackups(
                 baseIds,
                 includeSkins: hideSkins,
@@ -745,7 +771,7 @@ namespace TextureSwapper.Services
             {
                 foreach (long id in baseEquipmentIds)
                 {
-                    targetIds.Add(id);
+                    _ = targetIds.Add(id);
                 }
             }
 
@@ -768,18 +794,17 @@ namespace TextureSwapper.Services
                     try
                     {
                         byte[] bytes = File.ReadAllBytes(bntFile);
-                        if (bytes.Length < 8 || bytes.Length > 2 * 1024 * 1024)
+                        if (bytes.Length is < 8 or > (2 * 1024 * 1024))
                         {
                             continue;
                         }
 
-                        // Only include shot-effect image/tara archives (skip 3DS models if !includeSkins, and skip huge map/prop packs)
                         if (
                             BntContainsEntryPrefix(bytes, "image.")
                             || BntContainsEntryPrefix(bytes, "alpha.")
                         )
                         {
-                            targetIds.Add(resId);
+                            _ = targetIds.Add(resId);
                         }
                     }
                     catch (Exception ex)
@@ -900,7 +925,7 @@ namespace TextureSwapper.Services
                                     && dec != null
                                 )
                                 {
-                                    ids.Add(dec.ResourceId);
+                                    _ = ids.Add(dec.ResourceId);
                                 }
                             }
                         }
@@ -914,14 +939,14 @@ namespace TextureSwapper.Services
                                 && dec != null
                             )
                             {
-                                ids.Add(dec.ResourceId);
+                                _ = ids.Add(dec.ResourceId);
                             }
                         }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Ignore malformed paint manifests
+                    Log.Warning(ex, "Failed to load paint manifest.");
                 }
             }
 
@@ -965,7 +990,7 @@ namespace TextureSwapper.Services
                                     ) && ridEl.TryGetInt64(out long rid)
                                 )
                                 {
-                                    baseIds.Add(rid);
+                                    _ = baseIds.Add(rid);
                                     baseByKey[$"{itemKey}_{tierKey}"] = rid;
                                 }
                             }
@@ -1006,7 +1031,7 @@ namespace TextureSwapper.Services
                 ];
                 foreach ((string key, long id) in fallback)
                 {
-                    baseIds.Add(id);
+                    _ = baseIds.Add(id);
                     baseByKey[key] = id;
                 }
             }

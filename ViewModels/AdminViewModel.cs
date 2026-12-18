@@ -1,3 +1,5 @@
+using Microsoft.Win32;
+using Serilog;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -6,8 +8,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
-using Microsoft.Win32;
-using Serilog;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -134,20 +134,18 @@ namespace TextureSwapper.ViewModels
             }
         }
 
-        private string _passwordInput = string.Empty;
         public string PasswordInput
         {
-            get => _passwordInput;
-            set => SetProperty(ref _passwordInput, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
-        private bool _isAuthenticated;
         public bool IsAuthenticated
         {
-            get => _isAuthenticated;
+            get;
             set
             {
-                if (SetProperty(ref _isAuthenticated, value))
+                if (SetProperty(ref field, value))
                 {
                     if (value)
                     {
@@ -169,59 +167,47 @@ namespace TextureSwapper.ViewModels
 
         public ObservableCollection<ChatParticipantItem> ChatParticipants { get; } = [];
 
-        private ChatParticipantItem? _selectedChatParticipant;
         public ChatParticipantItem? SelectedChatParticipant
         {
-            get => _selectedChatParticipant;
+            get;
             set
             {
-                if (SetProperty(ref _selectedChatParticipant, value) && value != null)
+                if (SetProperty(ref field, value) && value != null)
                 {
                     TargetSnowflakeHwid = value.Hwid;
                 }
             }
         }
 
-        private string _targetSnowflakeHwid = string.Empty;
         public string TargetSnowflakeHwid
         {
-            get => _targetSnowflakeHwid;
-            set => _ = SetProperty(ref _targetSnowflakeHwid, value);
-        }
-
-        private string _snowflakeDeltaAmount = "25";
+            get;
+            set => _ = SetProperty(ref field, value);
+        } = string.Empty;
         public string SnowflakeDeltaAmount
         {
-            get => _snowflakeDeltaAmount;
-            set => _ = SetProperty(ref _snowflakeDeltaAmount, value);
-        }
-
-        private int _chatTotalTickets;
+            get;
+            set => _ = SetProperty(ref field, value);
+        } = "25";
         public int ChatTotalTickets
         {
-            get => _chatTotalTickets;
-            private set => _ = SetProperty(ref _chatTotalTickets, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
-
-        private int _chatMessageCount;
         public int ChatMessageCount
         {
-            get => _chatMessageCount;
-            private set => _ = SetProperty(ref _chatMessageCount, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
-
-        private string _chatRaffleStatusText = "Click Refresh to load Christmas Chat stats.";
         public string ChatRaffleStatusText
         {
-            get => _chatRaffleStatusText;
-            private set => _ = SetProperty(ref _chatRaffleStatusText, value);
-        }
-
-        private bool _isChatRaffleBusy;
+            get;
+            private set => _ = SetProperty(ref field, value);
+        } = "Click Refresh to load Christmas Chat stats.";
         public bool IsChatRaffleBusy
         {
-            get => _isChatRaffleBusy;
-            private set => _ = SetProperty(ref _isChatRaffleBusy, value);
+            get;
+            private set => _ = SetProperty(ref field, value);
         }
 
         public ICommand RefreshChatStatsCommand { get; }
@@ -250,110 +236,95 @@ namespace TextureSwapper.ViewModels
             "🍪 Gingerbread",
             "🔔 Jingle Bell",
         ];
-
-        private string _selectedGrantSkinName = string.Empty;
         public string SelectedGrantSkinName
         {
-            get => _selectedGrantSkinName;
-            set => _ = SetProperty(ref _selectedGrantSkinName, value);
-        }
-
-        private string _selectedGrantBadgeName = "🎅 Santa's VIP";
+            get;
+            set => _ = SetProperty(ref field, value);
+        } = string.Empty;
         public string SelectedGrantBadgeName
         {
-            get => _selectedGrantBadgeName;
-            set => _ = SetProperty(ref _selectedGrantBadgeName, value);
-        }
+            get;
+            set => _ = SetProperty(ref field, value);
+        } = "🎅 Santa's VIP";
 
-        private string _searchText = string.Empty;
         public string SearchText
         {
-            get => _searchText;
+            get;
             set
             {
-                if (SetProperty(ref _searchText, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterPaints();
                 }
             }
-        }
+        } = string.Empty;
 
-        private string _newCategoryName = string.Empty;
         public string NewCategoryName
         {
-            get => _newCategoryName;
-            set => SetProperty(ref _newCategoryName, value);
-        }
-
-        private string _selectedCategoryToRemove = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public string SelectedCategoryToRemove
         {
-            get => _selectedCategoryToRemove;
-            set => SetProperty(ref _selectedCategoryToRemove, value);
-        }
-
-        private string _selectedCategoryToRename = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public string SelectedCategoryToRename
         {
-            get => _selectedCategoryToRename;
-            set => SetProperty(ref _selectedCategoryToRename, value);
-        }
-
-        private string _renameCategoryNewName = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public string RenameCategoryNewName
         {
-            get => _renameCategoryNewName;
-            set => SetProperty(ref _renameCategoryNewName, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
-        private string _selectedFilterCategory = "All";
         public string SelectedFilterCategory
         {
-            get => _selectedFilterCategory;
+            get;
             set
             {
-                if (SetProperty(ref _selectedFilterCategory, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterPaints();
                 }
             }
-        }
+        } = "All";
 
         private List<SkinModel> _allPaints = [];
         public ObservableCollection<SkinModel> FilteredPaints { get; } = [];
         public ObservableCollection<string> ExistingItemNames { get; } = [];
         public ObservableCollection<string> FilterCategories { get; } = [];
 
-        private string _licenseSearchText = string.Empty;
         public string LicenseSearchText
         {
-            get => _licenseSearchText;
+            get;
             set
             {
-                if (SetProperty(ref _licenseSearchText, value))
+                if (SetProperty(ref field, value))
                 {
                     CurrentKeysPage = 1;
                     UpdatePagedKeys();
                 }
             }
-        }
+        } = string.Empty;
 
         public ObservableCollection<string> LicenseStatusFilters { get; } =
         ["All", "Activated", "Active", "Inactive", "Revoked"];
 
-        private string _selectedLicenseStatusFilter = "All";
         public string SelectedLicenseStatusFilter
         {
-            get => _selectedLicenseStatusFilter;
+            get;
             set
             {
-                if (SetProperty(ref _selectedLicenseStatusFilter, value))
+                if (SetProperty(ref field, value))
                 {
                     CurrentKeysPage = 1;
                     UpdatePagedKeys();
                 }
             }
-        }
+        } = "All";
 
         private List<ServerLicenseKeyItem> _allServerKeys = [];
         private readonly Dictionary<string, DateTime> _locallyDeletedKeys = new(
@@ -364,39 +335,33 @@ namespace TextureSwapper.ViewModels
             (string Status, string Hwid, string Nickname, DateTime Timestamp)
         > _recentLocalKeyOverrides = new(StringComparer.OrdinalIgnoreCase);
         public ObservableCollection<ServerLicenseKeyItem> PagedServerKeys { get; } = [];
-
-        private int _totalServerKeysCount;
         public int TotalServerKeysCount
         {
-            get => _totalServerKeysCount;
-            set => SetProperty(ref _totalServerKeysCount, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
-        private int _currentKeysPage = 1;
         public int CurrentKeysPage
         {
-            get => _currentKeysPage;
+            get;
             set
             {
-                if (SetProperty(ref _currentKeysPage, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdatePagedKeys();
                 }
             }
-        }
+        } = 1;
 
-        private int _totalKeysPages = 1;
         public int TotalKeysPages
         {
-            get => _totalKeysPages;
-            set => SetProperty(ref _totalKeysPages, value);
-        }
-
-        private bool _isLoadingKeys;
+            get;
+            set => SetProperty(ref field, value);
+        } = 1;
         public bool IsLoadingKeys
         {
-            get => _isLoadingKeys;
-            set => SetProperty(ref _isLoadingKeys, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
         private string _sortColumn = "status";
@@ -410,18 +375,17 @@ namespace TextureSwapper.ViewModels
         public string SortIndicatorStatus =>
             _sortColumn == "status" ? (_sortAscending ? " ▲" : " ▼") : string.Empty;
 
-        private string _deviceFilterText = string.Empty;
         public string DeviceFilterText
         {
-            get => _deviceFilterText;
+            get;
             set
             {
-                if (SetProperty(ref _deviceFilterText, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterDevices();
                 }
             }
-        }
+        } = string.Empty;
 
         private List<AdminDeviceItem> _allDevices = [];
         private readonly Dictionary<
@@ -435,137 +399,111 @@ namespace TextureSwapper.ViewModels
             )
         > _recentLocalDeviceOverrides = new(StringComparer.OrdinalIgnoreCase);
         public ObservableCollection<AdminDeviceItem> FilteredDevices { get; } = [];
-
-        private bool _isDevicesLoading;
         public bool IsDevicesLoading
         {
-            get => _isDevicesLoading;
-            set => SetProperty(ref _isDevicesLoading, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private string _banReasonInput = "Violating Terms of Service";
         public string BanReasonInput
         {
-            get => _banReasonInput;
-            set => SetProperty(ref _banReasonInput, value);
-        }
-
-        private bool _cascadeBanEnabled = true;
+            get;
+            set => SetProperty(ref field, value);
+        } = "Violating Terms of Service";
         public bool CascadeBanEnabled
         {
-            get => _cascadeBanEnabled;
-            set => SetProperty(ref _cascadeBanEnabled, value);
-        }
-
-        private bool _banIpEnabled = true;
+            get;
+            set => SetProperty(ref field, value);
+        } = true;
         public bool BanIpEnabled
         {
-            get => _banIpEnabled;
-            set => SetProperty(ref _banIpEnabled, value);
-        }
-
-        private string _banLicenseKeyInput = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = true;
         public string BanLicenseKeyInput
         {
-            get => _banLicenseKeyInput;
-            set => SetProperty(ref _banLicenseKeyInput, value);
-        }
-
-        private bool _isDeviceProfileVisible;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public bool IsDeviceProfileVisible
         {
-            get => _isDeviceProfileVisible;
-            set => SetProperty(ref _isDeviceProfileVisible, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
-        private AdminDeviceItem? _selectedProfileDevice;
         public AdminDeviceItem? SelectedProfileDevice
         {
-            get => _selectedProfileDevice;
+            get;
             set
             {
-                if (SetProperty(ref _selectedProfileDevice, value))
+                if (SetProperty(ref field, value))
                 {
                     UpdateProfileKey();
                 }
             }
         }
 
-        private ServerLicenseKeyItem? _selectedProfileKey;
         public ServerLicenseKeyItem? SelectedProfileKey
         {
-            get => _selectedProfileKey;
-            set => SetProperty(ref _selectedProfileKey, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private bool _hasProfileKey;
         public bool HasProfileKey
         {
-            get => _hasProfileKey;
-            set => SetProperty(ref _hasProfileKey, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private bool _isAssignKeyModalVisible;
         public bool IsAssignKeyModalVisible
         {
-            get => _isAssignKeyModalVisible;
-            set => SetProperty(ref _isAssignKeyModalVisible, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private bool _isCustomKeyModalVisible;
         public bool IsCustomKeyModalVisible
         {
-            get => _isCustomKeyModalVisible;
-            set => SetProperty(ref _isCustomKeyModalVisible, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
-        private string _customKeyInput = string.Empty;
         public string CustomKeyInput
         {
-            get => _customKeyInput;
+            get;
             set
             {
-                if (SetProperty(ref _customKeyInput, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(CanConfirmCreateCustomKey));
                 }
             }
-        }
+        } = string.Empty;
 
-        private bool _customKeyIsShared = true;
         public bool CustomKeyIsShared
         {
-            get => _customKeyIsShared;
+            get;
             set
             {
-                if (SetProperty(ref _customKeyIsShared, value) && value)
+                if (SetProperty(ref field, value) && value)
                 {
                     CustomKeyMobileOnly = true;
                 }
             }
-        }
+        } = true;
 
-        private bool _customKeyMobileOnly = true;
         public bool CustomKeyMobileOnly
         {
-            get => _customKeyMobileOnly;
-            set => SetProperty(ref _customKeyMobileOnly, value);
-        }
-
-        private string _customKeyExpiryDays = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = true;
         public string CustomKeyExpiryDays
         {
-            get => _customKeyExpiryDays;
-            set => SetProperty(ref _customKeyExpiryDays, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
-        private bool _isCreatingCustomKey;
         public bool IsCreatingCustomKey
         {
-            get => _isCreatingCustomKey;
+            get;
             set
             {
-                if (SetProperty(ref _isCreatingCustomKey, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(CanConfirmCreateCustomKey));
                 }
@@ -575,61 +513,56 @@ namespace TextureSwapper.ViewModels
         public bool CanConfirmCreateCustomKey =>
             !IsCreatingCustomKey && !string.IsNullOrWhiteSpace(CustomKeyInput);
 
-        private ServerLicenseKeyItem? _targetAssignKeyItem;
         public ServerLicenseKeyItem? TargetAssignKeyItem
         {
-            get => _targetAssignKeyItem;
-            set => SetProperty(ref _targetAssignKeyItem, value);
+            get;
+            set => SetProperty(ref field, value);
         }
 
-        private string _assignSearchText = string.Empty;
         public string AssignSearchText
         {
-            get => _assignSearchText;
+            get;
             set
             {
-                if (SetProperty(ref _assignSearchText, value))
+                if (SetProperty(ref field, value))
                 {
                     FilterAssignDevices();
                 }
             }
-        }
+        } = string.Empty;
 
-        private AdminDeviceItem? _selectedAssignDevice;
         public AdminDeviceItem? SelectedAssignDevice
         {
-            get => _selectedAssignDevice;
+            get;
             set
             {
-                if (SetProperty(ref _selectedAssignDevice, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(CanConfirmAssignKey));
                 }
             }
         }
 
-        private string _assignNickname = string.Empty;
         public string AssignNickname
         {
-            get => _assignNickname;
+            get;
             set
             {
-                if (SetProperty(ref _assignNickname, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(CanConfirmAssignKey));
                 }
             }
-        }
+        } = string.Empty;
 
         public bool CanConfirmAssignKey => SelectedAssignDevice != null && !IsAssigningKey;
 
-        private bool _isAssigningKey;
         public bool IsAssigningKey
         {
-            get => _isAssigningKey;
+            get;
             set
             {
-                if (SetProperty(ref _isAssigningKey, value))
+                if (SetProperty(ref field, value))
                 {
                     OnPropertyChanged(nameof(CanConfirmAssignKey));
                 }
@@ -637,55 +570,41 @@ namespace TextureSwapper.ViewModels
         }
 
         public ObservableCollection<AdminDeviceItem> FilteredAssignDevices { get; } = [];
-
-        private bool _isEditNicknameModalVisible;
         public bool IsEditNicknameModalVisible
         {
-            get => _isEditNicknameModalVisible;
-            set => SetProperty(ref _isEditNicknameModalVisible, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private string _editNicknameText = string.Empty;
         public string EditNicknameText
         {
-            get => _editNicknameText;
-            set => SetProperty(ref _editNicknameText, value);
-        }
-
-        private string _editNicknameTargetKey = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public string EditNicknameTargetKey
         {
-            get => _editNicknameTargetKey;
-            set => SetProperty(ref _editNicknameTargetKey, value);
-        }
-
-        private string _editNicknameTargetHwid = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public string EditNicknameTargetHwid
         {
-            get => _editNicknameTargetHwid;
-            set => SetProperty(ref _editNicknameTargetHwid, value);
-        }
-
-        private string _editNicknameTargetTitle = string.Empty;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public string EditNicknameTargetTitle
         {
-            get => _editNicknameTargetTitle;
-            set => SetProperty(ref _editNicknameTargetTitle, value);
-        }
-
-        private bool _isUpdatingNickname;
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
         public bool IsUpdatingNickname
         {
-            get => _isUpdatingNickname;
-            set => SetProperty(ref _isUpdatingNickname, value);
+            get;
+            set => SetProperty(ref field, value);
         }
-
-        private string _adminLogContent = string.Empty;
         public string AdminLogContent
         {
-            get => _adminLogContent;
-            set => SetProperty(ref _adminLogContent, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = string.Empty;
 
         public ICommand LoginCommand { get; }
         public ICommand LogoutCommand { get; }
@@ -2164,10 +2083,7 @@ namespace TextureSwapper.ViewModels
                                 StringComparison.OrdinalIgnoreCase
                             )
                         );
-                        if (keyItem != null)
-                        {
-                            keyItem.Nickname = newNickname;
-                        }
+                        keyItem?.Nickname = newNickname;
                     }
                     if (!string.IsNullOrEmpty(EditNicknameTargetHwid))
                     {
@@ -2188,10 +2104,7 @@ namespace TextureSwapper.ViewModels
                                 StringComparison.OrdinalIgnoreCase
                             )
                         );
-                        if (devItem != null)
-                        {
-                            devItem.Nickname = newNickname;
-                        }
+                        devItem?.Nickname = newNickname;
                     }
 
                     if (
@@ -2803,10 +2716,7 @@ namespace TextureSwapper.ViewModels
                     AdminDeviceItem? dev = _allDevices.FirstOrDefault(x =>
                         x.Hwid.Equals(hwid, StringComparison.OrdinalIgnoreCase)
                     );
-                    if (dev != null)
-                    {
-                        dev.IsTrial = false;
-                    }
+                    dev?.IsTrial = false;
 
                     ServerLicenseKeyItem? trialKey = _allServerKeys.FirstOrDefault(k =>
                         k.Hwid.Equals(hwid, StringComparison.OrdinalIgnoreCase)
@@ -2870,10 +2780,7 @@ namespace TextureSwapper.ViewModels
                     AdminDeviceItem? dev = _allDevices.FirstOrDefault(x =>
                         x.Hwid.Equals(hwid, StringComparison.OrdinalIgnoreCase)
                     );
-                    if (dev != null)
-                    {
-                        dev.IsTrial = false;
-                    }
+                    dev?.IsTrial = false;
 
                     ServerLicenseKeyItem? trialKey = _allServerKeys.FirstOrDefault(k =>
                         k.Hwid.Equals(hwid, StringComparison.OrdinalIgnoreCase)
@@ -2942,10 +2849,7 @@ namespace TextureSwapper.ViewModels
                     AdminDeviceItem? dev = _allDevices.FirstOrDefault(x =>
                         x.Hwid.Equals(hwid, StringComparison.OrdinalIgnoreCase)
                     );
-                    if (dev != null)
-                    {
-                        dev.IsTrial = true;
-                    }
+                    dev?.IsTrial = true;
 
                     string newExpIso = DateTime.UtcNow.AddDays(days).ToString("o");
                     ServerLicenseKeyItem? trialKey = _allServerKeys.FirstOrDefault(k =>
@@ -3052,14 +2956,7 @@ namespace TextureSwapper.ViewModels
             {
                 AvailablePremiumSkins.Add(name);
             }
-            if (string.IsNullOrWhiteSpace(current) && AvailablePremiumSkins.Count > 0)
-            {
-                SelectedGrantSkinName = AvailablePremiumSkins[0];
-            }
-            else
-            {
-                SelectedGrantSkinName = current;
-            }
+            SelectedGrantSkinName = string.IsNullOrWhiteSpace(current) && AvailablePremiumSkins.Count > 0 ? AvailablePremiumSkins[0] : current;
         }
 
         private async Task RefreshChatStatsAsync()
