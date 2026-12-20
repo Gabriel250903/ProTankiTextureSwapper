@@ -278,6 +278,9 @@ namespace TextureSwapper.Services
                 metaParts.Add(
                     $"titleFn:(_b)=>{titleWrap}(_b,{fmtFn}(_b,this['lang']['{langFn}']))"
                 );
+                metaParts.Add(
+                    $"mapFn:(_b)=>{fmtFn}(_b,this['lang']['{langFn}'])"
+                );
             }
             else
             {

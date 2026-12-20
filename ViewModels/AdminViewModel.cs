@@ -480,7 +480,7 @@ namespace TextureSwapper.ViewModels
             get;
             set
             {
-                if (SetProperty(ref field, value) && value)
+                if (SetProperty(ref field, value) && value && !CustomKeyExtensionOnly)
                 {
                     CustomKeyMobileOnly = true;
                 }
@@ -490,8 +490,26 @@ namespace TextureSwapper.ViewModels
         public bool CustomKeyMobileOnly
         {
             get;
-            set => SetProperty(ref field, value);
+            set
+            {
+                if (SetProperty(ref field, value) && value)
+                {
+                    CustomKeyExtensionOnly = false;
+                }
+            }
         } = true;
+
+        public bool CustomKeyExtensionOnly
+        {
+            get;
+            set
+            {
+                if (SetProperty(ref field, value) && value)
+                {
+                    CustomKeyMobileOnly = false;
+                }
+            }
+        }
         public string CustomKeyExpiryDays
         {
             get;
@@ -1607,6 +1625,7 @@ namespace TextureSwapper.ViewModels
         {
             CustomKeyInput = string.Empty;
             CustomKeyIsShared = true;
+            CustomKeyExtensionOnly = false;
             CustomKeyMobileOnly = true;
             CustomKeyExpiryDays = string.Empty;
             IsCustomKeyModalVisible = true;
@@ -1633,7 +1652,11 @@ namespace TextureSwapper.ViewModels
                 expiresAtIso = DateTime.UtcNow.AddDays(days).ToString("O");
             }
 
-            List<string> platforms = CustomKeyMobileOnly ? ["mobile"] : [];
+            List<string> platforms = CustomKeyMobileOnly
+                ? ["mobile"]
+                : CustomKeyExtensionOnly
+                    ? ["extension"]
+                    : [];
             IsCreatingCustomKey = true;
             try
             {

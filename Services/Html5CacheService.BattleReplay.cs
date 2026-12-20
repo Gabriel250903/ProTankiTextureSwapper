@@ -188,7 +188,7 @@ namespace TextureSwapper.Services
         private static partial Regex BrDeathFadeClockRegex();
 
         [GeneratedRegex(
-            @"for\(let\s+(?<snap>[A-Za-z0-9_$]+)\s+of\s+[A-Za-z0-9_$]+\)\{let\s+(?<ent>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\['get'\]\(\k<snap>\['userId'\]\);[\s\S]{1,420}?!\s*\k<ent>\)\{[^}]+continue;\}(?:;\}|this\['links'\]\['snapshot'\]\['apply'\]\(\k<ent>,\k<snap>\);\})"
+            @"for\(let\s+(?<snap>[A-Za-z0-9_$]+)\s+of\s+[A-Za-z0-9_$]+\)\{let\s+(?<ent>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\['get'\]\(\k<snap>\['userId'\]\);[\s\S]{1,420}?!\s*\k<ent>\)\{[^}]+continue;\}(?:;\}|(?:\/\*__TS_LIVE_SWAP_S__\*\/[\s\S]*?\/\*__TS_LIVE_SWAP_E__\*\/)?this\['links'\]\['snapshot'\]\['apply'\]\(\k<ent>,\k<snap>\);\})"
         )]
         private static partial Regex BrRosterReconcileRegex();
 

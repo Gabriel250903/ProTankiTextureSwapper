@@ -3064,7 +3064,7 @@
                 <ui:TextBlock
                   FontTypography="Caption"
                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                  Text="Create a custom key (e.g. shared Alpha key for Mobile testers)."
+                  Text="Create a custom key (e.g. shared Alpha key for Mobile or Extension testers)."
                 />
               </StackPanel>
             </StackPanel>
@@ -3095,9 +3095,14 @@
             IsChecked="{Binding AdminVM.CustomKeyIsShared, Mode=TwoWay}"
           />
           <CheckBox
-            Margin="0,0,0,12"
+            Margin="0,0,0,8"
             Content="Mobile Only (block Desktop &amp; Extension)"
             IsChecked="{Binding AdminVM.CustomKeyMobileOnly, Mode=TwoWay}"
+          />
+          <CheckBox
+            Margin="0,0,0,12"
+            Content="Extension Only (block Desktop &amp; Mobile)"
+            IsChecked="{Binding AdminVM.CustomKeyExtensionOnly, Mode=TwoWay}"
           />
 
           <ui:TextBlock
