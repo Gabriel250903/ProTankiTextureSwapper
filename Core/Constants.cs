@@ -48,7 +48,7 @@ namespace TextureSwapper.Core
         public const string GatekeeperWorkerUrl =
             "https://textureswapper-gatekeeper.flytoxp.workers.dev";
         public const string GatekeeperClientAppId = "ts-gk-84823a89d9c0c6d91365df8241ce7ba8";
-        public const string PayhipBuyUrl = "https://payhip.com/b/qK0Ov";
+        public const string GumroadBuyUrl = "https://flytoxp.gumroad.com/l/mfdjom";
         public const string DiscordInviteUrl = "https://discord.gg/3Bgs7Jd9xk";
         public const string DiscordContactUsername = "noizy3345";
 
@@ -349,6 +349,190 @@ namespace TextureSwapper.Core
             }
 
             return trimmed;
+        }
+
+        private static readonly HashSet<string> DisallowedTabRebindKeyCodes = new(
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            "Tab",
+            "Escape",
+            "Enter",
+            "NumpadEnter",
+            "MetaLeft",
+            "MetaRight",
+        };
+
+        private static readonly Dictionary<string, string> InGameReservedKeyConflicts = new(
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            ["KeyZ"] = "Rotate turret left (Z)",
+            ["Comma"] = "Rotate turret left (,)",
+            ["KeyX"] = "Rotate turret right (X)",
+            ["Period"] = "Rotate turret right (.)",
+            ["KeyC"] = "Center turret (C)",
+            ["Slash"] = "Center turret (/)",
+            ["Space"] = "Shoot (Space)",
+            ["ArrowLeft"] = "Turn tank left (Left Arrow)",
+            ["KeyA"] = "Turn tank left (A)",
+            ["ArrowUp"] = "Move tank forward (Up Arrow)",
+            ["KeyW"] = "Move tank forward (W)",
+            ["ArrowRight"] = "Turn tank right (Right Arrow)",
+            ["KeyD"] = "Turn tank right (D)",
+            ["ArrowDown"] = "Move tank backwards (Down Arrow)",
+            ["KeyS"] = "Move tank backwards (S)",
+            ["Digit1"] = "Use First Aid supply (1)",
+            ["Numpad1"] = "Use First Aid supply (NumPad 1)",
+            ["Digit2"] = "Use Double Armor supply (2)",
+            ["Numpad2"] = "Use Double Armor supply (NumPad 2)",
+            ["Digit3"] = "Use Double Damage supply (3)",
+            ["Numpad3"] = "Use Double Damage supply (NumPad 3)",
+            ["Digit4"] = "Use Speed Boost supply (4)",
+            ["Numpad4"] = "Use Speed Boost supply (NumPad 4)",
+            ["Digit5"] = "Use Mine (5)",
+            ["Numpad5"] = "Use Mine (NumPad 5)",
+            ["Digit6"] = "Supply 6 (6)",
+            ["Numpad6"] = "Supply 6 (NumPad 6)",
+            ["Delete"] = "Self-destruction (Delete)",
+            ["KeyF"] = "Drop flag (F)",
+            ["KeyP"] = "Pause (P)",
+            ["NumpadAdd"] = "Increase screen size (NumPad +)",
+            ["NumpadSubtract"] = "Decrease screen size (NumPad -)",
+            ["F11"] = "Full screen (F11)",
+            ["KeyG"] = "Open garage (G)",
+            ["PageUp"] = "Camera up (Page Up)",
+            ["BracketLeft"] = "Camera up ([)",
+            ["KeyQ"] = "Camera up (Q)",
+            ["PageDown"] = "Camera down (Page Down)",
+            ["BracketRight"] = "Camera down (])",
+            ["KeyE"] = "Camera down (E)",
+        };
+
+        private static readonly Dictionary<string, string> PtPackReservedKeyConflicts = new(
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            ["F5"] = "ProTanki Pack Auto-Supplies (F5)",
+            ["F6"] = "ProTanki Pack Red Team Auto-Join (F6)",
+            ["F7"] = "ProTanki Pack Blue Team Auto-Join (F7)",
+        };
+
+        public static bool IsValidTabRebindKey(string? code)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return false;
+            }
+
+            string trimmed = code.Trim();
+            if (trimmed.Length > 32 || DisallowedTabRebindKeyCodes.Contains(trimmed))
+            {
+                return false;
+            }
+
+            foreach (char ch in trimmed)
+            {
+                if (!char.IsAsciiLetterOrDigit(ch))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public static string NormalizeTabRebindKey(string? code)
+        {
+            return IsValidTabRebindKey(code) ? code!.Trim() : "CapsLock";
+        }
+
+        public static string? GetTabRebindConflictReason(
+            string? code,
+            bool isProTankiPackEnabled,
+            string? proTankiPackHotkey,
+            bool isSkinAnimationsEnabled = false,
+            string? skinAnimMenuHotkey = null
+        )
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return "Invalid key.";
+            }
+
+            string trimmed = code.Trim();
+            if (DisallowedTabRebindKeyCodes.Contains(trimmed))
+            {
+                return $"Reserved system key ({FormatTabRebindKeyDisplay(trimmed)}).";
+            }
+
+            if (InGameReservedKeyConflicts.TryGetValue(trimmed, out string? inGameAction))
+            {
+                return $"In-game hotkey: {inGameAction}.";
+            }
+
+            if (isProTankiPackEnabled)
+            {
+                string packKey = NormalizeShaderHotkey(proTankiPackHotkey);
+                if (string.Equals(trimmed, packKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"ProTanki Pack menu hotkey ({packKey}).";
+                }
+
+                if (PtPackReservedKeyConflicts.TryGetValue(trimmed, out string? packAction))
+                {
+                    return packAction + ".";
+                }
+            }
+
+            if (isSkinAnimationsEnabled)
+            {
+                string animKey = NormalizeShaderHotkey(skinAnimMenuHotkey);
+                if (string.Equals(trimmed, animKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"Skin Animations menu hotkey ({animKey}).";
+                }
+            }
+
+            return null;
+        }
+
+        public static string FormatTabRebindKeyDisplay(string? code)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return "Caps Lock";
+            }
+
+            string trimmed = code.Trim();
+            return trimmed.StartsWith("Key", StringComparison.Ordinal) && trimmed.Length == 4
+                ? trimmed[3..]
+                : trimmed.StartsWith("Digit", StringComparison.Ordinal) && trimmed.Length == 6
+                ? trimmed[5..]
+                : trimmed switch
+                {
+                    "CapsLock" => "Caps Lock",
+                    "Backquote" => "` (~)",
+                    "ShiftLeft" => "Left Shift",
+                    "ShiftRight" => "Right Shift",
+                    "ControlLeft" => "Left Ctrl",
+                    "ControlRight" => "Right Ctrl",
+                    "AltLeft" => "Left Alt",
+                    "AltRight" => "Right Alt",
+                    "PageUp" => "Page Up",
+                    "PageDown" => "Page Down",
+                    "Minus" => "-",
+                    "Equal" => "=",
+                    "BracketLeft" => "[",
+                    "BracketRight" => "]",
+                    "Backslash" => "\\",
+                    "Semicolon" => ";",
+                    "Quote" => "'",
+                    "Comma" => ",",
+                    "Period" => ".",
+                    "Slash" => "/",
+                    _ => trimmed,
+                };
         }
     }
 }

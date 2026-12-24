@@ -24,9 +24,9 @@ namespace TextureSwapper.Helpers.Utilities
                         + "Join the Discord server and open a ticket (or DM 'noizy3345') to discuss details.\n"
                         + "Instant key generation & delivery directly from the developer\n\n"
                         + "Automated Web Store\n\n"
-                        + "Instant checkout via Payhip (including regional VAT/taxes).",
+                        + "Instant checkout via Gumroad (including regional VAT/taxes).",
                     PrimaryButtonText = "Join Discord Server",
-                    SecondaryButtonText = "Open Payhip",
+                    SecondaryButtonText = "Open Gumroad",
                     CloseButtonText = "Cancel",
                     MaxWidth = 520,
                 };
@@ -70,27 +70,27 @@ namespace TextureSwapper.Helpers.Utilities
                 }
                 else if (result == MessageBoxResult.Secondary)
                 {
-                    OpenPayhip();
+                    OpenGumroad();
                 }
             }
             catch (Exception ex)
             {
                 Log.Error(
                     ex,
-                    "Failed to display Premium purchase options dialog, falling back to Payhip."
+                    "Failed to display Premium purchase options dialog, falling back to Gumroad."
                 );
-                OpenPayhip();
+                OpenGumroad();
             }
         }
 
-        public static void OpenPayhip()
+        public static void OpenGumroad()
         {
             try
             {
                 _ = Process.Start(
                     new ProcessStartInfo
                     {
-                        FileName = Constants.PayhipBuyUrl,
+                        FileName = Constants.GumroadBuyUrl,
                         UseShellExecute = true,
                     }
                 );
@@ -99,7 +99,7 @@ namespace TextureSwapper.Helpers.Utilities
             {
                 Log.Warning(
                     ex,
-                    "Direct browser start failed for Payhip, attempting cmd fallback."
+                    "Direct browser start failed for Gumroad, attempting cmd fallback."
                 );
                 try
                 {
@@ -107,7 +107,7 @@ namespace TextureSwapper.Helpers.Utilities
                         new ProcessStartInfo
                         {
                             FileName = "cmd",
-                            Arguments = $"/c start {Constants.PayhipBuyUrl}",
+                            Arguments = $"/c start {Constants.GumroadBuyUrl}",
                             CreateNoWindow = true,
                             UseShellExecute = false,
                         }
@@ -115,7 +115,7 @@ namespace TextureSwapper.Helpers.Utilities
                 }
                 catch (Exception fallbackEx)
                 {
-                    Log.Error(fallbackEx, "Failed to open Payhip URL via fallback.");
+                    Log.Error(fallbackEx, "Failed to open Gumroad URL via fallback.");
                 }
             }
         }

@@ -2399,15 +2399,11 @@ namespace TextureSwapper.Services
         private static string GetMimeForFile(string fileName)
         {
             string lower = fileName.ToLowerInvariant();
-            if (lower.EndsWith(".png", StringComparison.Ordinal))
-            {
-                return "image/png";
-            }
-            if (lower.EndsWith(".webp", StringComparison.Ordinal))
-            {
-                return "image/webp";
-            }
-            return lower.EndsWith(".json", StringComparison.Ordinal)
+            return lower.EndsWith(".png", StringComparison.Ordinal)
+                ? "image/png"
+                : lower.EndsWith(".webp", StringComparison.Ordinal)
+                ? "image/webp"
+                : lower.EndsWith(".json", StringComparison.Ordinal)
                 ? "application/json"
                 : lower.EndsWith(".xml", StringComparison.Ordinal) ? "application/xml" : "image/jpeg";
         }

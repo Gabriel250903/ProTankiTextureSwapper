@@ -50,6 +50,7 @@ namespace TextureSwapper.Core.Interfaces
         void SyncShotDynamicLighting(string cacheRootPath);
         void SyncOtherPlayerVisualFilters(string cacheRootPath);
         void SyncMouseControlsWithoutFullscreen(string cacheRootPath);
+        void SyncTabRebind(string cacheRootPath);
         void InvalidateCache();
     }
 }

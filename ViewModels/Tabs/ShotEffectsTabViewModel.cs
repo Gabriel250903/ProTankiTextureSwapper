@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
+using TextureSwapper.Core;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
 using TextureSwapper.ViewModels.Base;
@@ -14,43 +15,31 @@ namespace TextureSwapper.ViewModels.Tabs
     {
         private readonly MainViewModel _mainVM;
         private List<ShotEffectModel> _allShotEffects = [];
-        private RicochetShotViewModel? _ricochetShot;
-        private FreezeShotViewModel? _freezeShot;
-        private TwinsShotViewModel? _twinsShot;
-        private FirebirdShotViewModel? _firebirdShot;
-        private RailgunShotViewModel? _railgunShot;
-        private HammerShotViewModel? _hammerShot;
-        private IsidaShotViewModel? _isidaShot;
-        private ShaftShotViewModel? _shaftShot;
-        private VulcanShotViewModel? _vulcanShot;
-        private ThunderShotViewModel? _thunderShot;
-        private DustEffectViewModel? _dustEffect;
-        private SmokyShotViewModel? _smokyShot;
 
         public RicochetShotViewModel RicochetShot =>
-            _ricochetShot ??= new RicochetShotViewModel(_mainVM.RicochetShotComposer, _mainVM);
+            field ??= new RicochetShotViewModel(_mainVM.RicochetShotComposer, _mainVM);
         public FreezeShotViewModel FreezeShot =>
-            _freezeShot ??= new FreezeShotViewModel(_mainVM.FreezeShotComposer, _mainVM);
+            field ??= new FreezeShotViewModel(_mainVM.FreezeShotComposer, _mainVM);
         public TwinsShotViewModel TwinsShot =>
-            _twinsShot ??= new TwinsShotViewModel(_mainVM.TwinsShotComposer, _mainVM);
+            field ??= new TwinsShotViewModel(_mainVM.TwinsShotComposer, _mainVM);
         public FirebirdShotViewModel FirebirdShot =>
-            _firebirdShot ??= new FirebirdShotViewModel(_mainVM.FirebirdShotComposer, _mainVM);
+            field ??= new FirebirdShotViewModel(_mainVM.FirebirdShotComposer, _mainVM);
         public RailgunShotViewModel RailgunShot =>
-            _railgunShot ??= new RailgunShotViewModel(_mainVM.RailgunShotComposer, _mainVM);
+            field ??= new RailgunShotViewModel(_mainVM.RailgunShotComposer, _mainVM);
         public HammerShotViewModel HammerShot =>
-            _hammerShot ??= new HammerShotViewModel(_mainVM.HammerShotComposer, _mainVM);
+            field ??= new HammerShotViewModel(_mainVM.HammerShotComposer, _mainVM);
         public IsidaShotViewModel IsidaShot =>
-            _isidaShot ??= new IsidaShotViewModel(_mainVM.IsidaShotComposer, _mainVM);
+            field ??= new IsidaShotViewModel(_mainVM.IsidaShotComposer, _mainVM);
         public ShaftShotViewModel ShaftShot =>
-            _shaftShot ??= new ShaftShotViewModel(_mainVM.ShaftShotComposer, _mainVM);
+            field ??= new ShaftShotViewModel(_mainVM.ShaftShotComposer, _mainVM);
         public VulcanShotViewModel VulcanShot =>
-            _vulcanShot ??= new VulcanShotViewModel(_mainVM.VulcanShotComposer, _mainVM);
+            field ??= new VulcanShotViewModel(_mainVM.VulcanShotComposer, _mainVM);
         public ThunderShotViewModel ThunderShot =>
-            _thunderShot ??= new ThunderShotViewModel(_mainVM.ThunderShotComposer, _mainVM);
+            field ??= new ThunderShotViewModel(_mainVM.ThunderShotComposer, _mainVM);
         public DustEffectViewModel DustEffect =>
-            _dustEffect ??= new DustEffectViewModel(_mainVM.DustEffectComposer, _mainVM);
+            field ??= new DustEffectViewModel(_mainVM.DustEffectComposer, _mainVM);
         public SmokyShotViewModel SmokyShot =>
-            _smokyShot ??= new SmokyShotViewModel(_mainVM.SmokyShotComposer, _mainVM);
+            field ??= new SmokyShotViewModel(_mainVM.SmokyShotComposer, _mainVM);
         public ObservableCollection<string> ShotEffectTurrets { get; } = [];
         public ObservableCollection<ShotEffectModel> FilteredShotEffects { get; } = [];
         public ObservableCollection<string> BlendModes { get; } =
@@ -144,7 +133,7 @@ namespace TextureSwapper.ViewModels.Tabs
                     _ = Process.Start(
                         new ProcessStartInfo
                         {
-                            FileName = TextureSwapper.Core.Constants.PayhipBuyUrl,
+                            FileName = Constants.GumroadBuyUrl,
                             UseShellExecute = true,
                         }
                     );

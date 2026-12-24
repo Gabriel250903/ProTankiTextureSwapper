@@ -54,6 +54,12 @@ namespace TextureSwapper.Core.Models
         public bool HideOtherPlayersSkinsHtml5 { get; set; } = false;
         public bool HideOtherPlayersShotEffectsHtml5 { get; set; } = false;
         public bool MouseControlsWithoutFullscreenHtml5 { get; set; } = false;
+        public bool EnableTabRebindHtml5 { get; set; } = false;
+        public string TabRebindKeyHtml5
+        {
+            get;
+            set => field = Constants.NormalizeTabRebindKey(value);
+        } = "CapsLock";
         public Dictionary<string, Html5TurretLightOverride> ActiveHtml5ShotLighting { get; set; } =
             new(StringComparer.OrdinalIgnoreCase);
 

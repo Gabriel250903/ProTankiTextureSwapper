@@ -1,13 +1,18 @@
 using Serilog;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Media;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
 using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
@@ -15,7 +20,7 @@ using TextureSwapper.Helpers.Utilities;
 
 namespace TextureSwapper.Services
 {
-    public sealed class PackLogListener(
+    public sealed partial class PackLogListener(
         ISettingsService settingsService,
         IDeviceBanService deviceBanService,
         IPremiumService? premiumService = null
@@ -42,19 +47,36 @@ namespace TextureSwapper.Services
         private const int MaxHotkeyPayloadBytes = 4096;
         private const int MaxHistoryArchiveBytes = 2 * 1024 * 1024;
         private const int MaxHistoryFiles = 2000;
-        private static readonly Regex SafeHistoryKeyRegex = new(
-            "^[A-Za-z0-9_-]{4,80}$",
-            RegexOptions.Compiled
-        );
-        private static readonly Regex SafeLangRegex = new(
-            @"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,4})?$",
-            RegexOptions.Compiled
-        );
-        private static readonly Regex SafeShareCodeRegex = new(
-            "^PT-[A-Z2-9]{4}-[A-Z2-9]{4}$",
-            RegexOptions.Compiled | RegexOptions.IgnoreCase
-        );
-        private static readonly object HistorySync = new();
+        private const int MaxAutomationSoundBytes = 5 * 1024 * 1024;
+        private const int DefaultJoinSoundDurationMs = 3000;
+        private static readonly HashSet<string> AllowedAutomationSoundExts = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".mp3", ".wav", ".m4a", ".aac", ".wma", ".ogg", ".webm"
+        };
+        private static readonly HashSet<string> DesktopNativeSoundExts = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".mp3", ".wav", ".m4a", ".aac", ".wma"
+        };
+        private static readonly Lock AutomationSoundSync = new();
+        private static MediaPlayer? _automationMediaPlayer;
+        private static DispatcherTimer? _automationStopTimer;
+        private static SoundPlayer? _automationDefaultPlayer;
+        private static int _automationDefaultPlayGen;
+        private static readonly JsonSerializerOptions CaseInsensitiveJsonOptions = new() { PropertyNameCaseInsensitive = true };
+        private static readonly JsonSerializerOptions CamelCaseJsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        private static readonly Regex SafeHistoryKeyRegex = GetSafeHistoryKeyRegex();
+        private static readonly Regex SafeLangRegex = GetSafeLangRegex();
+        private static readonly Regex SafeShareCodeRegex = GetSafeShareCodeRegex();
+        private static readonly Lock HistorySync = new();
+
+        [GeneratedRegex("^[A-Za-z0-9_-]{4,80}$")]
+        private static partial Regex GetSafeHistoryKeyRegex();
+
+        [GeneratedRegex(@"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,4})?$")]
+        private static partial Regex GetSafeLangRegex();
+
+        [GeneratedRegex("^PT-[A-Z2-9]{4}-[A-Z2-9]{4}$", RegexOptions.IgnoreCase)]
+        private static partial Regex GetSafeShareCodeRegex();
         private static readonly HttpClient TranslateHttpClient = CreateTranslateHttpClient();
         private static readonly HttpClient ReplayShareHttpClient = CreateReplayShareHttpClient();
         private static readonly HttpClient ProfileHttpClient = CreateProfileHttpClient();
@@ -173,10 +195,10 @@ namespace TextureSwapper.Services
         private readonly ReplayStorageService _replayStorage = new();
         private readonly ReplayVideoExportService _replayVideoExport = new();
         private readonly SemaphoreSlim _requestConcurrency = new(32, 32);
-        private readonly object _hotkeyLock = new();
+        private readonly Lock _hotkeyLock = new();
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
-        private readonly object _sync = new();
+        private readonly Lock _sync = new();
 
         public static string? PendingUpdateMessage
         {
@@ -295,7 +317,7 @@ namespace TextureSwapper.Services
 
                 try
                 {
-                    _ = Task.Run(() => HandleRequestAsync(ctx));
+                    _ = Task.Run(() => HandleRequestAsync(ctx), CancellationToken.None);
                 }
                 catch
                 {
@@ -316,12 +338,12 @@ namespace TextureSwapper.Services
 
         private static bool IsAllowedOrigin(string? origin)
         {
-            return string.IsNullOrWhiteSpace(origin) || !string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)
+            return string.IsNullOrWhiteSpace(origin) || (!string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)
                 && uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
                 && (
                     uri.Host.Equals("play-protanki.com", StringComparison.OrdinalIgnoreCase)
                     || uri.Host.EndsWith(".play-protanki.com", StringComparison.OrdinalIgnoreCase)
-                );
+                ));
         }
 
         private async Task HandleAdminXmasEventProxyAsync(
@@ -746,6 +768,11 @@ namespace TextureSwapper.Services
                     string q = ctx.Request.QueryString["q"] ?? string.Empty;
                     string tl = (ctx.Request.QueryString["tl"] ?? "en").Trim();
                     string sl = (ctx.Request.QueryString["sl"] ?? "auto").Trim();
+                    bool wantRomanize = string.Equals(
+                        ctx.Request.QueryString["rm"],
+                        "1",
+                        StringComparison.Ordinal
+                    );
                     if (
                         string.IsNullOrWhiteSpace(q)
                         || q.Length > MaxTranslateQueryLength
@@ -762,12 +789,55 @@ namespace TextureSwapper.Services
 
                     try
                     {
-                        (string? translatedText, string? srcLang, string? provider) = await TranslateWithFallbackAsync(
-                                q,
-                                sl,
-                                tl
-                            )
-                            .ConfigureAwait(false);
+                        string? romanized = null;
+                        string translatedText;
+                        string srcLang;
+                        string provider;
+
+                        if (wantRomanize && !IsInCooldown(ref _gtxCooldownUntilTicks))
+                        {
+                            try
+                            {
+                                (string Text, string SrcLang, string Romanized)? rmRes =
+                                    await TryTranslateGtxWithRomanizeAsync(q, sl, tl)
+                                        .ConfigureAwait(false);
+                                if (rmRes != null)
+                                {
+                                    translatedText = rmRes.Value.Text;
+                                    srcLang = rmRes.Value.SrcLang;
+                                    romanized = rmRes.Value.Romanized;
+                                    provider = "gtx";
+                                }
+                                else
+                                {
+                                    (translatedText, srcLang, provider) =
+                                        await TranslateWithFallbackAsync(q, sl, tl)
+                                            .ConfigureAwait(false);
+                                }
+                            }
+                            catch (HttpRequestException ex)
+                                when (ex.StatusCode
+                                        is HttpStatusCode.TooManyRequests
+                                            or HttpStatusCode.Forbidden
+                                )
+                            {
+                                SetCooldown(ref _gtxCooldownUntilTicks, 30);
+                                (translatedText, srcLang, provider) =
+                                    await TranslateWithFallbackAsync(q, sl, tl)
+                                        .ConfigureAwait(false);
+                            }
+                            catch
+                            {
+                                (translatedText, srcLang, provider) =
+                                    await TranslateWithFallbackAsync(q, sl, tl)
+                                        .ConfigureAwait(false);
+                            }
+                        }
+                        else
+                        {
+                            (translatedText, srcLang, provider) =
+                                await TranslateWithFallbackAsync(q, sl, tl).ConfigureAwait(false);
+                        }
 
                         string outJson = JsonSerializer.Serialize(
                             new
@@ -775,6 +845,7 @@ namespace TextureSwapper.Services
                                 text = translatedText,
                                 srcLang,
                                 provider,
+                                romanized,
                             }
                         );
                         byte[] bytes = Encoding.UTF8.GetBytes(outJson);
@@ -921,6 +992,246 @@ namespace TextureSwapper.Services
                     ctx.Response.ContentType = "application/json; charset=utf-8";
                     ctx.Response.Headers["Cache-Control"] = "no-store";
                     ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                }
+                else if (
+                    ctx.Request.Url?.AbsolutePath.Equals(
+                        "/ptpack-translit",
+                        StringComparison.OrdinalIgnoreCase
+                    ) == true
+                )
+                {
+                    if (!IsAuthorizedRequest(ctx.Request))
+                    {
+                        ctx.Response.StatusCode = 403;
+                        return;
+                    }
+
+                    string q = (ctx.Request.QueryString["q"] ?? string.Empty).Trim();
+                    string itc = (ctx.Request.QueryString["itc"] ?? string.Empty).Trim();
+                    bool validItc = itc
+                        is "ar-t-i0-und"
+                            or "zh-t-i0-pinyin"
+                            or "hi-t-i0-und"
+                            or "fa-t-i0-und"
+                            or "el-t-i0-und"
+                            or "he-t-i0-und";
+                    if (string.IsNullOrWhiteSpace(q) || q.Length > 500 || !validItc)
+                    {
+                        ctx.Response.StatusCode = 400;
+                        return;
+                    }
+
+                    try
+                    {
+                        string url =
+                            $"https://inputtools.google.com/request?text={Uri.EscapeDataString(q)}&itc={Uri.EscapeDataString(itc)}&num=1&cp=0&cs=1&ie=utf-8&oe=utf-8";
+                        using HttpResponseMessage resp = await TranslateHttpClient
+                            .GetAsync(url)
+                            .ConfigureAwait(false);
+                        _ = resp.EnsureSuccessStatusCode();
+                        string rawJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                        using JsonDocument doc = JsonDocument.Parse(rawJson);
+                        string converted = string.Empty;
+                        if (
+                            doc.RootElement.ValueKind == JsonValueKind.Array
+                            && doc.RootElement.GetArrayLength() >= 2
+                            && string.Equals(
+                                doc.RootElement[0].GetString(),
+                                "SUCCESS",
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                            && doc.RootElement[1].ValueKind == JsonValueKind.Array
+                            && doc.RootElement[1].GetArrayLength() > 0
+                        )
+                        {
+                            JsonElement first = doc.RootElement[1][0];
+                            if (
+                                first.ValueKind == JsonValueKind.Array
+                                && first.GetArrayLength() >= 2
+                                && first[1].ValueKind == JsonValueKind.Array
+                                && first[1].GetArrayLength() > 0
+                            )
+                            {
+                                converted = first[1][0].GetString() ?? string.Empty;
+                            }
+                        }
+
+                        WriteJsonResponse(ctx, 200, new { text = converted });
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Debug(ex, "Local translit proxy failed.");
+                        ctx.Response.StatusCode = 502;
+                    }
+                }
+                else if (
+                    ctx.Request.Url?.AbsolutePath.Equals(
+                        "/ptpack-translate-ai",
+                        StringComparison.OrdinalIgnoreCase
+                    ) == true
+                )
+                {
+                    if (!ctx.Request.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ctx.Response.StatusCode = 405;
+                        return;
+                    }
+                    if (!IsAuthorizedRequest(ctx.Request))
+                    {
+                        ctx.Response.StatusCode = 403;
+                        return;
+                    }
+                    if (!ctx.Request.HasEntityBody)
+                    {
+                        ctx.Response.StatusCode = 400;
+                        return;
+                    }
+
+                    byte[] bodyBytes = await ReadRequestBytesAsync(ctx.Request, 16_384)
+                        .ConfigureAwait(false);
+                    string rawBody = Encoding.UTF8.GetString(bodyBytes);
+                    string text = string.Empty;
+                    string tl = "en";
+                    string apiKey = string.Empty;
+                    string model = "gemini-2.0-flash";
+                    try
+                    {
+                        using JsonDocument bodyDoc = JsonDocument.Parse(rawBody);
+                        if (bodyDoc.RootElement.ValueKind != JsonValueKind.Object)
+                        {
+                            ctx.Response.StatusCode = 400;
+                            return;
+                        }
+                        if (bodyDoc.RootElement.TryGetProperty("text", out JsonElement tEl) && tEl.ValueKind == JsonValueKind.String)
+                        {
+                            text = (tEl.GetString() ?? string.Empty).Trim();
+                        }
+                        if (bodyDoc.RootElement.TryGetProperty("tl", out JsonElement tlEl) && tlEl.ValueKind == JsonValueKind.String)
+                        {
+                            tl = (tlEl.GetString() ?? "en").Trim();
+                        }
+                        if (bodyDoc.RootElement.TryGetProperty("apiKey", out JsonElement kEl) && kEl.ValueKind == JsonValueKind.String)
+                        {
+                            apiKey = (kEl.GetString() ?? string.Empty).Trim();
+                        }
+                        if (bodyDoc.RootElement.TryGetProperty("model", out JsonElement mEl) && mEl.ValueKind == JsonValueKind.String)
+                        {
+                            string requestedModel = (mEl.GetString() ?? string.Empty).Trim();
+                            if (!string.IsNullOrEmpty(requestedModel))
+                            {
+                                model = requestedModel;
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        ctx.Response.StatusCode = 400;
+                        return;
+                    }
+
+                    bool safeModel = model.Length is >= 3 and <= 64
+                        && model.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.');
+                    if (
+                        string.IsNullOrWhiteSpace(text)
+                        || text.Length > 1000
+                        || !SafeLangRegex.IsMatch(tl)
+                        || string.IsNullOrWhiteSpace(apiKey)
+                        || apiKey.Length > 200
+                        || apiKey.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+                        || !safeModel
+                    )
+                    {
+                        ctx.Response.StatusCode = 400;
+                        return;
+                    }
+
+                    try
+                    {
+                        string prompt =
+                            $"Translate this ProTanki Online game chat message to language code '{tl}'. "
+                            + "Understand gaming slang, typos, and romanized text (Pinyin, Arabizi, Latin-script Georgian/Russian/Arabic/etc.). "
+                            + "Preserve @mentions, [CLAN] tags, URLs, and emoticons. "
+                            + "Return ONLY the translated text with no quotes or explanation:\n"
+                            + text;
+                        string reqJson = JsonSerializer.Serialize(
+                            new
+                            {
+                                contents = new[]
+                                {
+                                    new
+                                    {
+                                        parts = new[] { new { text = prompt } },
+                                    },
+                                },
+                                generationConfig = new
+                                {
+                                    temperature = 0.2,
+                                    maxOutputTokens = 256,
+                                },
+                            }
+                        );
+                        string endpoint =
+                            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+                        using HttpRequestMessage req = new(HttpMethod.Post, endpoint)
+                        {
+                            Content = new StringContent(reqJson, Encoding.UTF8, "application/json"),
+                        };
+                        _ = req.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
+
+                        using HttpResponseMessage resp = await TranslateHttpClient
+                            .SendAsync(req)
+                            .ConfigureAwait(false);
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            int status = (int)resp.StatusCode;
+                            WriteJsonResponse(
+                                ctx,
+                                status is 400 or 401 or 403 or 404 or 429 ? status : 502,
+                                new { error = $"Gemini HTTP {status}" }
+                            );
+                            return;
+                        }
+
+                        string respRaw = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                        using JsonDocument respDoc = JsonDocument.Parse(respRaw);
+                        string translated = string.Empty;
+                        if (
+                            respDoc.RootElement.TryGetProperty("candidates", out JsonElement cands)
+                            && cands.ValueKind == JsonValueKind.Array
+                            && cands.GetArrayLength() > 0
+                            && cands[0].TryGetProperty("content", out JsonElement contentEl)
+                            && contentEl.TryGetProperty("parts", out JsonElement partsEl)
+                            && partsEl.ValueKind == JsonValueKind.Array
+                            && partsEl.GetArrayLength() > 0
+                            && partsEl[0].TryGetProperty("text", out JsonElement outTextEl)
+                            && outTextEl.ValueKind == JsonValueKind.String
+                        )
+                        {
+                            translated = (outTextEl.GetString() ?? string.Empty).Trim();
+                        }
+
+                        if (string.IsNullOrEmpty(translated))
+                        {
+                            WriteJsonResponse(ctx, 502, new { error = "Empty AI response" });
+                            return;
+                        }
+
+                        WriteJsonResponse(
+                            ctx,
+                            200,
+                            new
+                            {
+                                text = translated,
+                                srcLang = "ai",
+                                provider = "gemini",
+                            }
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Debug(ex, "Local Gemini translate proxy failed.");
+                        ctx.Response.StatusCode = 502;
+                    }
                 }
                 else if (
                     ctx.Request.Url?.AbsolutePath.Equals(
@@ -1187,6 +1498,15 @@ namespace TextureSwapper.Services
                 {
                     await HandlePackLicenseRequestAsync(ctx).ConfigureAwait(false);
                 }
+                else if (
+                    ctx.Request.Url?.AbsolutePath.StartsWith(
+                        "/ptpack-automation/",
+                        StringComparison.OrdinalIgnoreCase
+                    ) == true
+                )
+                {
+                    await HandleAutomationSoundRequestAsync(ctx).ConfigureAwait(false);
+                }
                 else
                 {
                     ctx.Response.StatusCode = 404;
@@ -1277,7 +1597,7 @@ namespace TextureSwapper.Services
                     body.Length > 0
                         ? JsonSerializer.Deserialize<ReplayStorageService.ReplayStartRequest>(
                             body,
-                            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }
+                            CaseInsensitiveJsonOptions
                         )
                         : new ReplayStorageService.ReplayStartRequest();
                 string replayId = _replayStorage.StartSession(
@@ -1337,7 +1657,7 @@ namespace TextureSwapper.Services
                     body.Length > 0
                         ? JsonSerializer.Deserialize<ReplayStorageService.ReplayFinishRequest>(
                             body,
-                            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }
+                            CaseInsensitiveJsonOptions
                         )
                         : new ReplayStorageService.ReplayFinishRequest();
                 ReplayStorageService.ReplayIndexEntry? entry = _replayStorage.FinishSession(
@@ -1621,7 +1941,7 @@ namespace TextureSwapper.Services
                     _ = workerReq.Headers.TryAddWithoutValidation("X-HWID", hwid);
                     _ = workerReq.Headers.TryAddWithoutValidation("X-Replay-Meta", metaJson);
                     ByteArrayContent content = new(zstdBytes);
-                    content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                    content.Headers.ContentType = new MediaTypeHeaderValue(
                         "application/octet-stream"
                     );
                     workerReq.Content = content;
@@ -3040,7 +3360,7 @@ namespace TextureSwapper.Services
         {
             string json = JsonSerializer.Serialize(
                 obj,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }
+                CamelCaseJsonOptions
             );
             byte[] bytes = Encoding.UTF8.GetBytes(json);
             ctx.Response.StatusCode = statusCode;
@@ -3144,7 +3464,7 @@ namespace TextureSwapper.Services
             string SrcLang,
             string Provider,
             string? Error
-        )[]> TranslateBatchWithFallbackAsync(IReadOnlyList<string> items, string sl, string tl)
+        )[]> TranslateBatchWithFallbackAsync(List<string> items, string sl, string tl)
         {
             string normSl = string.IsNullOrWhiteSpace(sl) ? "auto" : sl.Trim();
             string normTl = string.IsNullOrWhiteSpace(tl) ? "en" : tl.Trim();
@@ -3526,6 +3846,8 @@ namespace TextureSwapper.Services
             }
             return code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase)
                 ? "zh-Hant"
+                : code.Equals("tl", StringComparison.OrdinalIgnoreCase)
+                ? "fil"
                 : code.Equals("iw", StringComparison.OrdinalIgnoreCase) ? "he" : code;
         }
 
@@ -3537,7 +3859,9 @@ namespace TextureSwapper.Services
             }
             return code.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase)
                 ? "zh-CN"
-                : code.Equals("zh-Hant", StringComparison.OrdinalIgnoreCase) ? "zh-TW" : code;
+                : code.Equals("zh-Hant", StringComparison.OrdinalIgnoreCase)
+                ? "zh-TW"
+                : code.Equals("fil", StringComparison.OrdinalIgnoreCase) ? "tl" : code;
         }
 
         private static async Task<(string Text, string SrcLang)?> TryTranslateEdgeAsync(
@@ -3551,7 +3875,7 @@ namespace TextureSwapper.Services
         }
 
         private static async Task<List<(string Text, string SrcLang)?>?> TryTranslateEdgeBatchAsync(
-            IReadOnlyList<string> items,
+            List<string> items,
             string sl,
             string tl
         )
@@ -3626,7 +3950,7 @@ namespace TextureSwapper.Services
         private static async Task<List<(
             string Text,
             string SrcLang
-        )?>?> TryTranslateClients5BatchAsync(IReadOnlyList<string> items, string sl, string tl)
+        )?>?> TryTranslateClients5BatchAsync(List<string> items, string sl, string tl)
         {
             StringBuilder urlBuilder = new(
                 $"https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl={Uri.EscapeDataString(sl)}&tl={Uri.EscapeDataString(tl)}"
@@ -3687,45 +4011,88 @@ namespace TextureSwapper.Services
             string tl
         )
         {
-            string targetUrl =
-                $"https://translate.googleapis.com/translate_a/single?client=gtx&sl={Uri.EscapeDataString(sl)}&tl={Uri.EscapeDataString(tl)}&dt=t&q={Uri.EscapeDataString(q)}";
-            using HttpResponseMessage resp = await TranslateHttpClient
-                .GetAsync(targetUrl)
-                .ConfigureAwait(false);
-            _ = resp.EnsureSuccessStatusCode();
-            string rawJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-            using JsonDocument doc = JsonDocument.Parse(rawJson);
-            StringBuilder sb = new();
-            if (
-                doc.RootElement.ValueKind == JsonValueKind.Array
-                && doc.RootElement.GetArrayLength() > 0
-            )
+            (string Text, string SrcLang, string Romanized)? res =
+                await TryTranslateGtxWithRomanizeAsync(q, sl, tl, includeRomanize: false)
+                    .ConfigureAwait(false);
+            return res.HasValue ? (res.Value.Text, res.Value.SrcLang) : null;
+        }
+
+        private static async Task<(string Text, string SrcLang, string Romanized)?> TryTranslateGtxWithRomanizeAsync(
+            string q,
+            string sl,
+            string tl,
+            bool includeRomanize = true
+        )
+        {
+            string dtParam = includeRomanize ? "dt=t&dt=rm" : "dt=t";
+            string[] endpoints =
+            [
+                $"https://clients5.google.com/translate_a/single?client=dict-chrome-ex&sl={Uri.EscapeDataString(sl)}&tl={Uri.EscapeDataString(tl)}&{dtParam}&q={Uri.EscapeDataString(q)}",
+                $"https://translate.googleapis.com/translate_a/single?client=gtx&sl={Uri.EscapeDataString(sl)}&tl={Uri.EscapeDataString(tl)}&{dtParam}&q={Uri.EscapeDataString(q)}",
+            ];
+            Exception? lastEx = null;
+            foreach (string targetUrl in endpoints)
             {
-                JsonElement segs = doc.RootElement[0];
-                if (segs.ValueKind == JsonValueKind.Array)
+                try
                 {
-                    foreach (JsonElement seg in segs.EnumerateArray())
+                    using HttpResponseMessage resp = await TranslateHttpClient
+                        .GetAsync(targetUrl)
+                        .ConfigureAwait(false);
+                    _ = resp.EnsureSuccessStatusCode();
+                    string rawJson = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    using JsonDocument doc = JsonDocument.Parse(rawJson);
+                    StringBuilder sb = new();
+                    StringBuilder rmSb = new();
+                    if (
+                        doc.RootElement.ValueKind == JsonValueKind.Array
+                        && doc.RootElement.GetArrayLength() > 0
+                    )
                     {
-                        if (
-                            seg.ValueKind == JsonValueKind.Array
-                            && seg.GetArrayLength() > 0
-                            && seg[0].ValueKind == JsonValueKind.String
-                        )
+                        JsonElement segs = doc.RootElement[0];
+                        if (segs.ValueKind == JsonValueKind.Array)
                         {
-                            _ = sb.Append(seg[0].GetString());
+                            foreach (JsonElement seg in segs.EnumerateArray())
+                            {
+                                if (seg.ValueKind != JsonValueKind.Array)
+                                {
+                                    continue;
+                                }
+                                if (seg.GetArrayLength() > 0 && seg[0].ValueKind == JsonValueKind.String)
+                                {
+                                    _ = sb.Append(seg[0].GetString());
+                                }
+                                else if (
+                                    includeRomanize
+                                    && seg.GetArrayLength() > 2
+                                    && seg[2].ValueKind == JsonValueKind.String
+                                )
+                                {
+                                    _ = rmSb.Append(seg[2].GetString());
+                                }
+                            }
                         }
                     }
+                    string srcLang =
+                        doc.RootElement.ValueKind == JsonValueKind.Array
+                        && doc.RootElement.GetArrayLength() > 2
+                        && doc.RootElement[2].ValueKind == JsonValueKind.String
+                            ? (doc.RootElement[2].GetString() ?? string.Empty)
+                            : string.Empty;
+
+                    string text = sb.ToString();
+                    string romanized = rmSb.ToString().Trim();
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        return (text, srcLang, romanized);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    lastEx = ex;
                 }
             }
-            string srcLang =
-                doc.RootElement.ValueKind == JsonValueKind.Array
-                && doc.RootElement.GetArrayLength() > 2
-                && doc.RootElement[2].ValueKind == JsonValueKind.String
-                    ? (doc.RootElement[2].GetString() ?? string.Empty)
-                    : string.Empty;
 
-            string text = sb.ToString();
-            return string.IsNullOrEmpty(text) ? null : (text, srcLang);
+            return lastEx != null ? throw lastEx : null;
         }
 
         private static async Task<(string Text, string SrcLang)?> TryTranslateLingvaAsync(
@@ -4049,8 +4416,365 @@ namespace TextureSwapper.Services
             }
         }
 
+        private static string GetAutomationSoundsDir()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "TextureSwapper",
+                "AutomationSounds"
+            );
+        }
+
+        private static string? FindCustomAutomationSoundFile(string dir)
+        {
+            return !Directory.Exists(dir) ? null : Directory.EnumerateFiles(dir, "custom.*").FirstOrDefault();
+        }
+
+        private static void DeleteCustomAutomationSoundFiles(string dir)
+        {
+            if (!Directory.Exists(dir))
+            {
+                return;
+            }
+            foreach (string existing in Directory.EnumerateFiles(dir, "custom.*"))
+            {
+                try
+                {
+                    File.Delete(existing);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Failed to delete custom automation sound file {File}: {Error}", existing, ex.Message);
+                }
+            }
+        }
+
+        private static void StopAutomationPlayback()
+        {
+            _ = Interlocked.Increment(ref _automationDefaultPlayGen);
+            lock (AutomationSoundSync)
+            {
+                try
+                {
+                    _automationDefaultPlayer?.Stop();
+                    _automationDefaultPlayer?.Dispose();
+                    _automationDefaultPlayer = null;
+                }
+                catch { }
+            }
+
+            Dispatcher? dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.HasShutdownStarted)
+            {
+                _ = dispatcher.InvokeAsync(() =>
+                {
+                    try
+                    {
+                        _automationStopTimer?.Stop();
+                        if (_automationMediaPlayer != null)
+                        {
+                            _automationMediaPlayer.Stop();
+                            _automationMediaPlayer.Close();
+                        }
+                    }
+                    catch { }
+                });
+            }
+        }
+
+        private static byte[] BuildDefaultJoinChimeWav(double volume)
+        {
+            const int sampleRate = 22050;
+            const double totalSec = 1.45;
+            int numSamples = (int)(sampleRate * totalSec);
+            short[] pcm = new short[numSamples];
+            double clampedVol = Math.Clamp(volume, 0.0, 1.0);
+
+            // Pleasant three-note rising chime (C5 -> E5 -> G5) with soft decay
+            (double start, double dur, double freq, double gain)[] notes =
+            [
+                (0.00, 0.55, 523.25, 0.34),
+                (0.11, 0.65, 659.25, 0.30),
+                (0.22, 1.15, 783.99, 0.32),
+            ];
+
+            for (int i = 0; i < numSamples; i++)
+            {
+                double t = (double)i / sampleRate;
+                double sample = 0.0;
+                foreach ((double start, double dur, double freq, double gain) in notes)
+                {
+                    if (t < start || t > start + dur)
+                    {
+                        continue;
+                    }
+
+                    double dt = t - start;
+                    double env = Math.Min(1.0, dt / 0.015) * Math.Exp(-dt * 3.4);
+                    double wave = Math.Sin(2.0 * Math.PI * freq * dt)
+                        + (0.25 * Math.Sin(4.0 * Math.PI * freq * dt));
+                    sample += wave * env * gain;
+                }
+                sample = Math.Clamp(sample * clampedVol, -0.95, 0.95);
+                pcm[i] = (short)(sample * short.MaxValue);
+            }
+
+            using MemoryStream ms = new(44 + (numSamples * 2));
+            using BinaryWriter bw = new(ms, Encoding.ASCII, true);
+            bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+            bw.Write(36 + (numSamples * 2));
+            bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+            bw.Write(Encoding.ASCII.GetBytes("fmt "));
+            bw.Write(16); // PCM chunk size
+            bw.Write((short)1); // PCM format
+            bw.Write((short)1); // Mono
+            bw.Write(sampleRate);
+            bw.Write(sampleRate * 2); // Byte rate
+            bw.Write((short)2); // Block align
+            bw.Write((short)16); // Bits per sample
+            bw.Write(Encoding.ASCII.GetBytes("data"));
+            bw.Write(numSamples * 2);
+            for (int i = 0; i < numSamples; i++)
+            {
+                bw.Write(pcm[i]);
+            }
+            bw.Flush();
+            return ms.ToArray();
+        }
+
+        private async Task HandleAutomationSoundRequestAsync(HttpListenerContext ctx)
+        {
+            if (!IsAuthorizedRequest(ctx.Request, ctx.Request.QueryString["token"]))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+
+            string path = ctx.Request.Url?.AbsolutePath ?? string.Empty;
+            string method = ctx.Request.HttpMethod;
+            string soundsDir = GetAutomationSoundsDir();
+
+            if (path.Equals("/ptpack-automation/sound", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!method.Equals("POST", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Response.StatusCode = 405;
+                    return;
+                }
+
+                string ext = (ctx.Request.QueryString["ext"] ?? string.Empty).Trim().ToLowerInvariant();
+                if (!ext.StartsWith('.'))
+                {
+                    ext = "." + ext;
+                }
+
+                if (!AllowedAutomationSoundExts.Contains(ext))
+                {
+                    WriteJsonResponse(ctx, 400, new { ok = false, error = "Unsupported audio format." });
+                    return;
+                }
+
+                byte[] body;
+                try
+                {
+                    body = await ReadRequestBytesAsync(ctx.Request, MaxAutomationSoundBytes).ConfigureAwait(false);
+                }
+                catch (InvalidDataException)
+                {
+                    WriteJsonResponse(ctx, 413, new { ok = false, error = "Audio file exceeds 5 MB limit." });
+                    return;
+                }
+
+                if (body.Length == 0)
+                {
+                    WriteJsonResponse(ctx, 400, new { ok = false, error = "Empty audio file." });
+                    return;
+                }
+
+                StopAutomationPlayback();
+                _ = Directory.CreateDirectory(soundsDir);
+                DeleteCustomAutomationSoundFiles(soundsDir);
+                string destPath = Path.Combine(soundsDir, "custom" + ext);
+                await File.WriteAllBytesAsync(destPath, body).ConfigureAwait(false);
+                WriteJsonResponse(ctx, 200, new
+                {
+                    ok = true,
+                    nativeSupported = DesktopNativeSoundExts.Contains(ext)
+                });
+                return;
+            }
+
+            if (path.Equals("/ptpack-automation/sound-clear", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!method.Equals("POST", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Response.StatusCode = 405;
+                    return;
+                }
+                StopAutomationPlayback();
+                DeleteCustomAutomationSoundFiles(soundsDir);
+                WriteJsonResponse(ctx, 200, new { ok = true });
+                return;
+            }
+
+            if (path.Equals("/ptpack-automation/play-sound", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!method.Equals("POST", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Response.StatusCode = 405;
+                    return;
+                }
+
+                double volume = 0.7;
+                bool useCustom = false;
+                int maxDurationMs = DefaultJoinSoundDurationMs;
+
+                if (ctx.Request.HasEntityBody)
+                {
+                    try
+                    {
+                        byte[] bodyBytes = await ReadRequestBytesAsync(ctx.Request, 4096).ConfigureAwait(false);
+                        string body = Encoding.UTF8.GetString(bodyBytes);
+                        if (!string.IsNullOrWhiteSpace(body))
+                        {
+                            using JsonDocument doc = JsonDocument.Parse(body);
+                            JsonElement root = doc.RootElement;
+                            if (root.TryGetProperty("volume", out JsonElement volEl) && volEl.TryGetDouble(out double v))
+                            {
+                                volume = Math.Clamp(v, 0.0, 1.0);
+                            }
+                            if (root.TryGetProperty("useCustom", out JsonElement customEl) && (customEl.ValueKind == JsonValueKind.True || customEl.ValueKind == JsonValueKind.False))
+                            {
+                                useCustom = customEl.GetBoolean();
+                            }
+                            if (root.TryGetProperty("maxDurationMs", out JsonElement durEl) && durEl.TryGetInt32(out int d))
+                            {
+                                maxDurationMs = Math.Clamp(d, 500, 5000);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                if (volume <= 0.001)
+                {
+                    WriteJsonResponse(ctx, 200, new { played = true, mode = "muted" });
+                    return;
+                }
+
+                string? customFile = useCustom ? FindCustomAutomationSoundFile(soundsDir) : null;
+                if (useCustom && customFile != null)
+                {
+                    string ext = Path.GetExtension(customFile);
+                    if (!DesktopNativeSoundExts.Contains(ext))
+                    {
+                        WriteJsonResponse(ctx, 200, new { played = false, reason = "unsupported_format" });
+                        return;
+                    }
+
+                    Dispatcher? dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher == null || dispatcher.HasShutdownStarted)
+                    {
+                        WriteJsonResponse(ctx, 200, new { played = false, reason = "no_dispatcher" });
+                        return;
+                    }
+
+                    StopAutomationPlayback();
+                    await dispatcher.InvokeAsync(() =>
+                    {
+                        try
+                        {
+                            _automationStopTimer ??= new DispatcherTimer();
+                            _automationStopTimer.Stop();
+                            _automationMediaPlayer ??= new MediaPlayer();
+                            _automationMediaPlayer.Stop();
+                            _automationMediaPlayer.Close();
+                            _automationMediaPlayer.Open(new Uri(customFile, UriKind.Absolute));
+                            _automationMediaPlayer.Volume = volume;
+                            _automationMediaPlayer.Position = TimeSpan.Zero;
+                            _automationMediaPlayer.Play();
+
+                            _automationStopTimer.Interval = TimeSpan.FromMilliseconds(maxDurationMs);
+                            _automationStopTimer.Tick -= OnAutomationStopTimerTick;
+                            _automationStopTimer.Tick += OnAutomationStopTimerTick;
+                            _automationStopTimer.Start();
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Debug(ex, "Failed to play custom automation join sound.");
+                        }
+                    });
+
+                    WriteJsonResponse(ctx, 200, new { played = true, mode = "custom" });
+                    return;
+                }
+
+                if (useCustom && customFile == null)
+                {
+                    WriteJsonResponse(ctx, 200, new { played = false, reason = "missing_custom" });
+                    return;
+                }
+
+                // Default synthesized chime played via SoundPlayer on background thread
+                StopAutomationPlayback();
+                int gen = Volatile.Read(ref _automationDefaultPlayGen);
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        byte[] wav = BuildDefaultJoinChimeWav(volume);
+                        using MemoryStream ms = new(wav);
+                        using SoundPlayer sp = new(ms);
+                        lock (AutomationSoundSync)
+                        {
+                            if (Volatile.Read(ref _automationDefaultPlayGen) != gen)
+                            {
+                                return;
+                            }
+
+                            _automationDefaultPlayer = sp;
+                        }
+                        sp.Play();
+                        await Task.Delay(maxDurationMs).ConfigureAwait(false);
+                        lock (AutomationSoundSync)
+                        {
+                            if (_automationDefaultPlayer == sp)
+                            {
+                                try { sp.Stop(); } catch { }
+                                _automationDefaultPlayer = null;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Debug(ex, "Failed to play default automation join sound.");
+                    }
+                });
+
+                WriteJsonResponse(ctx, 200, new { played = true, mode = "default" });
+                return;
+            }
+
+            ctx.Response.StatusCode = 404;
+        }
+
+        private static void OnAutomationStopTimerTick(object? sender, EventArgs e)
+        {
+            if (sender is DispatcherTimer timer)
+            {
+                timer.Stop();
+            }
+            try
+            {
+                _automationMediaPlayer?.Stop();
+                _automationMediaPlayer?.Close();
+            }
+            catch { }
+        }
+
         public void Dispose()
         {
+            StopAutomationPlayback();
             lock (_sync)
             {
                 StopInternal();

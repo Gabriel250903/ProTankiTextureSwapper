@@ -795,6 +795,97 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         }
     }
 
+    public bool EnableTabRebindHtml5
+    {
+        get => Settings.EnableTabRebindHtml5;
+        set
+        {
+            if (Settings.EnableTabRebindHtml5 != value)
+            {
+                if (value)
+                {
+                    string? conflict = Core.Constants.GetTabRebindConflictReason(
+                        Settings.TabRebindKeyHtml5,
+                        Settings.EnableProTankiPack,
+                        Settings.ProTankiPackHotkey,
+                        Settings.EnableSkinAnimations,
+                        Settings.SkinAnimMenuHotkey
+                    );
+                    if (conflict != null)
+                    {
+                        TabRebindStatusText = $"Cannot enable: {conflict} Pick another key first.";
+                        _ = _mainViewModel.ShowNotificationAsync(
+                            "TAB Rebind Key Conflict",
+                            $"{Core.Constants.FormatTabRebindKeyDisplay(Settings.TabRebindKeyHtml5)} conflicts with {conflict}",
+                            ControlAppearance.Caution
+                        );
+                        OnPropertyChanged(nameof(EnableTabRebindHtml5));
+                        return;
+                    }
+                }
+
+                bool prev = Settings.EnableTabRebindHtml5;
+                string prevKey = Settings.TabRebindKeyHtml5;
+                Settings.EnableTabRebindHtml5 = value;
+                _settingsService.Save(Settings);
+                TabRebindStatusText = string.Empty;
+                OnPropertyChanged(nameof(EnableTabRebindHtml5));
+                _ = HandleTabRebindChangeAsync(prev, prevKey);
+            }
+        }
+    }
+
+    public string TabRebindKeyHtml5
+    {
+        get => Core.Constants.NormalizeTabRebindKey(Settings.TabRebindKeyHtml5);
+        private set
+        {
+            string normalized = Core.Constants.NormalizeTabRebindKey(value);
+            if (!string.Equals(Settings.TabRebindKeyHtml5, normalized, StringComparison.Ordinal))
+            {
+                string prevKey = Settings.TabRebindKeyHtml5;
+                bool prevEnabled = Settings.EnableTabRebindHtml5;
+                Settings.TabRebindKeyHtml5 = normalized;
+                _settingsService.Save(Settings);
+                OnPropertyChanged(nameof(TabRebindKeyHtml5));
+                OnPropertyChanged(nameof(TabRebindKeyDisplay));
+                OnPropertyChanged(nameof(TabRebindButtonText));
+                if (Settings.EnableTabRebindHtml5)
+                {
+                    _ = HandleTabRebindChangeAsync(prevEnabled, prevKey);
+                }
+            }
+        }
+    }
+
+    public string TabRebindKeyDisplay =>
+        Core.Constants.FormatTabRebindKeyDisplay(Settings.TabRebindKeyHtml5);
+
+    public bool IsCapturingTabRebindKey
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value, nameof(IsCapturingTabRebindKey)))
+            {
+                OnPropertyChanged(nameof(TabRebindButtonText));
+            }
+        }
+    }
+
+    public string TabRebindButtonText =>
+        IsCapturingTabRebindKey
+            ? _localizationService.GetString("Loc_Settings_TabRebindCapturePrompt")
+            : TabRebindKeyDisplay;
+
+    public string TabRebindStatusText
+    {
+        get;
+        set => SetProperty(ref field, value, nameof(TabRebindStatusText));
+    } = string.Empty;
+
+    public ICommand ToggleCaptureTabRebindKeyCommand { get; }
+
     public bool EnableSkinAnimations
     {
         get => Settings.EnableSkinAnimations;
@@ -896,6 +987,11 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         CheckForUpdatesCommand = new AsyncRelayCommand(ExecuteCheckForUpdates, _ => !IsLoading);
         RefreshLogsCommand = new RelayCommand(ExecuteRefreshLogs);
         OpenLogsFolderCommand = new RelayCommand(ExecuteOpenLogsFolder);
+        ToggleCaptureTabRebindKeyCommand = new RelayCommand(_ =>
+        {
+            TabRebindStatusText = string.Empty;
+            IsCapturingTabRebindKey = !IsCapturingTabRebindKey;
+        });
         ToggleKeyVisibilityCommand = new RelayCommand(_ => IsKeyRevealed = !IsKeyRevealed);
         CopyLicenseKeyCommand = new RelayCommand(_ =>
         {
@@ -1611,6 +1707,86 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         }
     }
 
+    public bool ApplyCapturedTabRebindKey(string code)
+    {
+        IsCapturingTabRebindKey = false;
+
+        string? conflict = Core.Constants.GetTabRebindConflictReason(
+            code,
+            Settings.EnableProTankiPack,
+            Settings.ProTankiPackHotkey,
+            Settings.EnableSkinAnimations,
+            Settings.SkinAnimMenuHotkey
+        );
+        if (conflict != null)
+        {
+            string display = Core.Constants.FormatTabRebindKeyDisplay(code);
+            TabRebindStatusText = $"{display} cannot be used — {conflict}";
+            _ = _mainViewModel.ShowNotificationAsync(
+                "Key Already In Use",
+                $"{display} conflicts with {conflict}",
+                ControlAppearance.Caution
+            );
+            return false;
+        }
+
+        if (!Core.Constants.IsValidTabRebindKey(code))
+        {
+            TabRebindStatusText = "That key cannot be bound. Please choose another key.";
+            return false;
+        }
+
+        TabRebindStatusText = string.Empty;
+        TabRebindKeyHtml5 = code;
+        return true;
+    }
+
+    private async Task HandleTabRebindChangeAsync(bool previousEnabled, string previousKey)
+    {
+        await _scriptPatchLock.WaitAsync();
+        try
+        {
+            if (
+                Helpers.Utilities.FileHelper.IsGameRunning()
+                || Helpers.Utilities.FileHelper.IsCacheFileLocked(_mainViewModel.CachePath)
+            )
+            {
+                Settings.EnableTabRebindHtml5 = previousEnabled;
+                Settings.TabRebindKeyHtml5 = previousKey;
+                _settingsService.Save(Settings);
+                OnPropertyChanged(nameof(EnableTabRebindHtml5));
+                OnPropertyChanged(nameof(TabRebindKeyHtml5));
+                OnPropertyChanged(nameof(TabRebindKeyDisplay));
+                OnPropertyChanged(nameof(TabRebindButtonText));
+                await _mainViewModel.ShowNotificationAsync(
+                    "ProTanki Running",
+                    "ProTanki is currently running or cache files are locked. Please close the game before changing the TAB key rebind.",
+                    ControlAppearance.Caution
+                );
+                return;
+            }
+
+            IsLoading = true;
+            UpdateStatus = "Updating HTML5 TAB Key Rebind...";
+            string cachePath = _mainViewModel.CachePath;
+            await Task.Run(() => _mainViewModel.Html5CacheService.SyncTabRebind(cachePath));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to sync HTML5 TAB Key Rebind.");
+            await _mainViewModel.ShowNotificationAsync(
+                "Error",
+                ex.Message,
+                ControlAppearance.Danger
+            );
+        }
+        finally
+        {
+            IsLoading = false;
+            _ = _scriptPatchLock.Release();
+        }
+    }
+
     private async Task HandleSkinAnimationsToggleAsync(
         bool enable,
         bool isHotkeyUpdate,
@@ -1747,6 +1923,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(LicenseTierDisplay));
         OnPropertyChanged(nameof(LastVerifiedDisplay));
         OnPropertyChanged(nameof(SelectedLanguage));
+        OnPropertyChanged(nameof(TabRebindButtonText));
     }
 
     private void OnPremiumStatusChanged(object? sender, bool isUnlocked)

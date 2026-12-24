@@ -29,7 +29,14 @@ namespace TextureSwapper.Helpers.Utilities
             "ffffffff-ffff-ffff-ffff-ffffffffffff",
         };
 
+        private static readonly Lazy<string> _cachedHwid = new(ComputeMachineHwid);
+
         public static string GetMachineHwid()
+        {
+            return _cachedHwid.Value;
+        }
+
+        private static string ComputeMachineHwid()
         {
             string systemUuid = QueryWmi("Win32_ComputerSystemProduct", "UUID");
             string cpuId = QueryWmi("Win32_Processor", "ProcessorId");

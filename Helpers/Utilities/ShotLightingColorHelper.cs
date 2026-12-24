@@ -165,9 +165,8 @@ namespace TextureSwapper.Helpers.Utilities
             string turret = effect.Turret.Trim();
             string name = effect.Name.Trim();
 
-            if (turret.Equals("Railgun", StringComparison.OrdinalIgnoreCase))
-            {
-                return name.ToLowerInvariant() switch
+            return turret.Equals("Railgun", StringComparison.OrdinalIgnoreCase)
+                ? name.ToLowerInvariant() switch
                 {
                     "darkness" or "black" => CreateOverride("#000000", isDark: true),
                     "blue" => CreateOverride("#1E90FF"),
@@ -177,10 +176,8 @@ namespace TextureSwapper.Helpers.Utilities
                     "snow" => CreateOverride("#D8F2FF"),
                     "classic 2010" => CreateOverride("#44BBFF"),
                     _ => ResolvePresetNameFallback(effect),
-                };
-            }
-
-            return turret.Equals("Isida", StringComparison.OrdinalIgnoreCase)
+                }
+                : turret.Equals("Isida", StringComparison.OrdinalIgnoreCase)
                 ? name.Equals("Classic 2010", StringComparison.OrdinalIgnoreCase)
                     ? new Html5TurretLightOverride
                     {
@@ -272,21 +269,13 @@ namespace TextureSwapper.Helpers.Utilities
             {
                 return CreateOverride("#00FF44");
             }
-            if (
-                combined.Contains("purple", StringComparison.Ordinal)
+            return combined.Contains("purple", StringComparison.Ordinal)
                 || combined.Contains("violet", StringComparison.Ordinal)
-            )
-            {
-                return CreateOverride("#AA33FF");
-            }
-            if (
-                combined.Contains("yellow", StringComparison.Ordinal)
+                ? CreateOverride("#AA33FF")
+                : combined.Contains("yellow", StringComparison.Ordinal)
                 || combined.Contains("gold", StringComparison.Ordinal)
-            )
-            {
-                return CreateOverride("#FFD700");
-            }
-            return combined.Contains("orange", StringComparison.Ordinal)
+                ? CreateOverride("#FFD700")
+                : combined.Contains("orange", StringComparison.Ordinal)
                 ? CreateOverride("#FF6600")
                 : combined.Contains("cyan", StringComparison.Ordinal)
                 || combined.Contains("ice", StringComparison.Ordinal)

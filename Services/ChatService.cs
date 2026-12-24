@@ -41,7 +41,13 @@ namespace TextureSwapper.Services
 
         public async Task<bool> CheckAccessAsync()
         {
-            if (!IntegrityChecker.ValidateAssemblyIntegrity())
+            (bool isValid, string hwid) = await Task.Run(() =>
+            {
+                bool ok = IntegrityChecker.ValidateAssemblyIntegrity();
+                return (ok, ok ? HardwareFingerprintHelper.GetMachineHwid() : string.Empty);
+            }).ConfigureAwait(false);
+
+            if (!isValid)
             {
                 HasAccess = false;
                 IsSpecialThemeAllowed = false;
@@ -52,7 +58,6 @@ namespace TextureSwapper.Services
 
             try
             {
-                string hwid = HardwareFingerprintHelper.GetMachineHwid();
                 string url = $"{Constants.GatekeeperWorkerUrl}/chat/access";
                 using HttpRequestMessage req = new(HttpMethod.Get, url);
                 _ = req.Headers.TryAddWithoutValidation(

@@ -114,8 +114,6 @@ namespace TextureSwapper.Views.Controls
         public ICommand EnterKeyCommand { get; }
         public ICommand StartTrialCommand { get; }
 
-        private const string PayhipBuyUrl = Constants.PayhipBuyUrl;
-
         public PremiumLockOverlayControl()
         {
             InitializeComponent();

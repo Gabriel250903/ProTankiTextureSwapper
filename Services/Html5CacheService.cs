@@ -104,6 +104,7 @@ namespace TextureSwapper.Services
             OtherPlayerFilters = 1 << 12,
             MouseControlsNoFullscreen = 1 << 13,
             LiveSwap = 1 << 14,
+            TabRebind = 1 << 15,
         }
 
         internal static BundlePatchFlags DetectAppliedPatches(string jsText)
@@ -209,6 +210,11 @@ namespace TextureSwapper.Services
             if (ContainsLiveSwapMarkers(jsText))
             {
                 flags |= BundlePatchFlags.LiveSwap;
+            }
+
+            if (ContainsTabRebindMarkers(jsText))
+            {
+                flags |= BundlePatchFlags.TabRebind;
             }
 
             return flags;
@@ -2580,6 +2586,7 @@ namespace TextureSwapper.Services
                     SyncShotDynamicLighting(cacheRootPath);
                     SyncOtherPlayerVisualFilters(cacheRootPath);
                     SyncMouseControlsWithoutFullscreen(cacheRootPath);
+                    SyncTabRebind(cacheRootPath);
                 }
 
                 return restoredAny;
@@ -3386,6 +3393,26 @@ namespace TextureSwapper.Services
                         return true;
                     }
                 }
+
+                if (IsTabRebindTargetBundle(jsText))
+                {
+                    bool hasTabRebind = ContainsTabRebindMarkers(jsText);
+                    if (settings.EnableTabRebindHtml5 != hasTabRebind)
+                    {
+                        return true;
+                    }
+
+                    if (settings.EnableTabRebindHtml5)
+                    {
+                        string expectedSnippet = GetExpectedTabRebindMarkerSnippet(
+                            settings.TabRebindKeyHtml5
+                        );
+                        if (!jsText.Contains(expectedSnippet, StringComparison.Ordinal))
+                        {
+                            return true;
+                        }
+                    }
+                }
             }
 
             bool opfEnabled =
@@ -3623,6 +3650,8 @@ namespace TextureSwapper.Services
                 SyncOtherPlayerVisualFilters(cacheRootPath);
                 onStatus?.Invoke("Syncing mouse controls (keep ProTanki closed)...");
                 SyncMouseControlsWithoutFullscreen(cacheRootPath);
+                onStatus?.Invoke("Syncing TAB key rebind (keep ProTanki closed)...");
+                SyncTabRebind(cacheRootPath);
             }
         }
 

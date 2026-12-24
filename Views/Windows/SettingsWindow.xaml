@@ -984,6 +984,73 @@
                   IsChecked="{Binding MouseControlsWithoutFullscreenHtml5, Mode=TwoWay}"
                 />
               </Grid>
+
+              <Separator
+                Margin="0,12,0,12"
+                Background="{DynamicResource CardStrokeColorDefaultBrush}"
+              />
+
+              <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_EnableTabRebind}"
+                  />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_EnableTabRebindDesc}"
+                    TextWrapping="Wrap"
+                  />
+                </StackPanel>
+                <ui:ToggleSwitch
+                  Grid.Column="1"
+                  VerticalAlignment="Center"
+                  IsChecked="{Binding EnableTabRebindHtml5, Mode=TwoWay}"
+                />
+              </Grid>
+
+              <Grid IsEnabled="{Binding EnableTabRebindHtml5}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="{DynamicResource Loc_Settings_TabRebindKey}"
+                  />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="{DynamicResource Loc_Settings_TabRebindKeyDesc}"
+                    TextWrapping="Wrap"
+                  />
+                </StackPanel>
+                <ui:Button
+                  Grid.Column="1"
+                  MinWidth="130"
+                  Margin="12,0,0,0"
+                  VerticalAlignment="Center"
+                  Appearance="Secondary"
+                  Command="{Binding ToggleCaptureTabRebindKeyCommand}"
+                  Content="{Binding TabRebindButtonText}"
+                  Icon="{ui:SymbolIcon Keyboard24}"
+                />
+              </Grid>
+
+              <ui:TextBlock
+                Margin="0,6,0,0"
+                FontTypography="Caption"
+                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                Text="{Binding TabRebindStatusText}"
+                TextWrapping="Wrap"
+                Visibility="{Binding TabRebindStatusText, Converter={StaticResource StringToVisibilityConverter}}"
+              />
             </StackPanel>
           </StackPanel>
         </ui:Card>

@@ -119,38 +119,38 @@ namespace TextureSwapper.Seasonal
             FreezeBrush(Color.FromArgb(115, 21, 128, 61)),
         ];
 
-        private static readonly Brush[][] OrnamentBrushes =
+        private static readonly SolidColorBrush[][] OrnamentBrushes =
         [
             CreateAlphaBrushes(Color.FromRgb(248, 113, 113), minAlpha: 120, maxAlpha: 230),
             CreateAlphaBrushes(Color.FromRgb(250, 204, 21), minAlpha: 120, maxAlpha: 230),
             CreateAlphaBrushes(Color.FromRgb(96, 165, 250), minAlpha: 120, maxAlpha: 230),
         ];
 
-        private static readonly Brush[] StarGlowBrushes = CreateAlphaBrushes(
+        private static readonly SolidColorBrush[] StarGlowBrushes = CreateAlphaBrushes(
             Color.FromRgb(253, 224, 71),
             minAlpha: 50,
             maxAlpha: 82
         );
 
-        private static readonly Brush[] StarCoreBrushes = CreateAlphaBrushes(
+        private static readonly SolidColorBrush[] StarCoreBrushes = CreateAlphaBrushes(
             Color.FromRgb(254, 240, 138),
             minAlpha: 150,
             maxAlpha: 245
         );
 
-        private static readonly Brush SnowmanSnowBrush = FreezeBrush(
+        private static readonly SolidColorBrush SnowmanSnowBrush = FreezeBrush(
             Color.FromArgb(135, 241, 245, 249)
         );
-        private static readonly Brush SnowmanDarkBrush = FreezeBrush(
+        private static readonly SolidColorBrush SnowmanDarkBrush = FreezeBrush(
             Color.FromArgb(170, 15, 23, 42)
         );
-        private static readonly Brush SnowmanRedBrush = FreezeBrush(
+        private static readonly SolidColorBrush SnowmanRedBrush = FreezeBrush(
             Color.FromArgb(185, 220, 38, 38)
         );
-        private static readonly Brush SnowmanCarrotBrush = FreezeBrush(
+        private static readonly SolidColorBrush SnowmanCarrotBrush = FreezeBrush(
             Color.FromArgb(200, 249, 115, 22)
         );
-        private static readonly Brush SnowmanGoldBrush = FreezeBrush(
+        private static readonly SolidColorBrush SnowmanGoldBrush = FreezeBrush(
             Color.FromArgb(190, 250, 204, 21)
         );
         private static readonly Pen SnowmanScarfPen = FreezePen(
@@ -187,7 +187,7 @@ namespace TextureSwapper.Seasonal
             Unloaded += OnUnloaded;
         }
 
-        private static Brush FreezeBrush(Color color)
+        private static SolidColorBrush FreezeBrush(Color color)
         {
             SolidColorBrush brush = new(color);
             brush.Freeze();
@@ -201,9 +201,9 @@ namespace TextureSwapper.Seasonal
             return pen;
         }
 
-        private static Brush[] CreateAlphaBrushes(Color rgb, byte minAlpha, byte maxAlpha)
+        private static SolidColorBrush[] CreateAlphaBrushes(Color rgb, byte minAlpha, byte maxAlpha)
         {
-            Brush[] brushes = new Brush[AlphaBuckets];
+            SolidColorBrush[] brushes = new SolidColorBrush[AlphaBuckets];
             for (int i = 0; i < AlphaBuckets; i++)
             {
                 double t = i / (double)(AlphaBuckets - 1);
@@ -249,11 +249,8 @@ namespace TextureSwapper.Seasonal
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
-            if (_hostWindow != null)
-            {
-                _hostWindow.StateChanged -= OnHostWindowStateChanged;
-                _hostWindow = null;
-            }
+            _hostWindow?.StateChanged -= OnHostWindowStateChanged;
+            _hostWindow = null;
             StopRendering();
         }
 

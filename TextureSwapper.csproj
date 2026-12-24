@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
-    <Version>6.2</Version>
+    <Version>6.3</Version>
   </PropertyGroup>
 
   <ItemGroup>

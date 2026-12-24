@@ -2,7 +2,7 @@
 [![.NET 10.0](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(64--bit)-0078D6?logo=windows)](https://microsoft.com/windows)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/3Bgs7Jd9xk)
-[![Release](https://img.shields.io/badge/Release-v6.0-success)](https://github.com/Gabriel250903/ProTankiTextureSwapper/releases)
+[![Release](https://img.shields.io/badge/Release-v6.3-success)](https://github.com/Gabriel250903/ProTankiTextureSwapper/releases)
 
 A client-side texture, skin, paint, and WebGL2 visual overhaul manager for the ProTanki **HTML5** client. TextureSwapper lets you swap hull skins, turret models, shot effects, animated and custom paints, supply boxes, parachutes, and map props—plus unlock real-time shaders, dynamic weather, and 3D skin animations—without touching game executables.
 
@@ -55,7 +55,7 @@ TextureSwapper is free for everyone—including free Hull & Turret skins (plus H
 
 - **Free Trial**: Activate a free 3-day trial directly inside **Settings** in the app with no card or commitment required.
 - **Lifetime License (€10 one-time)**:
-  - **[Gumroad Store](https://flytoxp.gumroad.com/l/mfdjom)**: Automated instant delivery via Card or PayPal *(Gumroad adds local VAT based on region)*.
+  - **[Gumroad Store](https://flytoxp.gumroad.com/l/mfdjom)**: Automated instant delivery via Card or PayPal *(includes regional VAT/taxes)*.
   - **Discord Direct**: Join the [Discord Server](https://discord.gg/3Bgs7Jd9xk) and DM **`noizy3345`** to discuss the details.
 
 ---

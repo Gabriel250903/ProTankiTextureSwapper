@@ -110,7 +110,30 @@ namespace TextureSwapper.ViewModels
             OnPropertyChanged(nameof(NavSettingsText));
         }
 
-        public string DeviceHwidDisplay => DeviceBanService.GetDeviceHardwareId();
+        public string DeviceHwidDisplay
+        {
+            get;
+            private set => SetProperty(ref field, value);
+        } = string.Empty;
+
+        private void LoadDeviceHwidAsync()
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    string hwid = DeviceBanService.GetDeviceHardwareId();
+                    _ = Application.Current?.Dispatcher.InvokeAsync(() =>
+                    {
+                        DeviceHwidDisplay = hwid;
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Failed to compute device HWID asynchronously.");
+                }
+            });
+        }
 
         public bool IsDeviceBanned
         {
@@ -306,7 +329,8 @@ namespace TextureSwapper.ViewModels
                     OnPropertyChanged(nameof(AppTitleText));
                 }
             };
-            _christmasAccessCheckTask = CheckChristmasChatAccessAsync();
+            _christmasAccessCheckTask = Task.Run(CheckChristmasChatAccessAsync);
+            LoadDeviceHwidAsync();
             SeasonalThemeService.SeasonalThemeChanged += (_, active) =>
             {
                 if (active)
@@ -393,7 +417,7 @@ namespace TextureSwapper.ViewModels
                 Application.Current?.Dispatcher.Invoke(RefreshUnlockedChristmasSkins);
             };
 
-            _ = InitializeAsync()
+            _ = Task.Run(InitializeAsync)
                 .ContinueWith(
                     t =>
                     {
@@ -493,18 +517,24 @@ namespace TextureSwapper.ViewModels
 
         private async Task InitializeAsync()
         {
-            ApplyPersistedBanIfActive();
-            IsLoading = true;
-            UpdateStatus = "Initializing...";
+            await Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                ApplyPersistedBanIfActive();
+                IsLoading = true;
+                UpdateStatus = "Initializing...";
+            });
 
             try
             {
-                List<SkinModel> localSkins = await SkinSyncService.LoadLocalSkinsAsync();
+                List<SkinModel> localSkins = await SkinSyncService.LoadLocalSkinsAsync().ConfigureAwait(false);
                 if (localSkins.Count > 0)
                 {
-                    AllSkins = localSkins;
-                    RefreshUnlockedChristmasSkins();
-                    SkinsTabVM.OnSkinsLoaded();
+                    await Application.Current.Dispatcher.InvokeAsync(() =>
+                    {
+                        AllSkins = localSkins;
+                        RefreshUnlockedChristmasSkins();
+                        SkinsTabVM.OnSkinsLoaded();
+                    });
                 }
 
                 bool ranDeltaTextureSync = false;
@@ -600,16 +630,22 @@ namespace TextureSwapper.ViewModels
                     }
                 }
 
-                IsLoading = false;
-                UpdateStatus = string.Empty;
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    IsLoading = false;
+                    UpdateStatus = string.Empty;
+                });
 
-                await RunBackgroundStartupTasksAsync(ranDeltaTextureSync);
+                await RunBackgroundStartupTasksAsync(ranDeltaTextureSync).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Unhandled exception during initialization.");
-                IsLoading = false;
-                UpdateStatus = string.Empty;
+                _ = Application.Current?.Dispatcher.InvokeAsync(() =>
+                {
+                    IsLoading = false;
+                    UpdateStatus = string.Empty;
+                });
             }
         }
 
@@ -881,7 +917,7 @@ namespace TextureSwapper.ViewModels
         private int _deferredPackSyncActive;
         private FileSystemWatcher? _cacheDataWatcher;
         private CancellationTokenSource? _cacheWatcherDebounceCts;
-        private readonly object _cacheWatcherLock = new();
+        private readonly Lock _cacheWatcherLock = new();
 
         private void StartOrUpdateCacheDataWatcher(string? cacheRootPath)
         {

@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;
@@ -173,7 +174,7 @@ namespace TextureSwapper.ViewModels.Base
                     _ = Process.Start(
                         new ProcessStartInfo
                         {
-                            FileName = TextureSwapper.Core.Constants.PayhipBuyUrl,
+                            FileName = Constants.GumroadBuyUrl,
                             UseShellExecute = true,
                         }
                     );

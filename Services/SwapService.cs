@@ -331,20 +331,12 @@ namespace TextureSwapper.Services
 
         internal static long? ResolvePaintPreviewResourceId(SkinModel skin)
         {
-            if (
-                !skin.SwapPaintGaragePreview
+            return !skin.SwapPaintGaragePreview
                 || !skin.Category.Equals("Paints", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                return null;
-            }
-
-            if (skin.PreviewResourceId is > 0)
-            {
-                return skin.PreviewResourceId;
-            }
-
-            return !string.IsNullOrEmpty(skin.PreviewTargetUrl)
+                ? null
+                : skin.PreviewResourceId is > 0
+                ? skin.PreviewResourceId
+                : !string.IsNullOrEmpty(skin.PreviewTargetUrl)
                 && Html5ResourceMapper.TryDecodeBase64Target(
                     skin.PreviewTargetUrl,
                     out Html5ResourceTarget? previewDecoded
