@@ -1,7 +1,20 @@
 {
-  "seasonal_enabled": false,
+  "seasonal_enabled": true,
   "halloween_enabled": false,
-  "thematic_gold_enabled": false,
+  "thematic_gold_enabled": true,
+  "map_ambient_override_enabled": true,
+  "map_ambient_tracks": [
+    {
+      "id": "lapland_map_ambient",
+      "name": "Lapland Map Ambient",
+      "url": "https://raw.githubusercontent.com/Gabriel250903/ProTankiTextureSwapper/main/Assets/Ambient/lapland_map_ambient.mp3"
+    },
+    {
+      "id": "fortnite_christmas_ambient",
+      "name": "Fortnite Christmas Ambient",
+      "url": "https://raw.githubusercontent.com/Gabriel250903/ProTankiTextureSwapper/main/Assets/Ambient/fortnite_christmas_ambient.mp3"
+    }
+  ],
   "xmas_event": {
     "enabled": true,
     "startUtc": "2026-12-24T19:00:00Z",
