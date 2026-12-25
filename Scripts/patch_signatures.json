@@ -1,4 +1,9 @@
 {
   "version": 1,
-  "hooks": {}
+  "hooks": {
+    "BattleReplay.QhRenderFrame": "\\['(?<m>\\$p\\d+)'\\]=(?<f>[A-Za-z0-9_$]+)=>\\{let\\s+\\{render:(?<r>[A-Za-z0-9_$]+)\\}=this\\['config'\\];this\\['config'\\]\\['(?<a1>\\$p\\d+)'\\]\\(\\)\\?\\(?\\k<r>\\['renderFrame'\\]\\(\\k<f>\\['(?<dt>\\$p\\d+)'\\](?:,[^(),]+)*\\)(?:,[^:]+)?\\)?:\\k<r>\\['clearFrame'\\]\\(\\),\\k<r>\\['sampleStats'\\]\\(\\);\\};",
+    "BattleReplay.EffectStartClock": "'effectLevel':Math\\['max'\\]\\(0x0,[A-Za-z0-9_$]+\\),'(?:\\$p\\d+|startedAt)':(?<perf>performance\\['now'\\]\\(\\))",
+    "BattleReplay.DeathStartClock": "if\\((?<e>[A-Za-z0-9_$]+)\\['(?<prop>\\$p\\d+|deathState)'\\]\\)return;\\k<e>\\['\\k<prop>'\\]=\\{'startTime':(?<perf>performance\\['now'\\]\\(\\))\\};",
+    "BattleReplay.DeathFadeClock": "let\\s+(?<d>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\\['(?<prop>\\$p\\d+|deathState)'\\];if\\(!\\k<d>\\)return;let\\s+[A-Za-z0-9_$]+=(?<perf>performance\\['now'\\]\\(\\))-\\k<d>\\['startTime'\\];"
+  }
 }
