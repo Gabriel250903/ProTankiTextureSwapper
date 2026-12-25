@@ -1034,7 +1034,9 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         _localizationService.LanguageChanged += OnLanguageChanged;
         _premiumService.PremiumStatusChanged += OnPremiumStatusChanged;
         _mainViewModel.SeasonalThemeService.SeasonalThemeChanged += OnSeasonalThemeChanged;
+        _mainViewModel.SeasonalThemeService.MapAmbientConfigChanged += OnMapAmbientConfigChanged;
 
+        RefreshMapAmbientTracks();
         ExecuteRefreshLogs(null);
     }
 
@@ -1967,7 +1969,140 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         _localizationService.LanguageChanged -= OnLanguageChanged;
         _premiumService.PremiumStatusChanged -= OnPremiumStatusChanged;
         _mainViewModel.SeasonalThemeService.SeasonalThemeChanged -= OnSeasonalThemeChanged;
+        _mainViewModel.SeasonalThemeService.MapAmbientConfigChanged -= OnMapAmbientConfigChanged;
         _packLogListener?.MenuHotkeyChanged -= OnPackMenuHotkeyChanged;
         GC.SuppressFinalize(this);
+    }
+
+    private bool _suppressMapAmbientSync;
+
+    public System.Collections.ObjectModel.ObservableCollection<MapAmbientTrackOption> MapAmbientTrackOptions { get; } = [];
+
+    public bool IsMapAmbientModuleVisible =>
+        _mainViewModel.SeasonalThemeService.IsMapAmbientModuleAvailable;
+
+    public MapAmbientTrackOption? SelectedMapAmbientTrack
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value, nameof(SelectedMapAmbientTrack)) && !_suppressMapAmbientSync)
+            {
+                string prevId = Settings.SelectedMapAmbientTrackId;
+                string newId = value?.Id ?? string.Empty;
+                if (!string.Equals(prevId, newId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = HandleMapAmbientTrackChangeAsync(prevId, newId);
+                }
+            }
+        }
+    }
+
+    private void OnMapAmbientConfigChanged(object? sender, EventArgs e)
+    {
+        Application.Current?.Dispatcher.InvokeAsync(RefreshMapAmbientTracks);
+    }
+
+    private void RefreshMapAmbientTracks()
+    {
+        _suppressMapAmbientSync = true;
+        try
+        {
+            MapAmbientTrackOptions.Clear();
+            MapAmbientTrackOption defaultOpt = new()
+            {
+                Id = string.Empty,
+                Name = "Default (Game Ambient)",
+                Url = string.Empty,
+            };
+            MapAmbientTrackOptions.Add(defaultOpt);
+
+            foreach (MapAmbientTrackOption track in _mainViewModel.SeasonalThemeService.MapAmbientTracks)
+            {
+                MapAmbientTrackOptions.Add(track);
+            }
+
+            string savedId = Settings.SelectedMapAmbientTrackId?.Trim() ?? string.Empty;
+            MapAmbientTrackOption selected =
+                MapAmbientTrackOptions.FirstOrDefault(t =>
+                    t.Id.Equals(savedId, StringComparison.OrdinalIgnoreCase)
+                ) ?? defaultOpt;
+            SelectedMapAmbientTrack = selected;
+            OnPropertyChanged(nameof(IsMapAmbientModuleVisible));
+        }
+        finally
+        {
+            _suppressMapAmbientSync = false;
+        }
+    }
+
+    private async Task HandleMapAmbientTrackChangeAsync(string previousId, string newId)
+    {
+        await _scriptPatchLock.WaitAsync();
+        try
+        {
+            if (
+                Helpers.Utilities.FileHelper.IsGameRunning()
+                || Helpers.Utilities.FileHelper.IsCacheFileLocked(_mainViewModel.CachePath)
+            )
+            {
+                _suppressMapAmbientSync = true;
+                try
+                {
+                    SelectedMapAmbientTrack =
+                        MapAmbientTrackOptions.FirstOrDefault(t =>
+                            t.Id.Equals(previousId, StringComparison.OrdinalIgnoreCase)
+                        ) ?? MapAmbientTrackOptions.FirstOrDefault();
+                }
+                finally
+                {
+                    _suppressMapAmbientSync = false;
+                }
+
+                await _mainViewModel.ShowNotificationAsync(
+                    "ProTanki Running",
+                    "ProTanki is currently running or cache files are locked. Please close the game before changing the map ambient music.",
+                    ControlAppearance.Caution
+                );
+                return;
+            }
+
+            Settings.SelectedMapAmbientTrackId = newId;
+            _settingsService.Save(Settings);
+            _mainViewModel.SeasonalThemeService.ApplyMapAmbientSelectionToCacheService();
+
+            string cachePath = _mainViewModel.CachePath;
+            if (!string.IsNullOrWhiteSpace(cachePath))
+            {
+                await Task.Run(() => _mainViewModel.Html5CacheService.SyncMapAmbient(cachePath));
+            }
+
+            string trackName =
+                MapAmbientTrackOptions
+                    .FirstOrDefault(t => t.Id.Equals(newId, StringComparison.OrdinalIgnoreCase))
+                    ?.Name
+                ?? "Default (Game Ambient)";
+
+            await _mainViewModel.ShowNotificationAsync(
+                "Map Ambient Music",
+                string.IsNullOrEmpty(newId)
+                    ? "Restored default map ambient audio."
+                    : $"Map ambient music set to \"{trackName}\".",
+                ControlAppearance.Success
+            );
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to apply map ambient music selection.");
+            await _mainViewModel.ShowNotificationAsync(
+                "Error",
+                $"Failed to update map ambient music: {ex.Message}",
+                ControlAppearance.Danger
+            );
+        }
+        finally
+        {
+            _scriptPatchLock.Release();
+        }
     }
 }

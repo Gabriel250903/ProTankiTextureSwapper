@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
-    <Version>6.3</Version>
+    <Version>6.4</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -70,6 +70,7 @@
     <Resource Include="Assets\mystery_hmm.png" />
     <Resource Include="Assets\Themes\Seasonal\**\*" />
     <Resource Include="Assets\Themes\Halloween\**\*" />
+    <None Remove="Assets\Ambient\**\*" />
   </ItemGroup>
 
   <ItemGroup>

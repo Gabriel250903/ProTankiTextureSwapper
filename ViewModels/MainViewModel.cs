@@ -537,6 +537,10 @@ namespace TextureSwapper.ViewModels
                     });
                 }
 
+                await SeasonalThemeService
+                    .SyncRemoteSeasonalConfigAsync(UpdateService)
+                    .ConfigureAwait(false);
+
                 bool ranDeltaTextureSync = false;
                 if (
                     !TextureDownloadService.AreTexturesInstalled()
@@ -1084,6 +1088,7 @@ namespace TextureSwapper.ViewModels
                         "Scripts/BattleLinkCopy.js",
                         "Scripts/BattleReplay.js",
                         "Scripts/ProfileViewer.js",
+                        "Scripts/VoiceChat.js",
                         "Scripts/patch_signatures.json",
                     ];
 

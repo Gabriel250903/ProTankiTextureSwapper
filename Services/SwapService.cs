@@ -1106,6 +1106,25 @@ namespace TextureSwapper.Services
                         _bntArchiveService.UpdateModelImagesXml(entries, hasAlpha: true);
                     }
 
+                    if (
+                        skin.ItemName.Equals("Gold Box", StringComparison.OrdinalIgnoreCase)
+                        && group.Any(op =>
+                            op.Target.EntryFileName.Equals(
+                                "goat.jpg",
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                        )
+                        && group.Any(op =>
+                            op.Target.EntryFileName.Equals(
+                                "object.3ds",
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                        )
+                    )
+                    {
+                        EnsureGoldBoxAliasInImagesXml(entries, "goat.jpg");
+                    }
+
                     if (!_html5CacheService.WriteResourceEntries(cachePath, resourceId, entries))
                     {
                         throw new IOException(
@@ -2116,6 +2135,70 @@ namespace TextureSwapper.Services
             }
 
             _html5CacheService.SyncShotDynamicLighting(cachePath);
+        }
+
+        private static void EnsureGoldBoxAliasInImagesXml(
+            List<TaraEntry> entries,
+            string targetImageFileName
+        )
+        {
+            TaraEntry? imgXml = entries.FirstOrDefault(e =>
+                e.FileName.Equals("images.xml", StringComparison.OrdinalIgnoreCase)
+            );
+            TaraEntry? modelEntry = entries.FirstOrDefault(e =>
+                e.FileName.Equals("object.3ds", StringComparison.OrdinalIgnoreCase)
+            );
+            if (imgXml == null || modelEntry == null || modelEntry.Data.Length == 0)
+            {
+                return;
+            }
+
+            string xml = System.Text.Encoding.UTF8.GetString(imgXml.Data);
+            int closeIdx = xml.LastIndexOf("</images>", StringComparison.OrdinalIgnoreCase);
+            if (closeIdx < 0)
+            {
+                return;
+            }
+
+            string asciiModel = System.Text.Encoding.ASCII.GetString(modelEntry.Data);
+            HashSet<string> texNames = new(StringComparer.OrdinalIgnoreCase) { "box.jpg" };
+            foreach (
+                System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
+                    asciiModel,
+                    @"[A-Za-z0-9_\-]{1,40}\.(?:jpg|png|bmp|tga)",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase
+                )
+            )
+            {
+                _ = texNames.Add(match.Value);
+            }
+
+            System.Text.StringBuilder added = new();
+            foreach (string texName in texNames)
+            {
+                if (
+                    texName.Equals(targetImageFileName, StringComparison.OrdinalIgnoreCase)
+                    || xml.Contains($"name='{texName}'", StringComparison.OrdinalIgnoreCase)
+                    || xml.Contains($"name=\"{texName}\"", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                _ = added.Append(
+                    $"\t<image name='{texName}' new-name='{targetImageFileName}'/>\n"
+                );
+            }
+
+            if (added.Length > 0)
+            {
+                xml = string.Concat(
+                    xml.AsSpan(0, closeIdx),
+                    added.ToString(),
+                    xml.AsSpan(closeIdx)
+                );
+                imgXml.Data = System.Text.Encoding.UTF8.GetBytes(xml);
+            }
         }
     }
 }

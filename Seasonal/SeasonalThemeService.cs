@@ -32,11 +32,82 @@ namespace TextureSwapper.Seasonal
 
         public bool IsRemoteAllowed { get; private set; } = true;
         public bool IsThematicGoldAllowed { get; private set; } = true;
+        public bool IsMapAmbientOverrideAllowed { get; private set; } = false;
+        private List<MapAmbientTrackOption> _mapAmbientTracks = [];
+        public IReadOnlyList<MapAmbientTrackOption> MapAmbientTracks => _mapAmbientTracks;
+
+        public bool IsMapAmbientModuleAvailable =>
+            IsMapAmbientOverrideAllowed && _mapAmbientTracks.Count > 0;
 
         public bool IsThematicGoldActive =>
             IsRemoteAllowed && IsThematicGoldAllowed && !Settings.DisableThematicGold;
 
         public event EventHandler<bool>? SeasonalThemeChanged;
+        public event EventHandler? MapAmbientConfigChanged;
+
+        private static List<MapAmbientTrackOption> FilterValidMapAmbientTracks(
+            IEnumerable<MapAmbientTrackOption>? raw
+        )
+        {
+            List<MapAmbientTrackOption> result = [];
+            if (raw == null)
+            {
+                return result;
+            }
+
+            HashSet<string> seenIds = new(StringComparer.OrdinalIgnoreCase);
+            foreach (MapAmbientTrackOption t in raw)
+            {
+                if (
+                    t == null
+                    || string.IsNullOrWhiteSpace(t.Id)
+                    || string.IsNullOrWhiteSpace(t.Name)
+                    || string.IsNullOrWhiteSpace(t.Url)
+                )
+                {
+                    continue;
+                }
+
+                string id = t.Id.Trim();
+                string url = t.Url.Trim();
+                if (
+                    !seenIds.Add(id)
+                    || !Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+                    || (
+                        !uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
+                        && !uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    continue;
+                }
+
+                result.Add(
+                    new MapAmbientTrackOption
+                    {
+                        Id = id,
+                        Name = t.Name.Trim(),
+                        Url = url,
+                    }
+                );
+            }
+
+            return result;
+        }
+
+        public void ApplyMapAmbientSelectionToCacheService()
+        {
+            string selectedId = Settings.SelectedMapAmbientTrackId?.Trim() ?? string.Empty;
+            MapAmbientTrackOption? chosen =
+                IsMapAmbientModuleAvailable && !string.IsNullOrEmpty(selectedId)
+                    ? _mapAmbientTracks.FirstOrDefault(t =>
+                        t.Id.Equals(selectedId, StringComparison.OrdinalIgnoreCase)
+                    )
+                    : null;
+
+            Services.Html5CacheService.IsMapAmbientOverrideEnabled = chosen != null;
+            Services.Html5CacheService.MapAmbientMp3Url = chosen?.Url ?? string.Empty;
+        }
 
         public bool IsWithinSeasonalWindow =>
             IsRemoteAllowed && SeasonalThemeConfig.ActiveSeason != SeasonType.None;
@@ -62,6 +133,10 @@ namespace TextureSwapper.Seasonal
                     {
                         IsRemoteAllowed = cfg.SeasonalEnabled || cfg.HalloweenEnabled;
                         IsThematicGoldAllowed = cfg.ThematicGoldEnabled;
+                        IsMapAmbientOverrideAllowed = cfg.MapAmbientOverrideEnabled;
+                        _mapAmbientTracks = FilterValidMapAmbientTracks(cfg.MapAmbientTracks);
+                        ApplyMapAmbientSelectionToCacheService();
+                        MapAmbientConfigChanged?.Invoke(this, EventArgs.Empty);
                     }
                 }
             }
@@ -89,11 +164,17 @@ namespace TextureSwapper.Seasonal
                         bool changed = IsRemoteAllowed != remoteAllowed;
                         IsRemoteAllowed = remoteAllowed;
                         IsThematicGoldAllowed = config.ThematicGoldEnabled;
+                        IsMapAmbientOverrideAllowed = config.MapAmbientOverrideEnabled;
+                        _mapAmbientTracks = FilterValidMapAmbientTracks(config.MapAmbientTracks);
+                        ApplyMapAmbientSelectionToCacheService();
+                        MapAmbientConfigChanged?.Invoke(this, EventArgs.Empty);
 
                         Log.Information(
-                            "Remote seasonal config received: SeasonalEnabled={SeasonalEnabled}, ThematicGoldEnabled={ThematicGoldEnabled}",
+                            "Remote seasonal config received: SeasonalEnabled={SeasonalEnabled}, ThematicGoldEnabled={ThematicGoldEnabled}, MapAmbientOverrideEnabled={MapAmbientOverrideEnabled}, MapAmbientTracks={TrackCount}",
                             IsRemoteAllowed,
-                            IsThematicGoldAllowed
+                            IsThematicGoldAllowed,
+                            config.MapAmbientOverrideEnabled,
+                            _mapAmbientTracks.Count
                         );
 
                         if (changed)
@@ -111,6 +192,12 @@ namespace TextureSwapper.Seasonal
 
         public void CheckAndApply(bool notify = true, bool force = false)
         {
+            if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+            {
+                _ = dispatcher.InvokeAsync(() => CheckAndApply(notify, force));
+                return;
+            }
+
             if (_isUpdating)
             {
                 return;

@@ -105,6 +105,7 @@ namespace TextureSwapper.Services
             MouseControlsNoFullscreen = 1 << 13,
             LiveSwap = 1 << 14,
             TabRebind = 1 << 15,
+            MapAmbient = 1 << 16,
         }
 
         internal static BundlePatchFlags DetectAppliedPatches(string jsText)
@@ -215,6 +216,11 @@ namespace TextureSwapper.Services
             if (ContainsTabRebindMarkers(jsText))
             {
                 flags |= BundlePatchFlags.TabRebind;
+            }
+
+            if (HasMapAmbientHooks(jsText))
+            {
+                flags |= BundlePatchFlags.MapAmbient;
             }
 
             return flags;
@@ -3652,6 +3658,8 @@ namespace TextureSwapper.Services
                 SyncMouseControlsWithoutFullscreen(cacheRootPath);
                 onStatus?.Invoke("Syncing TAB key rebind (keep ProTanki closed)...");
                 SyncTabRebind(cacheRootPath);
+                onStatus?.Invoke("Syncing map ambient music (keep ProTanki closed)...");
+                SyncMapAmbient(cacheRootPath);
             }
         }
 
@@ -3794,6 +3802,11 @@ namespace TextureSwapper.Services
                 .Replace(
                     "/*__TS_DESKTOP_SWAPPER_MODULE__*/",
                     isAdmin ? LoadScriptModule("DesktopSwapper.js") : string.Empty,
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_VOICE_CHAT_MODULE__*/",
+                    LoadScriptModule("VoiceChat.js"),
                     StringComparison.Ordinal
                 )
                 .Replace("'__TS_SHADER_HOTKEY__'", encodedKey, StringComparison.Ordinal)

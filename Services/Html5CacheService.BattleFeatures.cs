@@ -147,6 +147,8 @@ namespace TextureSwapper.Services
 
                 bool allowSupplyTimers = ChatService.IsAdminDevice;
                 bool allowBattleReplay = IsBattleReplayAllowed;
+                bool allowMapAmbient =
+                    IsMapAmbientOverrideEnabled && IsValidMapAmbientUrl(MapAmbientMp3Url);
                 int patchedCount = 0;
 
                 foreach (
@@ -186,9 +188,16 @@ namespace TextureSwapper.Services
                             || originalJs.Contains(BtlPickHookStart, StringComparison.Ordinal)
                             || originalJs.Contains(BtlRemHookStart, StringComparison.Ordinal)
                             || HasBattleReplayHooks(originalJs)
+                            || HasMapAmbientHooks(originalJs)
                         );
 
-                    if (!isCore && !allowSupplyTimers && !allowBattleReplay && !hasExistingBtlHooks)
+                    if (
+                        !isCore
+                        && !allowSupplyTimers
+                        && !allowBattleReplay
+                        && !allowMapAmbient
+                        && !hasExistingBtlHooks
+                    )
                     {
                         continue;
                     }
@@ -316,6 +325,7 @@ namespace TextureSwapper.Services
                     if (isBattle)
                     {
                         workingJs = StripLiveBattleRenderHooksFromJs(workingJs);
+                        workingJs = StripMapAmbientFromJs(workingJs);
                         if (!isCore)
                         {
                             workingJs = StripBattleReplayFromJs(workingJs);
@@ -430,6 +440,67 @@ namespace TextureSwapper.Services
                                         MissingSignatures = missingReplayRender,
                                         MatchedHooks = matchedReplayRender,
                                         ResolvedSymbols = symbolsReplayRender,
+                                    }
+                                );
+                            }
+                        }
+
+                        if (allowMapAmbient)
+                        {
+                            List<string> missingAmbient = [];
+                            List<string> matchedAmbient = [];
+                            Dictionary<string, string> symbolsAmbient = [];
+                            if (
+                                TryPatchBattleBundleForMapAmbient(
+                                    workingJs,
+                                    MapAmbientMp3Url,
+                                    out string ambientPatched,
+                                    out string? ambErr,
+                                    missingAmbient,
+                                    matchedAmbient,
+                                    symbolsAmbient
+                                )
+                            )
+                            {
+                                workingJs = ambientPatched;
+                                diagnostics?.Add(
+                                    new BundlePatchDiagnostic
+                                    {
+                                        FileName = fileName,
+                                        BundleKind = "BattleRender",
+                                        Feature = "MapAmbient",
+                                        Status =
+                                            missingAmbient.Count > 0 ? "Partial" : "Patched",
+                                        BuildFingerprint = ComputeBuildFingerprint(
+                                            cleanBeforeHooks
+                                        ),
+                                        MissingSignatures = missingAmbient,
+                                        MatchedHooks = matchedAmbient,
+                                        ResolvedSymbols = symbolsAmbient,
+                                    }
+                                );
+                            }
+                            else
+                            {
+                                Log.Warning(
+                                    "MapAmbient hook skipped on {File}: {Error}",
+                                    fileName,
+                                    ambErr
+                                );
+                                diagnostics?.Add(
+                                    new BundlePatchDiagnostic
+                                    {
+                                        FileName = fileName,
+                                        BundleKind = "BattleRender",
+                                        Feature = "MapAmbient",
+                                        Status = "Skipped",
+                                        BuildFingerprint = ComputeBuildFingerprint(
+                                            cleanBeforeHooks
+                                        ),
+                                        Reason = ambErr,
+                                        MissingSignatures = missingAmbient,
+                                        MatchedHooks = matchedAmbient,
+                                        ResolvedSymbols = symbolsAmbient,
                                     }
                                 );
                             }
@@ -610,7 +681,7 @@ namespace TextureSwapper.Services
                 matchedHooks?.Add("BfHistDispatch");
                 patchedJs = patchedJs.Insert(
                     hdsp.Index + hdsp.Length,
-                    $"{BfHistDspHookStart}window.__tsBattleHistory?.onIncoming?.({hdsp.Groups["id"].Value},{hdsp.Groups["buf"].Value});{BfHistDspHookEnd}"
+                    $"{BfHistDspHookStart}window.__tsBattleHistory?.onIncoming?.({hdsp.Groups["id"].Value},{hdsp.Groups["buf"].Value});window.__tsVoiceChat?.onIncoming?.({hdsp.Groups["id"].Value},{hdsp.Groups["buf"].Value});{BfHistDspHookEnd}"
                 );
             }
             else
@@ -626,7 +697,7 @@ namespace TextureSwapper.Services
                 resolvedSymbols?["selfUidProp"] = uProp;
                 patchedJs = patchedJs.Insert(
                     huid.Index,
-                    $"{BfHistUidHookStart}window.__tsBattleHistory?.setSelfUserId?.(this['{uProp}']);{BfHistUidHookEnd}"
+                    $"{BfHistUidHookStart}window.__tsBattleHistory?.setSelfUserId?.(this['{uProp}']);window.__tsVoiceChat?.setSelfUserId?.(this['{uProp}']);{BfHistUidHookEnd}"
                 );
             }
             else

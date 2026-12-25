@@ -1052,6 +1052,42 @@
                 Visibility="{Binding TabRebindStatusText, Converter={StaticResource StringToVisibilityConverter}}"
               />
             </StackPanel>
+
+            <StackPanel
+              Visibility="{Binding IsMapAmbientModuleVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+            >
+              <Border
+                Height="1"
+                Margin="0,12,0,12"
+                Background="{DynamicResource DividerStrokeColorDefaultBrush}"
+                Opacity="0.6"
+              />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="220" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                  <ui:TextBlock
+                    FontWeight="SemiBold"
+                    Text="Map Ambient Music"
+                  />
+                  <ui:TextBlock
+                    FontTypography="Caption"
+                    Opacity="0.6"
+                    Text="Replace every map's background ambient audio with a hosted event track."
+                    TextWrapping="Wrap"
+                  />
+                </StackPanel>
+                <ComboBox
+                  Grid.Column="1"
+                  VerticalAlignment="Center"
+                  DisplayMemberPath="Name"
+                  ItemsSource="{Binding MapAmbientTrackOptions}"
+                  SelectedItem="{Binding SelectedMapAmbientTrack, Mode=TwoWay}"
+                />
+              </Grid>
+            </StackPanel>
           </StackPanel>
         </ui:Card>
 

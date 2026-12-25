@@ -100,6 +100,11 @@ namespace TextureSwapper.Services
             "https://translate.plausibility.cloud",
         ];
         private static int _pruneRunning;
+        private static readonly Lock _voiceTokenLock = new();
+        private static string? _cachedVoiceTokenJson;
+        private static long _cachedVoiceTokenCacheUntilMs;
+        private static readonly Lock _voiceMicLock = new();
+        private static CancellationTokenSource? _activeVoiceMicCts;
         private static long _edgeCooldownUntilTicks;
         private static long _clients5CooldownUntilTicks;
         private static long _gtxCooldownUntilTicks;
@@ -262,6 +267,15 @@ namespace TextureSwapper.Services
         private void StopInternal()
         {
             IsRunning = false;
+            lock (_voiceMicLock)
+            {
+                try
+                {
+                    _activeVoiceMicCts?.Cancel();
+                }
+                catch { }
+                _activeVoiceMicCts = null;
+            }
             try
             {
                 _cts?.Cancel();
@@ -438,6 +452,17 @@ namespace TextureSwapper.Services
                 if (!IsAllowedOrigin(origin))
                 {
                     ctx.Response.StatusCode = 403;
+                    return;
+                }
+
+                if (
+                    ctx.Request.Url?.AbsolutePath.Equals(
+                        "/ptpack-voice/mic",
+                        StringComparison.OrdinalIgnoreCase
+                    ) == true
+                )
+                {
+                    await HandleVoiceMicWebSocketAsync(ctx).ConfigureAwait(false);
                     return;
                 }
 
@@ -1497,6 +1522,24 @@ namespace TextureSwapper.Services
                 )
                 {
                     await HandlePackLicenseRequestAsync(ctx).ConfigureAwait(false);
+                }
+                else if (
+                    ctx.Request.Url?.AbsolutePath.Equals(
+                        "/ptpack-voice/token",
+                        StringComparison.OrdinalIgnoreCase
+                    ) == true
+                )
+                {
+                    await HandleVoiceTokenRequestAsync(ctx).ConfigureAwait(false);
+                }
+                else if (
+                    ctx.Request.Url?.AbsolutePath.Equals(
+                        "/ptpack-voice/devices",
+                        StringComparison.OrdinalIgnoreCase
+                    ) == true
+                )
+                {
+                    await HandleVoiceDevicesRequestAsync(ctx).ConfigureAwait(false);
                 }
                 else if (
                     ctx.Request.Url?.AbsolutePath.StartsWith(
@@ -3236,6 +3279,330 @@ namespace TextureSwapper.Services
             }
 
             ctx.Response.StatusCode = 404;
+        }
+
+        private async Task HandleVoiceTokenRequestAsync(HttpListenerContext ctx)
+        {
+            if (!ctx.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.StatusCode = 405;
+                return;
+            }
+            string? origin = ctx.Request.Headers["Origin"];
+            if (string.IsNullOrWhiteSpace(origin) || !IsAllowedOrigin(origin))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+            if (!IsAuthorizedRequest(ctx.Request))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+            DeviceBanCheckResult banRes = await _deviceBanService
+                .VerifyDeviceStatusAsync(forceRefresh: false)
+                .ConfigureAwait(false);
+            if (banRes.IsBanned)
+            {
+                WriteJsonResponse(ctx, 403, new { ok = false, error = "Device is banned." });
+                return;
+            }
+
+            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            lock (_voiceTokenLock)
+            {
+                if (
+                    _cachedVoiceTokenJson != null
+                    && nowMs < _cachedVoiceTokenCacheUntilMs
+                )
+                {
+                    byte[] cachedBytes = Encoding.UTF8.GetBytes(_cachedVoiceTokenJson);
+                    ctx.Response.StatusCode = 200;
+                    ctx.Response.ContentType = "application/json; charset=utf-8";
+                    ctx.Response.Headers["Cache-Control"] = "no-store";
+                    ctx.Response.OutputStream.Write(cachedBytes, 0, cachedBytes.Length);
+                    return;
+                }
+            }
+
+            try
+            {
+                string hwid = HardwareFingerprintHelper.GetMachineHwid();
+                using HttpRequestMessage req = new(
+                    HttpMethod.Post,
+                    $"{Constants.GatekeeperWorkerUrl}/voice/token"
+                );
+                _ = req.Headers.TryAddWithoutValidation("X-Api-Key", Constants.GatekeeperClientAppId);
+                _ = req.Headers.TryAddWithoutValidation("X-HWID", hwid);
+                req.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+
+                using HttpResponseMessage res = await ProfileHttpClient.SendAsync(req).ConfigureAwait(false);
+                string body = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (res.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(body))
+                {
+                    long cacheUntil = nowMs + 60_000;
+                    try
+                    {
+                        using JsonDocument doc = JsonDocument.Parse(body);
+                        bool capReached =
+                            doc.RootElement.TryGetProperty("capReached", out JsonElement capEl)
+                            && capEl.ValueKind == JsonValueKind.True;
+                        if (
+                            !capReached
+                            && doc.RootElement.TryGetProperty("exp", out JsonElement expEl)
+                            && expEl.TryGetInt64(out long expMs)
+                        )
+                        {
+                            cacheUntil = Math.Max(nowMs + 60_000, expMs - 3_600_000);
+                        }
+                    }
+                    catch
+                    {
+                        // Leave short TTL on unexpected JSON shape
+                    }
+
+                    lock (_voiceTokenLock)
+                    {
+                        _cachedVoiceTokenJson = body;
+                        _cachedVoiceTokenCacheUntilMs = cacheUntil;
+                    }
+                }
+
+                byte[] bytes = Encoding.UTF8.GetBytes(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                ctx.Response.StatusCode = (int)res.StatusCode;
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                ctx.Response.Headers["Cache-Control"] = "no-store";
+                ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Failed to fetch voice chat token from Worker.");
+                WriteJsonResponse(ctx, 502, new { ok = false, error = "Voice token service unreachable." });
+            }
+        }
+
+        private async Task HandleVoiceDevicesRequestAsync(HttpListenerContext ctx)
+        {
+            if (!ctx.Request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.StatusCode = 405;
+                return;
+            }
+            string? origin = ctx.Request.Headers["Origin"];
+            if (string.IsNullOrWhiteSpace(origin) || !IsAllowedOrigin(origin))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+            if (!IsAuthorizedRequest(ctx.Request))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+            DeviceBanCheckResult banRes = await _deviceBanService
+                .VerifyDeviceStatusAsync(forceRefresh: false)
+                .ConfigureAwait(false);
+            if (banRes.IsBanned)
+            {
+                WriteJsonResponse(ctx, 403, new { ok = false, error = "Device is banned." });
+                return;
+            }
+
+            List<DesktopMicDeviceInfo> devices = DesktopMicCaptureSession.ListInputDevices();
+            WriteJsonResponse(
+                ctx,
+                200,
+                new
+                {
+                    ok = true,
+                    devices = devices.Select(d => new { deviceId = d.DeviceId, label = d.Label }),
+                }
+            );
+        }
+
+        private async Task HandleVoiceMicWebSocketAsync(HttpListenerContext ctx)
+        {
+            string? origin = ctx.Request.Headers["Origin"];
+            if (string.IsNullOrWhiteSpace(origin) || !IsAllowedOrigin(origin))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+            if (!IsAuthorizedRequest(ctx.Request, ctx.Request.QueryString["token"]))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+            if (!ctx.Request.IsWebSocketRequest)
+            {
+                ctx.Response.StatusCode = 426;
+                return;
+            }
+            DeviceBanCheckResult banRes = await _deviceBanService
+                .VerifyDeviceStatusAsync(forceRefresh: false)
+                .ConfigureAwait(false);
+            if (banRes.IsBanned)
+            {
+                WriteJsonResponse(ctx, 403, new { ok = false, error = "Device is banned." });
+                return;
+            }
+
+            string? deviceId = ctx.Request.QueryString["device"];
+            if (!DesktopMicCaptureSession.TryOpen(deviceId, out DesktopMicCaptureSession? mic, out string? micErr) || mic == null)
+            {
+                Log.Warning("Desktop mic bridge failed to open microphone: {Error}", micErr);
+                WriteJsonResponse(ctx, 503, new { ok = false, error = micErr ?? "Microphone unavailable." });
+                return;
+            }
+
+            using DesktopMicCaptureSession capture = mic;
+            using CancellationTokenSource sessionCts = CancellationTokenSource.CreateLinkedTokenSource(
+                _cts?.Token ?? CancellationToken.None
+            );
+            CancellationTokenSource? previousCts;
+            lock (_voiceMicLock)
+            {
+                previousCts = _activeVoiceMicCts;
+                _activeVoiceMicCts = sessionCts;
+            }
+            if (previousCts != null)
+            {
+                try
+                {
+                    previousCts.Cancel();
+                }
+                catch { }
+            }
+
+            System.Net.WebSockets.HttpListenerWebSocketContext wsCtx;
+            try
+            {
+                wsCtx = await ctx.AcceptWebSocketAsync(subProtocol: null).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Failed to accept desktop mic WebSocket.");
+                lock (_voiceMicLock)
+                {
+                    if (ReferenceEquals(_activeVoiceMicCts, sessionCts))
+                    {
+                        _activeVoiceMicCts = null;
+                    }
+                }
+                return;
+            }
+
+            System.Net.WebSockets.WebSocket ws = wsCtx.WebSocket;
+            Log.Information("Desktop mic bridge started (rate={Rate}Hz, device={Device}).", capture.SampleRate, string.IsNullOrWhiteSpace(deviceId) ? "default" : deviceId);
+
+            try
+            {
+                string metaJson = JsonSerializer.Serialize(
+                    new
+                    {
+                        type = "meta",
+                        sampleRate = capture.SampleRate,
+                        channels = capture.Channels,
+                    }
+                );
+                byte[] metaBytes = Encoding.UTF8.GetBytes(metaJson);
+                await ws.SendAsync(
+                        new ArraySegment<byte>(metaBytes),
+                        System.Net.WebSockets.WebSocketMessageType.Text,
+                        endOfMessage: true,
+                        sessionCts.Token
+                    )
+                    .ConfigureAwait(false);
+
+                Task recvWatch = Task.Run(
+                    async () =>
+                    {
+                        byte[] rxBuf = new byte[256];
+                        try
+                        {
+                            while (
+                                !sessionCts.IsCancellationRequested
+                                && ws.State == System.Net.WebSockets.WebSocketState.Open
+                            )
+                            {
+                                System.Net.WebSockets.WebSocketReceiveResult r =
+                                    await ws.ReceiveAsync(
+                                            new ArraySegment<byte>(rxBuf),
+                                            sessionCts.Token
+                                        )
+                                        .ConfigureAwait(false);
+                                if (r.MessageType == System.Net.WebSockets.WebSocketMessageType.Close)
+                                {
+                                    break;
+                                }
+                            }
+                        }
+                        catch { }
+                        finally
+                        {
+                            try
+                            {
+                                sessionCts.Cancel();
+                            }
+                            catch { }
+                        }
+                    },
+                    CancellationToken.None
+                );
+
+                await foreach (
+                    byte[] pcmChunk in capture.Reader.ReadAllAsync(sessionCts.Token).ConfigureAwait(false)
+                )
+                {
+                    if (ws.State != System.Net.WebSockets.WebSocketState.Open)
+                    {
+                        break;
+                    }
+                    await ws.SendAsync(
+                            new ArraySegment<byte>(pcmChunk),
+                            System.Net.WebSockets.WebSocketMessageType.Binary,
+                            endOfMessage: true,
+                            sessionCts.Token
+                        )
+                        .ConfigureAwait(false);
+                }
+
+                await recvWatch.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+            catch (System.Net.WebSockets.WebSocketException) { }
+            catch (Exception ex)
+            {
+                Log.Debug(ex, "Desktop mic bridge session ended.");
+            }
+            finally
+            {
+                lock (_voiceMicLock)
+                {
+                    if (ReferenceEquals(_activeVoiceMicCts, sessionCts))
+                    {
+                        _activeVoiceMicCts = null;
+                    }
+                }
+                if (
+                    ws.State == System.Net.WebSockets.WebSocketState.Open
+                    || ws.State == System.Net.WebSockets.WebSocketState.CloseReceived
+                )
+                {
+                    try
+                    {
+                        using CancellationTokenSource closeCts = new(TimeSpan.FromMilliseconds(500));
+                        await ws.CloseAsync(
+                                System.Net.WebSockets.WebSocketCloseStatus.NormalClosure,
+                                "closed",
+                                closeCts.Token
+                            )
+                            .ConfigureAwait(false);
+                    }
+                    catch { }
+                }
+                Log.Information("Desktop mic bridge stopped and microphone released.");
+            }
         }
 
         private async Task HandlePackLicenseRequestAsync(HttpListenerContext ctx)

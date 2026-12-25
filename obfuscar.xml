@@ -140,5 +140,19 @@
       skipFields="true"
       skipEvents="true"
     />
+    <SkipType
+      name="TextureSwapper.Services.DesktopMic*"
+      skipMethods="true"
+      skipProperties="true"
+      skipFields="true"
+      skipEvents="true"
+    />
+    <SkipType
+      name="TextureSwapper.Services.DesktopMicCaptureSession/*"
+      skipMethods="true"
+      skipProperties="true"
+      skipFields="true"
+      skipEvents="true"
+    />
   </Module>
 </Obfuscator>

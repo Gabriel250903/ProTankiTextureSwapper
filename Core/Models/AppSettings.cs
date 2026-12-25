@@ -47,6 +47,7 @@ namespace TextureSwapper.Core.Models
             set => field = Constants.NormalizeShaderHotkey(value);
         } = "F9";
         public bool DisableThematicGold { get; set; } = false;
+        public string SelectedMapAmbientTrackId { get; set; } = string.Empty;
         public bool EnablePackLogListener { get; set; } = false;
         public string PackIpcToken { get; set; } = string.Empty;
         public string ShotDynamicLightingMode { get; set; } = "Matched";
