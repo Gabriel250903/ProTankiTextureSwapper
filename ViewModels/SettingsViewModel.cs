@@ -2000,7 +2000,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
 
     private void OnMapAmbientConfigChanged(object? sender, EventArgs e)
     {
-        Application.Current?.Dispatcher.InvokeAsync(RefreshMapAmbientTracks);
+        _ = (Application.Current?.Dispatcher.InvokeAsync(RefreshMapAmbientTracks));
     }
 
     private void RefreshMapAmbientTracks()
@@ -2102,7 +2102,7 @@ public class SettingsViewModel : ViewModelBase, IDisposable
         }
         finally
         {
-            _scriptPatchLock.Release();
+            _ = _scriptPatchLock.Release();
         }
     }
 }

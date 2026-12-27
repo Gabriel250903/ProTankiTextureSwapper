@@ -3379,6 +3379,30 @@ namespace TextureSwapper.Services
                 }
             }
 
+            if (settings.EnableProTankiPack)
+            {
+                foreach (string garagePath in GetIndexedBundlePaths(cacheDataDir, e => e.IsGarage))
+                {
+                    if (!TryReadZstdBundle(garagePath, out _, out string garageJs))
+                    {
+                        continue;
+                    }
+
+                    if (!garageJs.Contains("app-garage-tank-preview", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (
+                        !ContainsBattleListSortMarkers(garageJs)
+                        && BattleSortItemsRegex().IsMatch(garageJs)
+                    )
+                    {
+                        return true;
+                    }
+                }
+            }
+
             foreach (
                 string battlePath in GetIndexedBundlePaths(
                     cacheDataDir,
@@ -3742,6 +3766,11 @@ namespace TextureSwapper.Services
                 .Replace(
                     "/*__TS_COMBO_MGR_MODULE__*/",
                     LoadScriptModule("ComboManager.js"),
+                    StringComparison.Ordinal
+                )
+                .Replace(
+                    "/*__TS_AUTO_EQUIP_MODULE__*/",
+                    LoadScriptModule("AutoEquip.js"),
                     StringComparison.Ordinal
                 )
                 .Replace(

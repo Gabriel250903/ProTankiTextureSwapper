@@ -68,17 +68,11 @@ namespace TextureSwapper.Views.Windows
 
         private static string? MapWpfKeyToDomCode(Key key)
         {
-            if (key is >= Key.A and <= Key.Z)
-            {
-                return "Key" + key;
-            }
-
-            if (key is >= Key.D0 and <= Key.D9)
-            {
-                return "Digit" + ((int)key - (int)Key.D0);
-            }
-
-            return key is >= Key.NumPad0 and <= Key.NumPad9
+            return key is >= Key.A and <= Key.Z
+                ? "Key" + key
+                : key is >= Key.D0 and <= Key.D9
+                ? "Digit" + ((int)key - (int)Key.D0)
+                : key is >= Key.NumPad0 and <= Key.NumPad9
                 ? "Numpad" + ((int)key - (int)Key.NumPad0)
                 : key is >= Key.F1 and <= Key.F12
                 ? key.ToString()

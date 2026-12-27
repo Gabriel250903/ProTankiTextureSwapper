@@ -1059,14 +1059,32 @@ namespace TextureSwapper.Services
                 return NeedsOriginalJson(missingOrigIds);
             }
 
+            string? partialGoldWarning = null;
+            bool isGoldBox = skin.ItemName.Equals("Gold Box", StringComparison.OrdinalIgnoreCase);
             if (!isPaint)
             {
-                foreach (long id in targetIds)
+                List<long> missingIds = [.. targetIds.Where(id => !File.Exists(Path.Combine(_originalsDir, $"{id}.bnt")))];
+                if (missingIds.Count > 0)
                 {
-                    if (!File.Exists(Path.Combine(_originalsDir, $"{id}.bnt")))
+                    if (isGoldBox && missingIds.Count < targetIds.Count)
                     {
+                        HashSet<long> missingSet = [.. missingIds];
+                        resolvedOps = [.. resolvedOps.Where(op => !missingSet.Contains(op.Target.ResourceId))];
+                        targetIds = [.. resolvedOps.Select(op => op.Target.ResourceId).Distinct()];
+                        string missingList = string.Join(", ", missingIds.Select(id => $"#{id}"));
+                        partialGoldWarning =
+                            $"Applied cached Gold Box target(s); skipped uncached resource(s): {missingList}.";
+                        Log.Warning(
+                            "Partial cache for live Gold Box swap '{SkinName}': skipping uncached resource(s) {MissingIds}.",
+                            skin.Name,
+                            missingList
+                        );
+                    }
+                    else
+                    {
+                        long firstMissing = missingIds[0];
                         return ErrorJson(
-                            $"Resource #{id} is not cached in ProTanki yet. Equip/view it once in the Garage or join a battle, then retry."
+                            $"Resource #{firstMissing} is not cached in ProTanki yet. Equip/view it once in the Garage or join a battle, then retry."
                         );
                     }
                 }
@@ -1164,7 +1182,7 @@ namespace TextureSwapper.Services
                     : ComputeItemKey(category, sourceFolder, name);
 
             List<long> displacedTargets = [.. entryPayloads.Select(e => e.ResourceId).Distinct()];
-            return CommitAppliedSwap(
+            JsonObject swapResult = CommitAppliedSwap(
                 itemKey,
                 name: skin.Name,
                 category: category,
@@ -1182,6 +1200,11 @@ namespace TextureSwapper.Services
                         : [],
                 displacedResourceIds: displacedTargets
             );
+            if (!string.IsNullOrEmpty(partialGoldWarning))
+            {
+                swapResult["warning"] = partialGoldWarning;
+            }
+            return swapResult;
         }
 
         private async Task<byte[]?> ReadPaintPreviewSourceBytesAsync(
@@ -2193,9 +2216,13 @@ namespace TextureSwapper.Services
 
             foreach (long resId in touchedIds)
             {
-                List<AppliedEntryOverride> activeOverrides = [.. _appliedItems.Values
-                    .SelectMany(rec => rec.Overrides)
-                    .Where(ov => ov.ResourceId == resId)];
+                List<(AppliedSwapRecord Record, AppliedEntryOverride Override)> resourcePairs =
+                [
+                    .. _appliedItems.Values
+                        .SelectMany(rec => rec.Overrides.Select(ov => (Record: rec, Override: ov)))
+                        .Where(pair => pair.Override.ResourceId == resId),
+                ];
+                List<AppliedEntryOverride> activeOverrides = [.. resourcePairs.Select(pair => pair.Override)];
 
                 string outPath = Path.Combine(_liveSwapsDir, $"{resId}.bnt");
                 if (activeOverrides.Count == 0)
@@ -2248,6 +2275,27 @@ namespace TextureSwapper.Services
                 if (updatedAlpha)
                 {
                     _bntArchiveService.UpdateModelImagesXml(entries, hasAlpha: true);
+                }
+
+                if (
+                    resourcePairs.Any(pair =>
+                        pair.Record.ItemName.Equals("Gold Box", StringComparison.OrdinalIgnoreCase)
+                    )
+                    && activeOverrides.Any(ov =>
+                        ov.EntryFileName.Equals("object.3ds", StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    string? goldTexName = activeOverrides
+                        .Select(ov => ov.EntryFileName)
+                        .FirstOrDefault(fn =>
+                            fn.Equals("goat.jpg", StringComparison.OrdinalIgnoreCase)
+                            || fn.Equals("box.jpg", StringComparison.OrdinalIgnoreCase)
+                        );
+                    if (goldTexName != null)
+                    {
+                        SwapService.EnsureGoldBoxAliasInImagesXml(entries, goldTexName);
+                    }
                 }
 
                 byte[] packed = _bntArchiveService.Pack(entries);

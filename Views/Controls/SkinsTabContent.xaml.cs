@@ -21,10 +21,6 @@ namespace TextureSwapper.Views.Controls
                 {
                     cols = 1;
                 }
-                if (cols > 4)
-                {
-                    cols = 4;
-                }
                 vm.UpdateColumns(cols);
             }
         }

@@ -5,6 +5,7 @@ using System.Media;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -3474,7 +3475,7 @@ namespace TextureSwapper.Services
                 catch { }
             }
 
-            System.Net.WebSockets.HttpListenerWebSocketContext wsCtx;
+            HttpListenerWebSocketContext wsCtx;
             try
             {
                 wsCtx = await ctx.AcceptWebSocketAsync(subProtocol: null).ConfigureAwait(false);
@@ -3492,7 +3493,7 @@ namespace TextureSwapper.Services
                 return;
             }
 
-            System.Net.WebSockets.WebSocket ws = wsCtx.WebSocket;
+            WebSocket ws = wsCtx.WebSocket;
             Log.Information("Desktop mic bridge started (rate={Rate}Hz, device={Device}).", capture.SampleRate, string.IsNullOrWhiteSpace(deviceId) ? "default" : deviceId);
 
             try
@@ -3503,12 +3504,13 @@ namespace TextureSwapper.Services
                         type = "meta",
                         sampleRate = capture.SampleRate,
                         channels = capture.Channels,
+                        deviceName = capture.DeviceName,
                     }
                 );
                 byte[] metaBytes = Encoding.UTF8.GetBytes(metaJson);
                 await ws.SendAsync(
                         new ArraySegment<byte>(metaBytes),
-                        System.Net.WebSockets.WebSocketMessageType.Text,
+                        WebSocketMessageType.Text,
                         endOfMessage: true,
                         sessionCts.Token
                     )
@@ -3522,16 +3524,16 @@ namespace TextureSwapper.Services
                         {
                             while (
                                 !sessionCts.IsCancellationRequested
-                                && ws.State == System.Net.WebSockets.WebSocketState.Open
+                                && ws.State == WebSocketState.Open
                             )
                             {
-                                System.Net.WebSockets.WebSocketReceiveResult r =
+                                WebSocketReceiveResult r =
                                     await ws.ReceiveAsync(
                                             new ArraySegment<byte>(rxBuf),
                                             sessionCts.Token
                                         )
                                         .ConfigureAwait(false);
-                                if (r.MessageType == System.Net.WebSockets.WebSocketMessageType.Close)
+                                if (r.MessageType == WebSocketMessageType.Close)
                                 {
                                     break;
                                 }
@@ -3551,26 +3553,33 @@ namespace TextureSwapper.Services
                 );
 
                 await foreach (
-                    byte[] pcmChunk in capture.Reader.ReadAllAsync(sessionCts.Token).ConfigureAwait(false)
+                    DesktopMicPcmFrame pcmFrame in capture.Reader.ReadAllAsync(sessionCts.Token).ConfigureAwait(false)
                 )
                 {
-                    if (ws.State != System.Net.WebSockets.WebSocketState.Open)
+                    try
                     {
-                        break;
+                        if (ws.State != WebSocketState.Open)
+                        {
+                            break;
+                        }
+                        await ws.SendAsync(
+                                new ArraySegment<byte>(pcmFrame.Buffer, 0, pcmFrame.Length),
+                                WebSocketMessageType.Binary,
+                                endOfMessage: true,
+                                sessionCts.Token
+                            )
+                            .ConfigureAwait(false);
                     }
-                    await ws.SendAsync(
-                            new ArraySegment<byte>(pcmChunk),
-                            System.Net.WebSockets.WebSocketMessageType.Binary,
-                            endOfMessage: true,
-                            sessionCts.Token
-                        )
-                        .ConfigureAwait(false);
+                    finally
+                    {
+                        System.Buffers.ArrayPool<byte>.Shared.Return(pcmFrame.Buffer);
+                    }
                 }
 
                 await recvWatch.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
-            catch (System.Net.WebSockets.WebSocketException) { }
+            catch (WebSocketException) { }
             catch (Exception ex)
             {
                 Log.Debug(ex, "Desktop mic bridge session ended.");
@@ -3585,15 +3594,15 @@ namespace TextureSwapper.Services
                     }
                 }
                 if (
-                    ws.State == System.Net.WebSockets.WebSocketState.Open
-                    || ws.State == System.Net.WebSockets.WebSocketState.CloseReceived
+                    ws.State is WebSocketState.Open
+                    or WebSocketState.CloseReceived
                 )
                 {
                     try
                     {
                         using CancellationTokenSource closeCts = new(TimeSpan.FromMilliseconds(500));
                         await ws.CloseAsync(
-                                System.Net.WebSockets.WebSocketCloseStatus.NormalClosure,
+                                WebSocketCloseStatus.NormalClosure,
                                 "closed",
                                 closeCts.Token
                             )
@@ -4200,18 +4209,12 @@ namespace TextureSwapper.Services
 
         private static string ToEdgeLang(string code)
         {
-            if (
-                string.IsNullOrWhiteSpace(code)
+            return string.IsNullOrWhiteSpace(code)
                 || code.Equals("auto", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                return string.Empty;
-            }
-            if (code.Equals("zh-CN", StringComparison.OrdinalIgnoreCase))
-            {
-                return "zh-Hans";
-            }
-            return code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : code.Equals("zh-CN", StringComparison.OrdinalIgnoreCase)
+                ? "zh-Hans"
+                : code.Equals("zh-TW", StringComparison.OrdinalIgnoreCase)
                 ? "zh-Hant"
                 : code.Equals("tl", StringComparison.OrdinalIgnoreCase)
                 ? "fil"
@@ -4220,11 +4223,9 @@ namespace TextureSwapper.Services
 
         private static string FromEdgeLang(string code)
         {
-            if (string.IsNullOrWhiteSpace(code))
-            {
-                return string.Empty;
-            }
-            return code.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase)
+            return string.IsNullOrWhiteSpace(code)
+                ? string.Empty
+                : code.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase)
                 ? "zh-CN"
                 : code.Equals("zh-Hant", StringComparison.OrdinalIgnoreCase)
                 ? "zh-TW"

@@ -87,7 +87,7 @@ namespace TextureSwapper.Services
         private static partial Regex BrSpeedhackRegex();
 
         [GeneratedRegex(
-            @"'effectLevel':Math\['max'\]\(0x0,[A-Za-z0-9_$]+\),'\$p\d+':(?<perf>performance\['now'\]\(\))"
+            @"'effectLevel':Math\['max'\]\(0x0,[A-Za-z0-9_$]+\),'(?:\$p\d+|startedAt)':(?<perf>performance\['now'\]\(\))"
         )]
         private static partial Regex BrEffectStartClockRegex();
 
@@ -115,7 +115,7 @@ namespace TextureSwapper.Services
         private static partial Regex BrQhSoundTickRegex();
 
         [GeneratedRegex(
-            @"\['(?<m>\$p\d+)'\]=(?<f>[A-Za-z0-9_$]+)=>\{let\s+\{render:(?<r>[A-Za-z0-9_$]+)\}=this\['config'\];this\['config'\]\['(?<a1>\$p\d+)'\]\(\)\?\(?\k<r>\['renderFrame'\]\(\k<f>\['(?<dt>\$p\d+)'\]\)(?:,[^:]+)?\)?:\k<r>\['clearFrame'\]\(\),\k<r>\['sampleStats'\]\(\);\};"
+            @"\['(?<m>\$p\d+)'\]=(?<f>[A-Za-z0-9_$]+)=>\{let\s+\{render:(?<r>[A-Za-z0-9_$]+)\}=this\['config'\];this\['config'\]\['(?<a1>\$p\d+)'\]\(\)\?\(?\k<r>\['renderFrame'\]\(\k<f>\['(?<dt>\$p\d+)'\](?:,[^(),]+)*\)(?:,[^:]+)?\)?:\k<r>\['clearFrame'\]\(\),\k<r>\['sampleStats'\]\(\);\};"
         )]
         private static partial Regex BrQhRenderFrameRegex();
 
@@ -178,12 +178,12 @@ namespace TextureSwapper.Services
         private static partial Regex BrTbDtRegex();
 
         [GeneratedRegex(
-            @"if\((?<e>[A-Za-z0-9_$]+)\['(?<prop>\$p\d+)'\]\)return;\k<e>\['\k<prop>'\]=\{'startTime':(?<perf>performance\['now'\]\(\))\};"
+            @"if\((?<e>[A-Za-z0-9_$]+)\['(?<prop>\$p\d+|deathState)'\]\)return;\k<e>\['\k<prop>'\]=\{'startTime':(?<perf>performance\['now'\]\(\))\};"
         )]
         private static partial Regex BrDeathStartClockRegex();
 
         [GeneratedRegex(
-            @"let\s+(?<d>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\['(?<prop>\$p\d+)'\];if\(!\k<d>\)return;let\s+[A-Za-z0-9_$]+=(?<perf>performance\['now'\]\(\))-\k<d>\['startTime'\];"
+            @"let\s+(?<d>[A-Za-z0-9_$]+)=[A-Za-z0-9_$]+\['(?<prop>\$p\d+|deathState)'\];if\(!\k<d>\)return;let\s+[A-Za-z0-9_$]+=(?<perf>performance\['now'\]\(\))-\k<d>\['startTime'\];"
         )]
         private static partial Regex BrDeathFadeClockRegex();
 

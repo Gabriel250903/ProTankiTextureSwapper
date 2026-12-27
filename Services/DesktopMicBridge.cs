@@ -1,20 +1,18 @@
 using Serilog;
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 
 namespace TextureSwapper.Services
 {
+    public readonly record struct DesktopMicPcmFrame(byte[] Buffer, int Length);
+
     public sealed class DesktopMicDeviceInfo
     {
         public string DeviceId { get; set; } = string.Empty;
         public string Label { get; set; } = string.Empty;
     }
 
-    /// <summary>
-    /// Native Windows WASAPI (shared-mode) microphone capture with zero external dependencies.
-    /// Modern Intel Smart Sound / laptop mic arrays often output silence on legacy WinMM,
-    /// whereas WASAPI matches what Discord and Chrome use.
-    /// </summary>
     public sealed class DesktopMicCaptureSession : IDisposable
     {
         private const int DataFlowCapture = 1; // eCapture
@@ -179,12 +177,19 @@ namespace TextureSwapper.Services
         private static readonly Guid IidAudioClient = typeof(IAudioClient).GUID;
         private static readonly Guid IidAudioCaptureClient = typeof(IAudioCaptureClient).GUID;
 
-        private readonly Channel<byte[]> _channel = Channel.CreateBounded<byte[]>(
+        private readonly Channel<DesktopMicPcmFrame> _channel = Channel.CreateBounded<DesktopMicPcmFrame>(
             new BoundedChannelOptions(16)
             {
                 SingleReader = true,
                 SingleWriter = true,
                 FullMode = BoundedChannelFullMode.DropOldest,
+            },
+            static dropped =>
+            {
+                if (dropped.Buffer != null)
+                {
+                    ArrayPool<byte>.Shared.Return(dropped.Buffer);
+                }
             }
         );
 
@@ -194,12 +199,13 @@ namespace TextureSwapper.Services
         private Thread? _pumpThread;
         private volatile bool _disposed;
         private readonly string? _deviceId;
-        private readonly TaskCompletionSource<(bool Ok, int SampleRate, string? Error)> _ready =
+        private readonly TaskCompletionSource<(bool Ok, int SampleRate, string? DeviceName, string? Error)> _ready =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public int SampleRate { get; private set; } = 48000;
         public int Channels => 1;
-        public ChannelReader<byte[]> Reader => _channel.Reader;
+        public string DeviceName { get; private set; } = string.Empty;
+        public ChannelReader<DesktopMicPcmFrame> Reader => _channel.Reader;
 
         private DesktopMicCaptureSession(string? deviceId)
         {
@@ -326,7 +332,7 @@ namespace TextureSwapper.Services
                 return false;
             }
 
-            (bool ok, int sampleRate, string? err) = candidate._ready.Task.Result;
+            (bool ok, int sampleRate, string? deviceName, string? err) = candidate._ready.Task.Result;
             if (!ok)
             {
                 candidate.Dispose();
@@ -335,6 +341,7 @@ namespace TextureSwapper.Services
             }
 
             candidate.SampleRate = sampleRate;
+            candidate.DeviceName = deviceName ?? string.Empty;
             session = candidate;
             return true;
         }
@@ -382,7 +389,7 @@ namespace TextureSwapper.Services
 
                 if (hr != 0 || device == null)
                 {
-                    _ = _ready.TrySetResult((false, 0, "No active Windows microphone found."));
+                    _ = _ready.TrySetResult((false, 0, null, "No active Windows microphone found."));
                     return;
                 }
 
@@ -391,7 +398,7 @@ namespace TextureSwapper.Services
                 if (hr != 0 || clientObj == null)
                 {
                     _ = _ready.TrySetResult(
-                        (false, 0, $"Failed to activate WASAPI audio client (0x{hr:X8}).")
+                        (false, 0, null, $"Failed to activate WASAPI audio client (0x{hr:X8}).")
                     );
                     return;
                 }
@@ -401,7 +408,7 @@ namespace TextureSwapper.Services
                 if (hr != 0 || fmtPtr == IntPtr.Zero)
                 {
                     _ = _ready.TrySetResult(
-                        (false, 0, $"Failed to read WASAPI mix format (0x{hr:X8}).")
+                        (false, 0, null, $"Failed to read WASAPI mix format (0x{hr:X8}).")
                     );
                     return;
                 }
@@ -425,6 +432,7 @@ namespace TextureSwapper.Services
                         (
                             false,
                             0,
+                            null,
                             $"Unsupported WASAPI format (tag=0x{formatTag:X}, ch={channels}, sr={sampleRate}, bits={bitsPerSample})."
                         )
                     );
@@ -451,7 +459,7 @@ namespace TextureSwapper.Services
                 if (hr != 0)
                 {
                     _ = _ready.TrySetResult(
-                        (false, 0, $"WASAPI Initialize failed (0x{hr:X8}).")
+                        (false, 0, null, $"WASAPI Initialize failed (0x{hr:X8}).")
                     );
                     return;
                 }
@@ -470,7 +478,7 @@ namespace TextureSwapper.Services
                 if (hr != 0 || capObj == null)
                 {
                     _ = _ready.TrySetResult(
-                        (false, 0, $"WASAPI GetService failed (0x{hr:X8}).")
+                        (false, 0, null, $"WASAPI GetService failed (0x{hr:X8}).")
                     );
                     return;
                 }
@@ -479,7 +487,7 @@ namespace TextureSwapper.Services
                 hr = client.Start();
                 if (hr != 0)
                 {
-                    _ = _ready.TrySetResult((false, 0, $"WASAPI Start failed (0x{hr:X8})."));
+                    _ = _ready.TrySetResult((false, 0, null, $"WASAPI Start failed (0x{hr:X8})."));
                     return;
                 }
                 started = true;
@@ -493,13 +501,20 @@ namespace TextureSwapper.Services
                     isFloat,
                     eventDriven
                 );
-                _ = _ready.TrySetResult((true, sampleRate, null));
+                _ = _ready.TrySetResult((true, sampleRate, friendly, null));
 
-                int chunkSamples = Math.Max(160, (sampleRate * TargetChunkMs) / 1000);
-                byte[] outChunk = new byte[chunkSamples * 2];
+                int chunkSamples = Math.Max(160, sampleRate * TargetChunkMs / 1000);
+                int chunkBytes = chunkSamples * 2;
+                byte[] outChunk = new byte[chunkBytes];
                 int outPos = 0;
                 int chunkCount = 0;
                 int maxPeak = 0;
+                float[]? fBuf = null;
+                short[]? s16Buf = null;
+                int[]? s32Buf = null;
+                // 1-pole DC blocker state (removes cheap USB/laptop mic DC bias)
+                float dcPrevX = 0f;
+                float dcPrevY = 0f;
                 WaitHandle[] waits = [_dataEvent, _stopEvent.WaitHandle];
 
                 while (!_disposed)
@@ -546,36 +561,42 @@ namespace TextureSwapper.Services
                             int frameCount = (int)framesRead;
                             int totalSamples = frameCount * channels;
 
-                            float[]? fBuf = null;
-                            short[]? s16Buf = null;
-                            int[]? s32Buf = null;
                             if (!isSilent && totalSamples > 0)
                             {
                                 if (isFloat)
                                 {
-                                    fBuf = new float[totalSamples];
+                                    if (fBuf == null || fBuf.Length < totalSamples)
+                                    {
+                                        fBuf = new float[totalSamples];
+                                    }
                                     Marshal.Copy(dataPtr, fBuf, 0, totalSamples);
                                 }
                                 else if (isPcm16)
                                 {
-                                    s16Buf = new short[totalSamples];
+                                    if (s16Buf == null || s16Buf.Length < totalSamples)
+                                    {
+                                        s16Buf = new short[totalSamples];
+                                    }
                                     Marshal.Copy(dataPtr, s16Buf, 0, totalSamples);
                                 }
                                 else if (isPcm32)
                                 {
-                                    s32Buf = new int[totalSamples];
+                                    if (s32Buf == null || s32Buf.Length < totalSamples)
+                                    {
+                                        s32Buf = new int[totalSamples];
+                                    }
                                     Marshal.Copy(dataPtr, s32Buf, 0, totalSamples);
                                 }
                             }
 
                             for (int f = 0; f < frameCount; f++)
                             {
-                                short mono;
+                                float sampleF;
                                 if (isSilent)
                                 {
-                                    mono = 0;
+                                    sampleF = 0f;
                                 }
-                                else if (fBuf != null)
+                                else if (isFloat && fBuf != null)
                                 {
                                     float acc = 0f;
                                     int baseIdx = f * channels;
@@ -583,11 +604,9 @@ namespace TextureSwapper.Services
                                     {
                                         acc += fBuf[baseIdx + c];
                                     }
-                                    float avg = acc / channels;
-                                    float clamped = Math.Clamp(avg, -1f, 1f);
-                                    mono = (short)Math.Round(clamped * 32767f);
+                                    sampleF = acc / channels;
                                 }
-                                else if (s16Buf != null)
+                                else if (isPcm16 && s16Buf != null)
                                 {
                                     int acc = 0;
                                     int baseIdx = f * channels;
@@ -595,9 +614,9 @@ namespace TextureSwapper.Services
                                     {
                                         acc += s16Buf[baseIdx + c];
                                     }
-                                    mono = (short)Math.Clamp(acc / channels, short.MinValue, short.MaxValue);
+                                    sampleF = (acc / (float)channels) / 32768f;
                                 }
-                                else if (s32Buf != null)
+                                else if (isPcm32 && s32Buf != null)
                                 {
                                     double acc = 0;
                                     int baseIdx = f * channels;
@@ -605,16 +624,26 @@ namespace TextureSwapper.Services
                                     {
                                         acc += s32Buf[baseIdx + c];
                                     }
-                                    mono = (short)Math.Clamp(
-                                        Math.Round((acc / channels) / 65536.0),
-                                        short.MinValue,
-                                        short.MaxValue
-                                    );
+                                    sampleF = (float)(acc / channels / 2147483648.0);
                                 }
                                 else
                                 {
-                                    mono = 0;
+                                    sampleF = 0f;
                                 }
+
+                                // 1-pole DC blocker
+                                float dcOut = sampleF - dcPrevX + 0.995f * dcPrevY;
+                                dcPrevX = sampleF;
+                                dcPrevY = dcOut;
+                                if (!float.IsFinite(dcOut))
+                                {
+                                    dcPrevX = 0f;
+                                    dcPrevY = 0f;
+                                    dcOut = 0f;
+                                }
+
+                                float clamped = Math.Clamp(dcOut, -1f, 1f);
+                                short mono = (short)Math.Round(clamped * 32767f);
 
                                 int amp = Math.Abs((int)mono);
                                 if (amp > maxPeak)
@@ -625,11 +654,14 @@ namespace TextureSwapper.Services
                                 outChunk[outPos++] = (byte)(mono & 0xFF);
                                 outChunk[outPos++] = (byte)((mono >> 8) & 0xFF);
 
-                                if (outPos >= outChunk.Length)
+                                if (outPos >= chunkBytes)
                                 {
-                                    byte[] readyChunk = new byte[outChunk.Length];
-                                    Buffer.BlockCopy(outChunk, 0, readyChunk, 0, outChunk.Length);
-                                    _ = _channel.Writer.TryWrite(readyChunk);
+                                    byte[] pooled = ArrayPool<byte>.Shared.Rent(chunkBytes);
+                                    Buffer.BlockCopy(outChunk, 0, pooled, 0, chunkBytes);
+                                    if (!_channel.Writer.TryWrite(new DesktopMicPcmFrame(pooled, chunkBytes)))
+                                    {
+                                        ArrayPool<byte>.Shared.Return(pooled);
+                                    }
                                     outPos = 0;
                                     chunkCount++;
                                     if (chunkCount == 1 || chunkCount % 250 == 0)
@@ -637,7 +669,7 @@ namespace TextureSwapper.Services
                                         Log.Information(
                                             "WASAPI mic PCM active: chunks={Chunks}, bytes={Bytes}, peak={Peak}/32768",
                                             chunkCount,
-                                            readyChunk.Length,
+                                            chunkBytes,
                                             maxPeak
                                         );
                                         maxPeak = 0;
@@ -660,11 +692,11 @@ namespace TextureSwapper.Services
             catch (Exception ex)
             {
                 Log.Warning(ex, "WASAPI mic capture error.");
-                _ = _ready.TrySetResult((false, 0, ex.Message));
+                _ = _ready.TrySetResult((false, 0, null, ex.Message));
             }
             finally
             {
-                _channel.Writer.TryComplete();
+                _ = _channel.Writer.TryComplete();
                 if (started && client != null)
                 {
                     try
@@ -708,13 +740,21 @@ namespace TextureSwapper.Services
             }
 
             _stopEvent.Set();
-            _channel.Writer.TryComplete();
+            _ = _channel.Writer.TryComplete();
 
             try
             {
-                _pumpThread?.Join(800);
+                _ = (_pumpThread?.Join(800));
             }
             catch { }
+
+            while (_channel.Reader.TryRead(out DesktopMicPcmFrame leftover))
+            {
+                if (leftover.Buffer != null)
+                {
+                    ArrayPool<byte>.Shared.Return(leftover.Buffer);
+                }
+            }
 
             _dataEvent.Dispose();
             _stopEvent.Dispose();

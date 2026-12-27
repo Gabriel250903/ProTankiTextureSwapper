@@ -3,7 +3,6 @@ using Serilog;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using TextureSwapper.Core;
 using TextureSwapper.Core.Interfaces;
 using TextureSwapper.Core.Models;
 using TextureSwapper.Helpers.Commands;

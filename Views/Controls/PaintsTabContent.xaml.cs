@@ -29,10 +29,6 @@ namespace TextureSwapper.Views.Controls
                 {
                     cols = 1;
                 }
-                if (cols > 6)
-                {
-                    cols = 6;
-                }
                 vm.UpdateInGamePaintColumns(cols);
             }
         }
@@ -46,10 +42,6 @@ namespace TextureSwapper.Views.Controls
                 if (cols < 1)
                 {
                     cols = 1;
-                }
-                if (cols > 4)
-                {
-                    cols = 4;
                 }
                 vm.UpdateColumns(cols);
             }

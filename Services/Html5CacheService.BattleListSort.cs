@@ -14,6 +14,8 @@ namespace TextureSwapper.Services
         private const string BattleInfoOrigEnd = "/*__TS_BI_ORIG_E__*/";
         private const string BattleCreateHookStart = "/*__TS_BC_S__*/";
         private const string BattleCreateHookEnd = "/*__TS_BC_E__*/";
+        private const string BattleJoinHookStart = "/*__TS_BJ_S__*/";
+        private const string BattleJoinHookEnd = "/*__TS_BJ_E__*/";
 
         [GeneratedRegex(
             @"\['items'\]=(?<compFn>[A-Za-z0-9_$]+)\(\(\)=>(?<expr>[A-Za-z0-9_$]+\(this\['battles'\]\(\)\?\?\[\]\))\);\['selectedId'\]=(?<sigFn>[A-Za-z0-9_$]+)\(\(\)=>this\['selectedBattleId'\]\(\)\);"
@@ -57,6 +59,11 @@ namespace TextureSwapper.Services
             @"this\['countdown'\]\['start'\]\([A-Za-z0-9_$]+\['(?<timeLeftProp>\$p\d+)'\]\)"
         )]
         private static partial Regex BattleInfoTimeLeftRegex();
+
+        [GeneratedRegex(
+            @"\['(?<joinFn>\$p\d+)'\]\((?<side>[A-Za-z0-9_$]+)\)\{this\['(?<canFn>\$p\d+)'\]\(\k<side>\)&&this\['facade'\]\['play'\]\(\k<side>\);\}"
+        )]
+        private static partial Regex BattleInfoJoinRegex();
 
         [GeneratedRegex(
             @"\['mapId'\]=[A-Za-z0-9_$]+\(''\);\['themeName'\]=[A-Za-z0-9_$]+\(''\);\['mode'\]=[A-Za-z0-9_$]+\(0x0\);\['players'\]=[A-Za-z0-9_$]+\(0x0\);\['minutes'\]=[A-Za-z0-9_$]+\([^)]+\);\['(?<rangeProp>\$p\d+)'\]=[A-Za-z0-9_$]+\(\{'min':0x1,'max':0x1\}\);\['pro'\]=[A-Za-z0-9_$]+\(!\[\]\);\['options'\]=[A-Za-z0-9_$]+\([^)]+\);"
@@ -128,7 +135,8 @@ namespace TextureSwapper.Services
         {
             return jsText.Contains(BattleSortHookStart, StringComparison.Ordinal)
                 || jsText.Contains(BattleInfoHookStart, StringComparison.Ordinal)
-                || jsText.Contains(BattleCreateHookStart, StringComparison.Ordinal);
+                || jsText.Contains(BattleCreateHookStart, StringComparison.Ordinal)
+                || jsText.Contains(BattleJoinHookStart, StringComparison.Ordinal);
         }
 
         private static string StripBattleListHookMarker(
@@ -215,6 +223,7 @@ namespace TextureSwapper.Services
                 "['battle']=",
                 "['battle']="
             );
+            result = StripMarkerSpan(result, BattleJoinHookStart, BattleJoinHookEnd);
             return StripMarkerSpan(result, BattleCreateHookStart, BattleCreateHookEnd);
         }
 
@@ -364,7 +373,7 @@ namespace TextureSwapper.Services
                 return false;
             }
             string wrappedItems =
-                $"{BattleSortHookStart}['__tsBlTick']={writableSig}(0);['items']={compFn}(()=>{{window.__tsBattleListCmp=this;this['__tsBlTick']();let __tsOrig={BattleSortOrigStart}{expr}{BattleSortOrigEnd};if(window.__tsAutomation&&window.__tsAutomation.onBattleListUpdate)window.__tsAutomation.onBattleListUpdate(__tsOrig,{metaObj});return window.__tsBattleSort?window.__tsBattleSort.sort(this,__tsOrig,{metaObj}):__tsOrig;}});{BattleSortHookEnd}";
+                $"{BattleSortHookStart}['__tsBlTick']={writableSig}(0);['items']={compFn}(()=>{{window.__tsBattleListCmp=this;this['__tsBlTick']();let __tsOrig={BattleSortOrigStart}{expr}{BattleSortOrigEnd};if(window.__tsAutomation&&window.__tsAutomation.onBattleListUpdate)window.__tsAutomation.onBattleListUpdate(__tsOrig,{metaObj});if(window.__tsAutoEquip&&window.__tsAutoEquip.onBattleListUpdate)window.__tsAutoEquip.onBattleListUpdate(__tsOrig,{metaObj});return window.__tsBattleSort?window.__tsBattleSort.sort(this,__tsOrig,{metaObj}):__tsOrig;}});{BattleSortHookEnd}";
 
             int replaceLen = selectedIdOffset + 1;
             patchedJs = string.Concat(
@@ -441,7 +450,7 @@ namespace TextureSwapper.Services
 
                     string biMetaObj = "{" + string.Join(",", biMetaParts) + "}";
                     string wrappedBattleInfo =
-                        $"{BattleInfoHookStart}['battle']={biCompFn}(()=>{{window.__tsBattleInfoCmp=this;if(this['facade'])window.__tsBattleInfoFacade=this['facade'];let __tsB={BattleInfoOrigStart}{biExpr}{BattleInfoOrigEnd};if(window.__tsBattleSort&&window.__tsBattleSort.onBattleInfo)window.__tsBattleSort.onBattleInfo(__tsB,{biMetaObj});if(window.__tsBattleLink&&window.__tsBattleLink.onBattleInfo)window.__tsBattleLink.onBattleInfo(__tsB);if(window.__tsAutomation&&window.__tsAutomation.onBattleInfoUpdate)window.__tsAutomation.onBattleInfoUpdate(__tsB);return __tsB;}});{BattleInfoHookEnd}";
+                        $"{BattleInfoHookStart}['battle']={biCompFn}(()=>{{window.__tsBattleInfoCmp=this;if(this['facade'])window.__tsBattleInfoFacade=this['facade'];let __tsB={BattleInfoOrigStart}{biExpr}{BattleInfoOrigEnd};if(window.__tsBattleSort&&window.__tsBattleSort.onBattleInfo)window.__tsBattleSort.onBattleInfo(__tsB,{biMetaObj});if(window.__tsBattleLink&&window.__tsBattleLink.onBattleInfo)window.__tsBattleLink.onBattleInfo(__tsB);if(window.__tsAutomation&&window.__tsAutomation.onBattleInfoUpdate)window.__tsAutomation.onBattleInfoUpdate(__tsB);if(window.__tsAutoEquip&&window.__tsAutoEquip.onBattleInfoUpdate)window.__tsAutoEquip.onBattleInfoUpdate(__tsB,{biMetaObj});return __tsB;}});{BattleInfoHookEnd}";
 
                     int biBattleStart = biMatch.Index + biAssignOffset + 1;
                     int biBattleLen = biMatch.Length - (biAssignOffset + 1);
@@ -450,6 +459,35 @@ namespace TextureSwapper.Services
                         wrappedBattleInfo,
                         patchedJs.AsSpan(biBattleStart + biBattleLen)
                     );
+
+                    int bjWinStart = biBattleStart;
+                    int bjWinLen = Math.Min(patchedJs.Length - bjWinStart, 6000);
+                    Match bjMatch = PatchSignatureProvider.MatchHook(
+                        "BattleListSort.BattleInfoJoin",
+                        patchedJs.Substring(bjWinStart, bjWinLen),
+                        BattleInfoJoinRegex()
+                    );
+                    if (bjMatch.Success)
+                    {
+                        matchedHooks?.Add("BattleInfoJoin");
+                        string joinFn = bjMatch.Groups["joinFn"].Value;
+                        string sideVar = bjMatch.Groups["side"].Value;
+                        string canFn = bjMatch.Groups["canFn"].Value;
+                        if (resolvedSymbols != null)
+                        {
+                            resolvedSymbols["joinFn"] = joinFn;
+                            resolvedSymbols["canJoinFn"] = canFn;
+                        }
+                        int bjBraceOffset = bjMatch.Value.IndexOf('{');
+                        int bjInsertAt = bjWinStart + bjMatch.Index + bjBraceOffset + 1;
+                        string joinHook =
+                            $"{BattleJoinHookStart}if(window.__tsAutoEquip&&window.__tsAutoEquip.interceptJoin&&window.__tsAutoEquip.interceptJoin(this,{sideVar},()=>this['{canFn}']({sideVar}),()=>this['facade']['play']({sideVar}),{biMetaObj}))return;{BattleJoinHookEnd}";
+                        patchedJs = patchedJs.Insert(bjInsertAt, joinHook);
+                    }
+                    else
+                    {
+                        missingSignatures?.Add("BattleInfoJoin");
+                    }
                 }
             }
 

@@ -2,7 +2,7 @@
 [![.NET 10.0](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(64--bit)-0078D6?logo=windows)](https://microsoft.com/windows)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/3Bgs7Jd9xk)
-[![Release](https://img.shields.io/badge/Release-v6.3-success)](https://github.com/Gabriel250903/ProTankiTextureSwapper/releases)
+[![Release](https://img.shields.io/badge/Release-v6.5-success)](https://github.com/Gabriel250903/ProTankiTextureSwapper/releases)
 
 A client-side texture, skin, paint, and WebGL2 visual overhaul manager for the ProTanki **HTML5** client. TextureSwapper lets you swap hull skins, turret models, shot effects, animated and custom paints, supply boxes, parachutes, and map props—plus unlock real-time shaders, dynamic weather, and 3D skin animations—without touching game executables.
 
@@ -11,9 +11,9 @@ A client-side texture, skin, paint, and WebGL2 visual overhaul manager for the P
 ## Features
 
 - **HTML5-Only Client Support**: Automatically detects `%APPDATA%\ProTanki` IndexedDB & cache paths with delta texture updates and safe clean backups (legacy Flash support removed).
-- **ProTanki Pack v6.0 (HTML5)**: Real-time WebGL2 shaders and atmospheric effects—Bloom, Depth of Field, Color Grading, Sun Rays, Rain & Snow, wet puddle reflections, tank tracks, custom skyboxes, **Combo Manager**, **Favorite Paints & Search**, **Classic Supply Bar & Tank Icons**, **Performance HUD & Auto-Quality**, **Battle History**, **Chat Translator** (improved RU/UK detection), **Profile Viewer**, **Battle List Sort & Filter**, **Battle Create Presets**, **Battle Link Copy**, **Automation**, **Hide Other Players' Skins / Shot Effects**, **Mouse Controls Without Fullscreen**, and a **Full EN / RU / UK Pack Language Switcher** (toggleable in-game via `F8`).
+- **ProTanki Pack v6.5 (HTML5)**: Real-time WebGL2 shaders and atmospheric effects—Bloom, Depth of Field, Color Grading, Sun Rays, Rain & Snow, wet puddle reflections, tank tracks, custom skyboxes, **Team Voice Chat** (with local AI noise suppression), **Loadout Manager**, **Battle Auto-Equip Rules**, **Favorite Paints & Search**, **Classic Supply Bar & Tank Icons**, **Performance HUD & Auto-Quality**, **Battle History** (with `AS`/`HBD` modes, Gold Box tracking, equipment swap log & reward breakdown), **Chat Translator** (improved RU/UK detection), **Profile Viewer**, **Battle List Sort & Filter**, **Battle Create Presets**, **Battle Link Copy**, **Automation**, **Hide Other Players' Skins / Shot Effects**, **Mouse Controls Without Fullscreen**, and a **Full EN / RU / UK Pack Language Switcher** (toggleable in-game via `F8`).
   - *Premium Only*: **Battle Replays** — record HTML5 battles, watch replays in-game, and export videos (`VIDEO` 1x live capture or `CONVERT` offline rendering at 30–360 FPS up to 2K/4K with game audio).
-  - *Coming Soon (Locked in v6.0)*: **Supply Timers** and live in-game **Texture Swapper** are locked and marked *Coming Soon* in the `F8` menu while they are being finalized.
+  - *Coming Soon*: **Supply Timers** and live in-game **Texture Swapper** are locked and marked *Coming Soon* in the `F8` menu while they are being finalized.
 - **M0 / M1 / M2 / M3 Tier Support & Dynamic Shot Lighting (HTML5)**: Swap Legacy (all hulls & turrets) and XT skins across M0, M1, M2, and M3 tiers in the Garage, and dynamically match turret muzzle flashes and shot lighting to your custom Shot Effects.
 - **3D Skin Animations & FX (HTML5)**: Bring supported models like Isida Demonic, Hammer SP/IC, Hunter Demonic, Smoky VT, and Twins TX to life with moving 3D parts, animated barrels, covers, gears, and expanded **DC FX shader controls** (Hue, Glow, Flow Speed) via the `F9` menu.
 - **Hulls & Turrets**: Swap default models with Legacy (M0–M3), Prime, XT (M0–M3), XT HD, Demonic (DC, including Firebird DC Old & Firebird DC Old on XT), LC, SP, Tanki X, and free DK skins (**Hornet DK** & **Viking DK**).

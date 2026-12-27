@@ -261,15 +261,11 @@ namespace TextureSwapper.Helpers.Utilities
             {
                 return CreateOverride("#FF2222");
             }
-            if (combined.Contains("blue", StringComparison.Ordinal))
-            {
-                return CreateOverride("#1E90FF");
-            }
-            if (combined.Contains("green", StringComparison.Ordinal))
-            {
-                return CreateOverride("#00FF44");
-            }
-            return combined.Contains("purple", StringComparison.Ordinal)
+            return combined.Contains("blue", StringComparison.Ordinal)
+                ? CreateOverride("#1E90FF")
+                : combined.Contains("green", StringComparison.Ordinal)
+                ? CreateOverride("#00FF44")
+                : combined.Contains("purple", StringComparison.Ordinal)
                 || combined.Contains("violet", StringComparison.Ordinal)
                 ? CreateOverride("#AA33FF")
                 : combined.Contains("yellow", StringComparison.Ordinal)

@@ -819,9 +819,25 @@ namespace TextureSwapper.Services
                 }
             }
 
+            bool isGoldBox = skin.ItemName.Equals("Gold Box", StringComparison.OrdinalIgnoreCase);
+            HashSet<long> cachedResourceIds = [];
+            HashSet<long> missingResourceIds = [];
+            foreach (long id in requiredResourceIds)
+            {
+                if (_html5CacheService.ResourceExists(cachePath, id))
+                {
+                    _ = cachedResourceIds.Add(id);
+                }
+                else
+                {
+                    _ = missingResourceIds.Add(id);
+                }
+            }
+
             if (
                 requiredResourceIds.Count == 0
-                || requiredResourceIds.Any(id => !_html5CacheService.ResourceExists(cachePath, id))
+                || cachedResourceIds.Count == 0
+                || (!isGoldBox && missingResourceIds.Count > 0)
             )
             {
                 Log.Error($"Missing HTML5 IndexedDB resource(s) for {skin.Name}");
@@ -831,6 +847,16 @@ namespace TextureSwapper.Services
                     : skin.Category.Equals("Supplies", StringComparison.OrdinalIgnoreCase)
                         ? "NotCachedSupplies"
                     : "NotCached";
+            }
+
+            if (isGoldBox && missingResourceIds.Count > 0)
+            {
+                Log.Warning(
+                    "Partial HTML5 cache for {SkinName}: skipping uncached Gold Box resource(s) [{MissingIds}] and applying cached resource(s) [{CachedIds}].",
+                    skin.Name,
+                    string.Join(", ", missingResourceIds.Order()),
+                    string.Join(", ", cachedResourceIds.Order())
+                );
             }
 
             EnsureOriginalsBackup(cachePath, skin);
@@ -960,6 +986,11 @@ namespace TextureSwapper.Services
                     )
                     || decoded == null
                 )
+                {
+                    continue;
+                }
+
+                if (isGoldBox && !cachedResourceIds.Contains(decoded.ResourceId))
                 {
                     continue;
                 }
@@ -1107,13 +1138,7 @@ namespace TextureSwapper.Services
                     }
 
                     if (
-                        skin.ItemName.Equals("Gold Box", StringComparison.OrdinalIgnoreCase)
-                        && group.Any(op =>
-                            op.Target.EntryFileName.Equals(
-                                "goat.jpg",
-                                StringComparison.OrdinalIgnoreCase
-                            )
-                        )
+                        isGoldBox
                         && group.Any(op =>
                             op.Target.EntryFileName.Equals(
                                 "object.3ds",
@@ -1122,7 +1147,16 @@ namespace TextureSwapper.Services
                         )
                     )
                     {
-                        EnsureGoldBoxAliasInImagesXml(entries, "goat.jpg");
+                        string? goldTexName = group
+                            .Select(op => op.Target.EntryFileName)
+                            .FirstOrDefault(fn =>
+                                fn.Equals("goat.jpg", StringComparison.OrdinalIgnoreCase)
+                                || fn.Equals("box.jpg", StringComparison.OrdinalIgnoreCase)
+                            );
+                        if (goldTexName != null)
+                        {
+                            EnsureGoldBoxAliasInImagesXml(entries, goldTexName);
+                        }
                     }
 
                     if (!_html5CacheService.WriteResourceEntries(cachePath, resourceId, entries))
@@ -2137,7 +2171,7 @@ namespace TextureSwapper.Services
             _html5CacheService.SyncShotDynamicLighting(cachePath);
         }
 
-        private static void EnsureGoldBoxAliasInImagesXml(
+        internal static void EnsureGoldBoxAliasInImagesXml(
             List<TaraEntry> entries,
             string targetImageFileName
         )
@@ -2161,7 +2195,7 @@ namespace TextureSwapper.Services
             }
 
             string asciiModel = System.Text.Encoding.ASCII.GetString(modelEntry.Data);
-            HashSet<string> texNames = new(StringComparer.OrdinalIgnoreCase) { "box.jpg" };
+            HashSet<string> texNames = new(StringComparer.Ordinal) { "box.jpg" };
             foreach (
                 System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
                     asciiModel,
@@ -2177,9 +2211,9 @@ namespace TextureSwapper.Services
             foreach (string texName in texNames)
             {
                 if (
-                    texName.Equals(targetImageFileName, StringComparison.OrdinalIgnoreCase)
-                    || xml.Contains($"name='{texName}'", StringComparison.OrdinalIgnoreCase)
-                    || xml.Contains($"name=\"{texName}\"", StringComparison.OrdinalIgnoreCase)
+                    texName.Equals(targetImageFileName, StringComparison.Ordinal)
+                    || xml.Contains($"name='{texName}'", StringComparison.Ordinal)
+                    || xml.Contains($"name=\"{texName}\"", StringComparison.Ordinal)
                 )
                 {
                     continue;

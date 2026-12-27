@@ -2,7 +2,6 @@ using Serilog;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using TextureSwapper.Core.Models;
 
 namespace TextureSwapper.Services
 {
