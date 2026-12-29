@@ -28,12 +28,12 @@ namespace TextureSwapper.Services
         private static partial Regex BattleSortRowRegex();
 
         [GeneratedRegex(
-            @"return\s+(?<bVar>[A-Za-z0-9_$]+)\['(?<dmProp>\$p\d+)'\]\?\[this\['counter'\]\([^,]+,[^,]+,\k<bVar>\['all'\],\k<bVar>\['(?<dmFullProp>\$p\d+)'\]\)\]:\[this\['counter'\]\([^,]+,[^,]+,\k<bVar>\['(?<redProp>\$p\d+)'\],\k<bVar>\['(?<redFullProp>\$p\d+)'\]\),this\['counter'\]\([^,]+,[^,]+,\k<bVar>\['(?<blueProp>\$p\d+)'\],\k<bVar>\['(?<blueFullProp>\$p\d+)'\]\)\]"
+            @"(?:return\s+(?<bVar>[A-Za-z0-9_$]+)\['(?<dmProp>\$p\d+)'\]\?\[this\['counter'\]\([^,]+,[^,]+,\k<bVar>\['all'\],\k<bVar>\['(?<dmFullProp>\$p\d+)'\]\)\]:\[this\['counter'\]\([^,]+,[^,]+,\k<bVar>\['(?<redProp>\$p\d+)'\],\k<bVar>\['(?<redFullProp>\$p\d+)'\]\),this\['counter'\]\([^,]+,[^,]+,\k<bVar>\['(?<blueProp>\$p\d+)'\],\k<bVar>\['(?<blueFullProp>\$p\d+)'\]\)\]|if\((?<bVar2>[A-Za-z0-9_$]+)\['(?<dmProp2>\$p\d+)'\]\)return\[this\['counter'\]\([^,]+,[^,]+,\k<bVar2>\['all'\],\k<bVar2>\['(?<dmFullProp2>\$p\d+)'\]\)\];let\s+[A-Za-z0-9_$]+=\[this\['counter'\]\([^,]+,[^,]+,\k<bVar2>\['(?<redProp2>\$p\d+)'\],\k<bVar2>\['(?<redFullProp2>\$p\d+)'\]\),this\['counter'\]\([^,]+,[^,]+,\k<bVar2>\['(?<blueProp2>\$p\d+)'\],\k<bVar2>\['(?<blueFullProp2>\$p\d+)'\]\)\];(?:return\s+\k<bVar2>\['(?<greenProp>\$p\d+)'\]!==void\s+0x0&&[A-Za-z0-9_$]+\['push'\]\(this\['counter'\]\([^,]+,[^,]+,\k<bVar2>\['\k<greenProp>'\],\k<bVar2>\['(?<greenFullProp>\$p\d+)'\]\)\))?)"
         )]
         private static partial Regex BattleSortCounterRegex();
 
         [GeneratedRegex(
-            @"this\['icon'\]\('friendHere','friend',[\s\S]{0,500}?return\s+(?<bVar>[A-Za-z0-9_$]+)\['(?<dmProp>\$p\d+)'\]\?[A-Za-z0-9_$]+\(\k<bVar>\['friends'\]\?\?0x0,[\s\S]{0,80}?\):\([A-Za-z0-9_$]+\(\k<bVar>\['(?<fr1Prop>\$p\d+)'\]\?\?0x0,[\s\S]{0,80}?\),[A-Za-z0-9_$]+\(\k<bVar>\['(?<fr2Prop>\$p\d+)'\]\?\?0x0,"
+            @"this\['icon'\]\('friendHere','friend',[\s\S]{0,500}?return\s+(?<bVar>[A-Za-z0-9_$]+)\['(?<dmProp>\$p\d+)'\]\?[A-Za-z0-9_$]+\(\k<bVar>\['friends'\]\?\?0x0,[\s\S]{0,80}?\):(?:[A-Za-z0-9_$]+\['\$p\d+'\]!==void\s+0x0\?[A-Za-z0-9_$]+\((?<friendsFn>[A-Za-z0-9_$]+)\(\k<bVar>\),[\s\S]{0,80}?\):)?\([A-Za-z0-9_$]+\(\k<bVar>\['(?<fr1Prop>\$p\d+)'\]\?\?0x0,[\s\S]{0,80}?\),[A-Za-z0-9_$]+\(\k<bVar>\['(?<fr2Prop>\$p\d+)'\]\?\?0x0,"
         )]
         private static partial Regex BattleSortFriendsRegex();
 
@@ -300,12 +300,24 @@ namespace TextureSwapper.Services
             if (counterMatch.Success)
             {
                 matchedHooks?.Add("BattleSortCounter");
-                dmProp = counterMatch.Groups["dmProp"].Value;
-                string dmFullProp = counterMatch.Groups["dmFullProp"].Value;
-                string redProp = counterMatch.Groups["redProp"].Value;
-                string redFullProp = counterMatch.Groups["redFullProp"].Value;
-                string blueProp = counterMatch.Groups["blueProp"].Value;
-                string blueFullProp = counterMatch.Groups["blueFullProp"].Value;
+                dmProp = counterMatch.Groups["dmProp"].Success
+                    ? counterMatch.Groups["dmProp"].Value
+                    : counterMatch.Groups["dmProp2"].Value;
+                string dmFullProp = counterMatch.Groups["dmFullProp"].Success
+                    ? counterMatch.Groups["dmFullProp"].Value
+                    : counterMatch.Groups["dmFullProp2"].Value;
+                string redProp = counterMatch.Groups["redProp"].Success
+                    ? counterMatch.Groups["redProp"].Value
+                    : counterMatch.Groups["redProp2"].Value;
+                string redFullProp = counterMatch.Groups["redFullProp"].Success
+                    ? counterMatch.Groups["redFullProp"].Value
+                    : counterMatch.Groups["redFullProp2"].Value;
+                string blueProp = counterMatch.Groups["blueProp"].Success
+                    ? counterMatch.Groups["blueProp"].Value
+                    : counterMatch.Groups["blueProp2"].Value;
+                string blueFullProp = counterMatch.Groups["blueFullProp"].Success
+                    ? counterMatch.Groups["blueFullProp"].Value
+                    : counterMatch.Groups["blueFullProp2"].Value;
                 if (resolvedSymbols != null)
                 {
                     resolvedSymbols["dmProp"] = dmProp;
@@ -321,6 +333,18 @@ namespace TextureSwapper.Services
                 metaParts.Add($"redFull:'{redFullProp}'");
                 metaParts.Add($"blue:'{blueProp}'");
                 metaParts.Add($"blueFull:'{blueFullProp}'");
+                if (counterMatch.Groups["greenProp"].Success && counterMatch.Groups["greenFullProp"].Success)
+                {
+                    string greenProp = counterMatch.Groups["greenProp"].Value;
+                    string greenFullProp = counterMatch.Groups["greenFullProp"].Value;
+                    if (resolvedSymbols != null)
+                    {
+                        resolvedSymbols["greenProp"] = greenProp;
+                        resolvedSymbols["greenFullProp"] = greenFullProp;
+                    }
+                    metaParts.Add($"green:'{greenProp}'");
+                    metaParts.Add($"greenFull:'{greenFullProp}'");
+                }
             }
             else
             {
@@ -347,6 +371,12 @@ namespace TextureSwapper.Services
                 }
                 metaParts.Add($"fr1:'{fr1Prop}'");
                 metaParts.Add($"fr2:'{fr2Prop}'");
+                if (friendsMatch.Groups["friendsFn"].Success)
+                {
+                    string friendsFn = friendsMatch.Groups["friendsFn"].Value;
+                    resolvedSymbols?["friendsFn"] = friendsFn;
+                    metaParts.Add($"friendsFn:(_b)=>{friendsFn}(_b)");
+                }
             }
             else
             {

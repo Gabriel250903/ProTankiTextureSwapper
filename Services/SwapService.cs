@@ -384,7 +384,7 @@ namespace TextureSwapper.Services
             return [.. targets];
         }
 
-        private static IEnumerable<string> GetPreviewSourceCandidates(
+        private static List<string> GetPreviewSourceCandidates(
             SkinModel skin,
             string texturesDir
         )
@@ -779,6 +779,16 @@ namespace TextureSwapper.Services
             return SelectiveHtml5Backup(cachePath, backupPrefix, targets);
         }
 
+        internal const string PartialWarningPrefix = "PartialWarning:";
+
+        internal static string FormatGoldBoxResourceLabel(long resourceId) =>
+            resourceId switch
+            {
+                683 => "Normal Gold (#683)",
+                684 => "Meteor Gold (#684)",
+                _ => $"#{resourceId}",
+            };
+
         private async Task<string?> SwapHtml5SkinAsync(
             string cachePath,
             SkinModel skin,
@@ -849,14 +859,39 @@ namespace TextureSwapper.Services
                     : "NotCached";
             }
 
-            if (isGoldBox && missingResourceIds.Count > 0)
+            string? partialGoldWarning = null;
+            if (isGoldBox)
             {
-                Log.Warning(
-                    "Partial HTML5 cache for {SkinName}: skipping uncached Gold Box resource(s) [{MissingIds}] and applying cached resource(s) [{CachedIds}].",
-                    skin.Name,
-                    string.Join(", ", missingResourceIds.Order()),
-                    string.Join(", ", cachedResourceIds.Order())
+                string reqLabels = string.Join(
+                    ", ",
+                    requiredResourceIds.Order().Select(FormatGoldBoxResourceLabel)
                 );
+                string cachedLabels = string.Join(
+                    ", ",
+                    cachedResourceIds.Order().Select(FormatGoldBoxResourceLabel)
+                );
+                string missingLabels = string.Join(
+                    ", ",
+                    missingResourceIds.Order().Select(FormatGoldBoxResourceLabel)
+                );
+                Log.Information(
+                    "Gold Box cache check for {SkinName}: requested=[{Requested}], cached=[{Cached}], missing=[{Missing}].",
+                    skin.Name,
+                    reqLabels,
+                    cachedLabels,
+                    missingLabels
+                );
+
+                if (missingResourceIds.Count > 0)
+                {
+                    partialGoldWarning =
+                        $"Applied {cachedLabels}; skipped uncached {missingLabels}. Let that gold box drop once in-game to cache it, then re-apply.";
+                    Log.Warning(
+                        "Partial HTML5 cache for {SkinName}: {Warning}",
+                        skin.Name,
+                        partialGoldWarning
+                    );
+                }
             }
 
             EnsureOriginalsBackup(cachePath, skin);
@@ -1155,7 +1190,22 @@ namespace TextureSwapper.Services
                             );
                         if (goldTexName != null)
                         {
+                            Log.Information(
+                                "Gold Box resource {Resource} ({SkinName}) entries=[{Entries}], textureTarget={TexTarget}.",
+                                FormatGoldBoxResourceLabel(resourceId),
+                                skin.Name,
+                                string.Join(", ", entries.Select(e => e.FileName)),
+                                goldTexName
+                            );
                             EnsureGoldBoxAliasInImagesXml(entries, goldTexName);
+                        }
+                        else
+                        {
+                            Log.Warning(
+                                "Gold Box resource {Resource} ({SkinName}) has object.3ds but no box.jpg/goat.jpg target in swap group.",
+                                FormatGoldBoxResourceLabel(resourceId),
+                                skin.Name
+                            );
                         }
                     }
 
@@ -1199,7 +1249,9 @@ namespace TextureSwapper.Services
                 SyncOtherPlayerVisualFiltersIfEnabled(cachePath);
 
                 Log.Information("HTML5 Skin {SkinName} swapped atomically.", skin.Name);
-                return null;
+                return partialGoldWarning != null
+                    ? PartialWarningPrefix + partialGoldWarning
+                    : null;
             }
             catch (Exception ex)
             {
@@ -1289,6 +1341,7 @@ namespace TextureSwapper.Services
             List<string> notCachedSkins = [];
             List<string> notCachedPaints = [];
             List<string> notCachedSupplies = [];
+            List<string> partialWarnings = [];
             List<string> otherFailures = [];
 
             foreach (SkinModel skin in skinsList)
@@ -1297,7 +1350,11 @@ namespace TextureSwapper.Services
                 string? result = await SwapAsync(cachePath, skin, inGamePaintName, ct);
                 if (result != null)
                 {
-                    if (result == "NotCached")
+                    if (result.StartsWith(PartialWarningPrefix, StringComparison.Ordinal))
+                    {
+                        partialWarnings.Add($"{skin.Name}: {result[PartialWarningPrefix.Length..]}");
+                    }
+                    else if (result == "NotCached")
                     {
                         string label =
                             !string.IsNullOrEmpty(skin.TargetTier)
@@ -1356,7 +1413,19 @@ namespace TextureSwapper.Services
 
             if (errorMessages.Count != 0)
             {
+                if (partialWarnings.Count != 0)
+                {
+                    string warnList = string.Join("\n", partialWarnings.Select(w => $"- {w}"));
+                    errorMessages.Add($"Partial swap warning(s):\n{warnList}");
+                }
                 return string.Join("\n\n", errorMessages);
+            }
+
+            if (partialWarnings.Count != 0)
+            {
+                string warnText = string.Join("\n", partialWarnings);
+                Log.Warning("Batch swap completed with partial warning(s): {Warnings}", warnText);
+                return PartialWarningPrefix + warnText;
             }
 
             Log.Information("Batch swap completed successfully.");
@@ -2184,6 +2253,12 @@ namespace TextureSwapper.Services
             );
             if (imgXml == null || modelEntry == null || modelEntry.Data.Length == 0)
             {
+                Log.Warning(
+                    "EnsureGoldBoxAliasInImagesXml skipped for target {Target}: images.xml present={HasXml}, object.3ds bytes={ModelBytes}.",
+                    targetImageFileName,
+                    imgXml != null,
+                    modelEntry?.Data.Length ?? 0
+                );
                 return;
             }
 
@@ -2191,6 +2266,10 @@ namespace TextureSwapper.Services
             int closeIdx = xml.LastIndexOf("</images>", StringComparison.OrdinalIgnoreCase);
             if (closeIdx < 0)
             {
+                Log.Warning(
+                    "EnsureGoldBoxAliasInImagesXml skipped for target {Target}: closing </images> tag not found in images.xml.",
+                    targetImageFileName
+                );
                 return;
             }
 
@@ -2208,13 +2287,35 @@ namespace TextureSwapper.Services
             }
 
             System.Text.StringBuilder added = new();
+            List<string> updatedAliases = [];
             foreach (string texName in texNames)
             {
-                if (
-                    texName.Equals(targetImageFileName, StringComparison.Ordinal)
-                    || xml.Contains($"name='{texName}'", StringComparison.Ordinal)
-                    || xml.Contains($"name=\"{texName}\"", StringComparison.Ordinal)
-                )
+                string existingPattern =
+                    $@"(<image\s+name=['""]{System.Text.RegularExpressions.Regex.Escape(texName)}['""]\s+new-name=['""])([^'""]*)(['""]\s*/>)";
+                System.Text.RegularExpressions.Match existingMatch =
+                    System.Text.RegularExpressions.Regex.Match(xml, existingPattern);
+                if (existingMatch.Success)
+                {
+                    if (
+                        !existingMatch.Groups[2].Value.Equals(
+                            targetImageFileName,
+                            StringComparison.Ordinal
+                        )
+                    )
+                    {
+                        xml = System.Text.RegularExpressions.Regex.Replace(
+                            xml,
+                            existingPattern,
+                            $"$1{targetImageFileName}$3"
+                        );
+                        updatedAliases.Add(
+                            $"{texName}:{existingMatch.Groups[2].Value}->{targetImageFileName}"
+                        );
+                    }
+                    continue;
+                }
+
+                if (texName.Equals(targetImageFileName, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -2226,12 +2327,34 @@ namespace TextureSwapper.Services
 
             if (added.Length > 0)
             {
-                xml = string.Concat(
-                    xml.AsSpan(0, closeIdx),
-                    added.ToString(),
-                    xml.AsSpan(closeIdx)
-                );
+                closeIdx = xml.LastIndexOf("</images>", StringComparison.OrdinalIgnoreCase);
+                if (closeIdx >= 0)
+                {
+                    xml = string.Concat(
+                        xml.AsSpan(0, closeIdx),
+                        added.ToString(),
+                        xml.AsSpan(closeIdx)
+                    );
+                }
+            }
+
+            if (added.Length > 0 || updatedAliases.Count > 0)
+            {
                 imgXml.Data = System.Text.Encoding.UTF8.GetBytes(xml);
+                Log.Information(
+                    "EnsureGoldBoxAliasInImagesXml updated images.xml for {Target}: added=[{Added}], rewritten=[{Rewritten}]",
+                    targetImageFileName,
+                    added.ToString().Trim().Replace('\n', ' '),
+                    string.Join(", ", updatedAliases)
+                );
+            }
+            else
+            {
+                Log.Information(
+                    "EnsureGoldBoxAliasInImagesXml: no new aliases needed for target {Target} (found in model: [{Found}]).",
+                    targetImageFileName,
+                    string.Join(", ", texNames)
+                );
             }
         }
     }

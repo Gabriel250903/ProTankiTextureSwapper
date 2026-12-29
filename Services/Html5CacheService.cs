@@ -3794,6 +3794,11 @@ namespace TextureSwapper.Services
                     StringComparison.Ordinal
                 )
                 .Replace(
+                    "/*__TS_CHAT_HISTORY_MODULE__*/",
+                    LoadScriptModule("ChatHistory.js"),
+                    StringComparison.Ordinal
+                )
+                .Replace(
                     "/*__TS_CHAT_TRANSLATOR_MODULE__*/",
                     LoadScriptModule("ChatTranslator.js"),
                     StringComparison.Ordinal

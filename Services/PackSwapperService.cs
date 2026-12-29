@@ -1071,13 +1071,20 @@ namespace TextureSwapper.Services
                         HashSet<long> missingSet = [.. missingIds];
                         resolvedOps = [.. resolvedOps.Where(op => !missingSet.Contains(op.Target.ResourceId))];
                         targetIds = [.. resolvedOps.Select(op => op.Target.ResourceId).Distinct()];
-                        string missingList = string.Join(", ", missingIds.Select(id => $"#{id}"));
+                        string cachedList = string.Join(
+                            ", ",
+                            targetIds.Order().Select(SwapService.FormatGoldBoxResourceLabel)
+                        );
+                        string missingList = string.Join(
+                            ", ",
+                            missingIds.Order().Select(SwapService.FormatGoldBoxResourceLabel)
+                        );
                         partialGoldWarning =
-                            $"Applied cached Gold Box target(s); skipped uncached resource(s): {missingList}.";
+                            $"Applied {cachedList}; skipped uncached {missingList}. Let that gold box drop once in-game to cache it, then re-apply.";
                         Log.Warning(
-                            "Partial cache for live Gold Box swap '{SkinName}': skipping uncached resource(s) {MissingIds}.",
+                            "Partial cache for live Gold Box swap '{SkinName}': {Warning}",
                             skin.Name,
-                            missingList
+                            partialGoldWarning
                         );
                     }
                     else

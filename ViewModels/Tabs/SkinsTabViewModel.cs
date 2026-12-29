@@ -1247,7 +1247,30 @@ namespace TextureSwapper.ViewModels.Tabs
                 string? error = await Task.Run(() =>
                     _mainVM.SwapService.SwapBatch(_mainVM.CachePath, skinsToApply, null)
                 );
-                if (error != null)
+                if (
+                    error != null
+                    && error.StartsWith(SwapService.PartialWarningPrefix, StringComparison.Ordinal)
+                )
+                {
+                    _mainVM.BackupsTabVM.LoadBackups();
+                    notificationTitle = "Partial swap applied";
+                    notificationMessage = error[SwapService.PartialWarningPrefix.Length..];
+                    notificationAppearance = ControlAppearance.Caution;
+                    if (_mainVM.IsSeasonalThemeActive)
+                    {
+                        _mainVM.SeasonalAudioService.PlayApplySuccess();
+                    }
+
+                    _queuedSwaps.Clear();
+                    foreach (SkinModel skin in _mainVM.AllSkins)
+                    {
+                        if (skin.Category != "Paints")
+                        {
+                            skin.IsSelected = false;
+                        }
+                    }
+                }
+                else if (error != null)
                 {
                     notificationTitle = LocalizationService.Instance.GetString("Loc_Msg_Error");
                     notificationMessage = error;
@@ -1278,7 +1301,7 @@ namespace TextureSwapper.ViewModels.Tabs
 
                 if (
                     !string.IsNullOrEmpty(notificationTitle)
-                    && notificationAppearance == ControlAppearance.Success
+                    && notificationAppearance is ControlAppearance.Success or ControlAppearance.Caution
                 )
                 {
                     _mainVM.UpdateStatus =
